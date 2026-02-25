@@ -68,7 +68,7 @@ async function main() {
     // Default configuration settings
     const config = {
         size: 95,
-        opacity: 1.0,
+        opacity: 0.3,
         gravity: "center",
         blend: "over"
     };
