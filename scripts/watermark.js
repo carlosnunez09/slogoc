@@ -94,7 +94,16 @@ async function main() {
     }
 
     // Read the raw SVG file bytes
-    const watermarkSvgBytes = await readFile(WATERMARK_PATH);
+    let watermarkSvgBytes;
+    try {
+        watermarkSvgBytes = await readFile(WATERMARK_PATH);
+    } catch (err) {
+        if (err.code === "ENOENT") {
+            console.log("   ⚠️ Watermark SVG not found! Skipping watermark generation.\n   (This is normal in Cloudflare/CI if the raw artworks folder is gitignored)");
+            return;
+        }
+        throw err;
+    }
 
     // Convert buffer to string to inject dynamic opacity into the SVG directly
     let svgText = watermarkSvgBytes.toString("utf8");
