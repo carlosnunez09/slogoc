@@ -25,3 +25,8 @@ dist-ssr
 
 # API keys / secrets
 api-keys/
+
+# Artworks
+src/assets/rawartworks/
+# You can uncomment this if you don't want to commit the generated watermarked images
+src/assets/watermarked/
