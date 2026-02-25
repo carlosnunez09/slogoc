@@ -6,8 +6,7 @@
   "scripts": {
     "predev": "node scripts/watermark.js",
     "dev": "vite",
-    "prebuild": "node scripts/watermark.js",
-    "build": "vite build",
+    "build": "node scripts/watermark.js && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
