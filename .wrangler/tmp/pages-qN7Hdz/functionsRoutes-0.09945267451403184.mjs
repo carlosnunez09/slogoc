@@ -1,4 +1,5 @@
 import { onRequestGet as __api_image__filename__js_onRequestGet } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\image\\[filename].js"
+import { onRequestGet as __api_image___path___js_onRequestGet } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\image\\[[path]].js"
 import { onRequestGet as __api_art_js_onRequestGet } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\art.js"
 import { onRequestDelete as __api_blog_js_onRequestDelete } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\blog.js"
 import { onRequestGet as __api_blog_js_onRequestGet } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\blog.js"
@@ -12,6 +13,13 @@ export const routes = [
       method: "GET",
       middlewares: [],
       modules: [__api_image__filename__js_onRequestGet],
+    },
+  {
+      routePath: "/api/image/:path*",
+      mountPath: "/api/image",
+      method: "GET",
+      middlewares: [],
+      modules: [__api_image___path___js_onRequestGet],
     },
   {
       routePath: "/api/art",

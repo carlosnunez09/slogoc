@@ -64,7 +64,7 @@ async function syncDb() {
         const tags = JSON.stringify(item.tags).replace(/'/g, "''");
 
         // We ensure filename is UNIQUE in db so we can safely run this multiple times
-        sql += `INSERT OR IGNORE INTO Artworks (filename, caption, tags) VALUES ('/assets/watermarked/${item.filename}', '${caption}', '${tags}');\n`;
+        sql += `INSERT OR IGNORE INTO Artworks (filename, caption, tags) VALUES ('${item.filename}', '${caption}', '${tags}');\n`;
     }
 
     const sqlFile = join(ROOT, "sync.sql");

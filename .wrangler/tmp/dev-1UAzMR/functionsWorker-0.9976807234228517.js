@@ -78,6 +78,29 @@ async function onRequestGet(context) {
 __name(onRequestGet, "onRequestGet");
 __name2(onRequestGet, "onRequestGet");
 async function onRequestGet2(context) {
+  const { env, params } = context;
+  const pathArray = params.path;
+  if (!pathArray || pathArray.length === 0) {
+    return new Response("Missing path", { status: 400 });
+  }
+  const filename = Array.isArray(pathArray) ? pathArray.join("/") : pathArray;
+  try {
+    const object = await env.MEDIA_BUCKET.get(filename);
+    if (object === null) {
+      return new Response("Image Not Found", { status: 404 });
+    }
+    const headers = new Headers();
+    object.writeHttpMetadata(headers);
+    headers.set("etag", object.httpEtag);
+    headers.set("Cache-Control", "public, max-age=31536000, immutable");
+    return new Response(object.body, { headers });
+  } catch (e) {
+    return new Response(e.message, { status: 500 });
+  }
+}
+__name(onRequestGet2, "onRequestGet2");
+__name2(onRequestGet2, "onRequestGet");
+async function onRequestGet3(context) {
   const { env } = context;
   try {
     const { results } = await env.DB.prepare("SELECT * FROM Artworks ORDER BY created_at DESC").all();
@@ -97,9 +120,9 @@ async function onRequestGet2(context) {
     });
   }
 }
-__name(onRequestGet2, "onRequestGet2");
-__name2(onRequestGet2, "onRequestGet");
-async function onRequestGet3(context) {
+__name(onRequestGet3, "onRequestGet3");
+__name2(onRequestGet3, "onRequestGet");
+async function onRequestGet4(context) {
   const { env } = context;
   try {
     const { results } = await env.DB.prepare("SELECT * FROM BlogPosts ORDER BY created_at DESC").all();
@@ -114,8 +137,8 @@ async function onRequestGet3(context) {
     });
   }
 }
-__name(onRequestGet3, "onRequestGet3");
-__name2(onRequestGet3, "onRequestGet");
+__name(onRequestGet4, "onRequestGet4");
+__name2(onRequestGet4, "onRequestGet");
 async function onRequestPost({ request, env }) {
   try {
     const { title, content } = await request.json();
@@ -189,11 +212,18 @@ var routes = [
     modules: [onRequestGet]
   },
   {
+    routePath: "/api/image/:path*",
+    mountPath: "/api/image",
+    method: "GET",
+    middlewares: [],
+    modules: [onRequestGet2]
+  },
+  {
     routePath: "/api/art",
     mountPath: "/api",
     method: "GET",
     middlewares: [],
-    modules: [onRequestGet2]
+    modules: [onRequestGet3]
   },
   {
     routePath: "/api/blog",
@@ -207,7 +237,7 @@ var routes = [
     mountPath: "/api",
     method: "GET",
     middlewares: [],
-    modules: [onRequestGet3]
+    modules: [onRequestGet4]
   },
   {
     routePath: "/api/blog",
