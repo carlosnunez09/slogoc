@@ -1,14 +1,53 @@
 <script setup>
-import { computed } from 'vue';
+import { ref, computed } from 'vue';
 import { recentArtData } from './data/art.js';
 
+const activeTab = ref('home');
+const sortOrder = ref('newest');
+const selectedTag = ref('all');
+const selectedImage = ref(null);
+
+// Extract all unique tags
+const allTags = computed(() => {
+  const tags = new Set();
+  recentArtData.forEach(art => {
+    art.tags.forEach(tag => tags.add(tag));
+  });
+  return Array.from(tags).sort();
+});
+
 // The portfolio reads from your manual art.js file
-// Sort by largest ID first (newest) and exclude items tagged with "Sketches"
+// Sort by largest ID first (newest), exclude items tagged with "Sketches", and keep only the latest 10
 const recentArt = computed(() => {
   return [...recentArtData]
     .filter(art => !art.tags.map(t => t.toLowerCase()).includes('sketches'))
-    .sort((a, b) => b.id - a.id);
+    .sort((a, b) => b.id - a.id)
+    .slice(0, 10);
 });
+
+// All art for the gallery tab (reacts to sortOrder and selectedTag, no limits)
+const allArt = computed(() => {
+  let filtered = [...recentArtData];
+  
+  if (selectedTag.value !== 'all') {
+    filtered = filtered.filter(art => art.tags.includes(selectedTag.value));
+  }
+
+  if (sortOrder.value === 'newest') {
+    filtered.sort((a, b) => b.id - a.id);
+  } else if (sortOrder.value === 'oldest') {
+    filtered.sort((a, b) => a.id - b.id);
+  }
+  return filtered;
+});
+
+function openModal(art) {
+  selectedImage.value = art;
+}
+
+function closeModal() {
+  selectedImage.value = null;
+}
 </script>
 
 <template>
@@ -19,18 +58,22 @@ const recentArt = computed(() => {
     </div>
     <div class="nav-actions">
       <nav class="nav-links">
-        <button class="nav-btn active">Home</button>
-        <button class="nav-btn">Gallery</button>
+        <button 
+          class="nav-btn" 
+          :class="{ active: activeTab === 'home' }"
+          @click="activeTab = 'home'">Home</button>
+        <button 
+          class="nav-btn" 
+          :class="{ active: activeTab === 'gallery' }"
+          @click="activeTab = 'gallery'">Gallery</button>
         <button class="nav-btn">Comics</button>
         <button class="nav-btn">Contact</button>
-      </nav>
-      <div class="links-container">
         <button class="nav-btn links-btn">Links</button>
-      </div>
+      </nav>
     </div>
   </div>
 
-  <div class="main-content">
+  <div class="main-content" v-if="activeTab === 'home'">
     <aside class="sidebar">
       <h2>Blog & Announcements</h2>
       <div class="blog-placeholder">
@@ -50,8 +93,8 @@ const recentArt = computed(() => {
       <h2>Recent Art</h2>
       <div class="art-grid">
         <div v-for="art in recentArt" :key="art.id" class="art-card">
-          <div class="art-img-container">
-            <img :src="art.url" :alt="art.caption" class="art-image" />
+          <div class="art-img-container" @click="openModal(art)">
+            <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" />
           </div>
           <div class="art-caption-area">
             <p v-if="art.caption" class="art-caption">{{ art.caption }}</p>
@@ -62,6 +105,56 @@ const recentArt = computed(() => {
         </div>
       </div>
     </main>
+  </div>
+
+  <div class="main-content gallery-content" v-else-if="activeTab === 'gallery'">
+    <main class="content-area full-width">
+      <div class="gallery-header">
+        <h2>Full Gallery</h2>
+        <div class="gallery-controls">
+          <div class="control-group">
+            <label for="filter-tag">Filter by tag:</label>
+            <select id="filter-tag" v-model="selectedTag" class="control-select">
+              <option value="all">All Tags</option>
+              <option v-for="tag in allTags" :key="tag" :value="tag">{{ tag }}</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="sort">Sort by:</label>
+            <select id="sort" v-model="sortOrder" class="control-select">
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="art-grid gallery-grid">
+        <div v-for="art in allArt" :key="art.id" class="art-card">
+          <div class="art-img-container" @click="openModal(art)">
+            <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" />
+          </div>
+          <div class="art-caption-area">
+            <p v-if="art.caption" class="art-caption">{{ art.caption }}</p>
+            <div class="art-tags">
+              <span v-for="tag in art.tags" :key="tag" class="art-tag">#{{ tag }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div v-if="selectedImage" class="modal-backdrop" @click="closeModal">
+    <div class="modal-content" @click.stop>
+      <button class="modal-close-btn" @click="closeModal">&times;</button>
+      <img :src="selectedImage.url" :alt="selectedImage.caption" class="modal-image" />
+      <div v-if="selectedImage.caption || selectedImage.tags.length" class="modal-info">
+        <p v-if="selectedImage.caption" class="modal-caption">{{ selectedImage.caption }}</p>
+        <div class="art-tags">
+          <span v-for="tag in selectedImage.tags" :key="tag" class="art-tag">#{{ tag }}</span>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -120,7 +213,7 @@ const recentArt = computed(() => {
 .nav-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   flex-grow: 1;
   margin-left: 2rem;
 }
@@ -149,14 +242,20 @@ const recentArt = computed(() => {
   background: rgba(200, 100, 100, 0.8);
 }
 
-.links-container {
-  margin-left: auto;
-}
-
 .links-btn {
+  position: absolute;
+  top: -100px;
+  right: 0;
+  width: 100px; /* Thinner than before (160px) */
+  height: 160px; /* same height as top-tab (100) + nav-bar (60) */
+  z-index: 20;
   background: #1e1e3f;
-  border-radius: 8px;
-  padding: 0.5rem 1.5rem;
+  border-radius: 0;
+  border: none;
+  font-size: 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .main-content {
@@ -167,6 +266,7 @@ const recentArt = computed(() => {
   max-width: 1400px;
   margin-left: auto;
   margin-right: auto;
+  flex-wrap: wrap; /* Allows stacking on small screens */
 }
 
 .sidebar {
@@ -178,12 +278,63 @@ const recentArt = computed(() => {
   flex: 2;
 }
 
+.content-area.full-width {
+  flex: 1;
+  width: 100%;
+}
+
+.gallery-content {
+  display: block; /* Overrides the flex display of main-content */
+}
+
+.gallery-grid {
+  column-count: 3; /* More columns for the full gallery since there is no sidebar */
+}
+
 h2 {
   font-family: inherit;
   margin-bottom: 1.5rem;
   border-bottom: 2px solid #555;
   padding-bottom: 0.5rem;
   text-align: left;
+}
+
+.gallery-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid #555;
+  margin-bottom: 1.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.gallery-header h2 {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.gallery-controls {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.control-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #ccc;
+}
+
+.control-select {
+  background: #333;
+  color: #fff;
+  border: 1px solid #555;
+  padding: 0.4rem 0.8rem;
+  border-radius: 4px;
+  cursor: pointer;
 }
 
 .blog-placeholder {
@@ -220,9 +371,10 @@ h2 {
 }
 
 .art-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 2rem;
+  /* Using multi-column layout for a "masonry" effect */
+  column-count: 2; /* 2 columns ensures larger images */
+  column-gap: 2rem;
+  width: 100%;
 }
 
 .art-card {
@@ -232,22 +384,31 @@ h2 {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  break-inside: avoid; /* Prevents a card from splitting across columns */
+  margin-bottom: 2rem; /* Creates the gap between stacked cards */
+  animation: fadeIn 0.4s ease forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .art-img-container {
   width: 100%;
-  aspect-ratio: 1 / 1;
+  /* Removed fixed aspect ratio to let images dictate height */
   background: #222;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
 }
 
 .art-image {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto; /* Let the image keep its natural aspect ratio */
+  display: block;
   transition: transform 0.3s ease;
 }
 
@@ -283,5 +444,139 @@ h2 {
   color: #aaaaff;
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
+}
+
+/* --- Modal (Lightbox) --- */
+.modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 2rem;
+  box-sizing: border-box;
+}
+
+.modal-content {
+  position: relative;
+  background: #252525;
+  border-radius: 8px;
+  max-width: 90vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+}
+
+.modal-close-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(0,0,0,0.5);
+  color: #fff;
+  border: none;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  font-size: 1.5rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.modal-close-btn:hover {
+  background: rgba(200, 50, 50, 0.8);
+}
+
+.modal-image {
+  max-width: 100%;
+  max-height: calc(90vh - 80px); /* Leave room for info area */
+  object-fit: contain;
+  display: block;
+}
+
+.modal-info {
+  padding: 1rem;
+  background: #202020;
+  border-top: 1px solid #444;
+}
+
+.modal-caption {
+  font-size: 1.1rem;
+  margin: 0 0 0.5rem 0;
+  color: #fff;
+}
+
+/* --- Mobile Responsiveness --- */
+@media (max-width: 900px) {
+  .nav-bar {
+    padding: 0 1rem;
+    height: auto;
+    min-height: 60px;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-bottom: 0.5rem;
+  }
+
+  .profile-pic-wrapper {
+    margin-left: 0;
+    margin-top: -50px;
+    height: 90px;
+    width: 90px;
+  }
+
+  .nav-actions {
+    margin-left: 0;
+    margin-top: 0.5rem;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .nav-links {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .links-btn {
+    position: static;
+    width: auto;
+    height: auto;
+    border-radius: 20px;
+    padding: 0.5rem 1.2rem;
+    font-size: 1rem;
+    display: inline-block;
+  }
+
+  .main-content {
+    margin-top: 200px; /* Adjust spacing with flow */
+    padding: 1rem 2rem;
+    flex-direction: column;
+  }
+
+  .sidebar {
+    max-width: 100%;
+  }
+
+  .content-area {
+    width: 100%;
+  }
+
+  .art-grid {
+    column-count: 2; /* 2 columns on medium screens */
+  }
+}
+
+@media (max-width: 600px) {
+  .art-grid {
+    column-count: 1; /* 1 column on small screens */
+  }
 }
 </style>
