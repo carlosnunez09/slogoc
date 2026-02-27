@@ -5,7 +5,7 @@ pages_build_output_dir = "dist"
 [[d1_databases]]
 binding = "DB"
 database_name = "slogoc-db"
-database_id = "9127d2-4b6e-b8ac-06071335e8fc4"
+database_id = "9127b4b2-12d2-4b6e-b8ac-0607135e8fc4"
 
 [[r2_buckets]]
 binding = "MEDIA_BUCKET"
