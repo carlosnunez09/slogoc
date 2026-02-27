@@ -1,0 +1,185 @@
+<script setup>
+import { defineProps, defineEmits } from 'vue';
+
+const props = defineProps({
+  activeTab: {
+    type: String,
+    required: true
+  }
+});
+
+const emit = defineEmits(['update:activeTab', 'openLinks']);
+</script>
+
+<template>
+  <div class="top-tab"></div>
+  <div class="nav-bar">
+    <div class="profile-pic-wrapper">
+      <!-- To use assets dynamically or as static imports, it's safer to use Vite's standard approach -->
+      <!-- But since we moved it to a component, the relative path to assets changes -->
+      <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" />
+    </div>
+    <div class="nav-actions">
+      <nav class="nav-links">
+        <button 
+          class="nav-btn" 
+          :class="{ active: activeTab === 'home' }"
+          @click="emit('update:activeTab', 'home')">Home</button>
+        <button 
+          class="nav-btn" 
+          :class="{ active: activeTab === 'gallery' }"
+          @click="emit('update:activeTab', 'gallery')">Gallery</button>
+        <button 
+          class="nav-btn" 
+          :class="{ active: activeTab === 'comics' }"
+          @click="emit('update:activeTab', 'comics')">Comics</button>
+        <button 
+          class="nav-btn" 
+          :class="{ active: activeTab === 'contact' }"
+          @click="emit('update:activeTab', 'contact')">Contact</button>
+        <button class="nav-btn links-btn" @click="emit('openLinks')">Links</button>
+      </nav>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.top-tab {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100px;
+  background-image: url('../assets/profileImages/Slogoc Background.jpeg');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  z-index: 1;
+}
+
+.nav-bar {
+  position: absolute;
+  top: 100px;
+  left: 0;
+  width: 100%;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  padding: 0 4rem;
+  box-sizing: border-box;
+  background: rgba(30, 30, 30, 0.95);
+  border-bottom: 1px solid #444;
+  z-index: 10;
+}
+
+.profile-pic-wrapper {
+  height: 110px;
+  width: 110px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 20px;
+  margin-top: -60px; /* Overlaps the banner */
+  border: 4px solid #242424; /* Match site background to create a cutout effect */
+  background: #242424;
+}
+
+.profile-pic {
+  height: 120%;
+  width: 120%;
+  object-fit: cover;
+  transform: scale(1.2) translate(-6px, 14px); /* Shift up (-8px) and right internally */
+}
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-grow: 1;
+  margin-left: 2rem;
+}
+
+.nav-links {
+  display: flex;
+  gap: 1rem;
+}
+
+.nav-btn {
+  background: rgba(30, 30, 30, 0.7);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0.5rem 1.2rem;
+  border-radius: 20px;
+  cursor: pointer;
+  font-weight: bold;
+  backdrop-filter: blur(4px);
+}
+
+.nav-btn:hover {
+  background: rgba(60, 60, 60, 0.8);
+}
+
+.nav-btn.active {
+  background: rgba(200, 100, 100, 0.8);
+}
+
+.links-btn {
+  position: absolute;
+  top: -100px;
+  right: 0;
+  width: 100px;
+  height: 160px;
+  z-index: 20;
+  background: #1e1e3f;
+  border-radius: 0;
+  border: none;
+  font-size: 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 900px) {
+  .nav-bar {
+    padding: 0 1rem;
+    height: auto;
+    min-height: 60px;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-bottom: 0.5rem;
+  }
+
+  .profile-pic-wrapper {
+    margin-left: 0;
+    margin-top: -50px;
+    height: 90px;
+    width: 90px;
+  }
+
+  .nav-actions {
+    margin-left: 0;
+    margin-top: 0.5rem;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .nav-links {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .links-btn {
+    position: static;
+    width: auto;
+    height: auto;
+    border-radius: 20px;
+    padding: 0.5rem 1.2rem;
+    font-size: 1rem;
+    display: inline-block;
+  }
+}
+</style>

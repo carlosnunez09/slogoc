@@ -1,0 +1,109 @@
+<script setup>
+defineProps({
+  image: {
+    type: Object,
+    required: true
+  }
+});
+
+const emit = defineEmits(['close']);
+</script>
+
+<template>
+  <div class="modal-backdrop" @click="emit('close')">
+    <div class="modal-content" @click.stop>
+      <button class="modal-close-btn" @click="emit('close')">&times;</button>
+      <img :src="image.url" :alt="image.caption" class="modal-image" />
+      <div v-if="image.caption || image.tags.length" class="modal-info">
+        <p v-if="image.caption" class="modal-caption">{{ image.caption }}</p>
+        <div class="art-tags">
+          <span v-for="tag in image.tags" :key="tag" class="art-tag">#{{ tag }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 2rem;
+  box-sizing: border-box;
+}
+
+.modal-content {
+  position: relative;
+  background: #252525;
+  border-radius: 8px;
+  max-width: 90vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+}
+
+.modal-close-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(0,0,0,0.5);
+  color: #fff;
+  border: none;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  font-size: 1.5rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.modal-close-btn:hover {
+  background: rgba(200, 50, 50, 0.8);
+}
+
+.modal-image {
+  max-width: 100%;
+  max-height: calc(90vh - 80px); /* Leave room for info area */
+  object-fit: contain;
+  display: block;
+}
+
+.modal-info {
+  padding: 1rem;
+  background: #202020;
+  border-top: 1px solid #444;
+}
+
+.modal-caption {
+  font-size: 1.1rem;
+  margin: 0 0 0.5rem 0;
+  color: #fff;
+}
+
+.art-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.art-tag {
+  font-size: 0.75rem;
+  background: rgba(100, 100, 255, 0.2);
+  color: #aaaaff;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+}
+</style>
