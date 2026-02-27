@@ -6,6 +6,7 @@ const activeTab = ref('home');
 const sortOrder = ref('newest');
 const selectedTag = ref('all');
 const selectedImage = ref(null);
+const showLinksModal = ref(false);
 
 // Extract all unique tags
 const allTags = computed(() => {
@@ -41,6 +42,13 @@ const allArt = computed(() => {
   return filtered;
 });
 
+// Comics only for the Comics tab
+const comicsArt = computed(() => {
+  return [...recentArtData]
+    .filter(art => art.tags.some(tag => tag.toLowerCase() === 'comics'))
+    .sort((a, b) => b.id - a.id);
+});
+
 function openModal(art) {
   selectedImage.value = art;
 }
@@ -66,9 +74,15 @@ function closeModal() {
           class="nav-btn" 
           :class="{ active: activeTab === 'gallery' }"
           @click="activeTab = 'gallery'">Gallery</button>
-        <button class="nav-btn">Comics</button>
-        <button class="nav-btn">Contact</button>
-        <button class="nav-btn links-btn">Links</button>
+        <button 
+          class="nav-btn" 
+          :class="{ active: activeTab === 'comics' }"
+          @click="activeTab = 'comics'">Comics</button>
+        <button 
+          class="nav-btn" 
+          :class="{ active: activeTab === 'contact' }"
+          @click="activeTab = 'contact'">Contact</button>
+        <button class="nav-btn links-btn" @click="showLinksModal = true">Links</button>
       </nav>
     </div>
   </div>
@@ -144,6 +158,53 @@ function closeModal() {
     </main>
   </div>
 
+  <!-- Comics Tab -->
+  <div class="main-content gallery-content" v-else-if="activeTab === 'comics'">
+    <main class="content-area full-width">
+      <div class="gallery-header">
+        <h2>Comics</h2>
+      </div>
+      <div class="art-grid gallery-grid">
+        <p v-if="comicsArt.length === 0" style="color: #aaa; grid-column: 1 / -1; text-align: center; margin-top: 2rem;">No comics available yet. Check back soon!</p>
+        <div v-for="art in comicsArt" :key="art.id" class="art-card">
+          <div class="art-img-container" @click="openModal(art)">
+            <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" />
+          </div>
+          <div class="art-caption-area">
+            <p v-if="art.caption" class="art-caption">{{ art.caption }}</p>
+            <div class="art-tags">
+              <span v-for="tag in art.tags" :key="tag" class="art-tag">#{{ tag }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Contact Tab -->
+  <div class="main-content" v-else-if="activeTab === 'contact'">
+    <main class="content-area full-width">
+      <div class="contact-card">
+        <h2>Contact Me</h2>
+        <p style="color: #ccc; margin-bottom: 2rem;">Feel free to reach out for commissions, inquiries, or just to say hi!</p>
+        <div class="contact-methods">
+          <div class="contact-method">
+            <strong>Email:</strong>
+            <a href="mailto:your.email@example.com">your.email@example.com</a>
+          </div>
+          <div class="contact-method">
+            <strong>Twitter / X:</strong>
+            <a href="#" target="_blank">@YourHandle</a>
+          </div>
+          <div class="contact-method">
+            <strong>Instagram:</strong>
+            <a href="#" target="_blank">@YourHandle</a>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
   <div v-if="selectedImage" class="modal-backdrop" @click="closeModal">
     <div class="modal-content" @click.stop>
       <button class="modal-close-btn" @click="closeModal">&times;</button>
@@ -153,6 +214,20 @@ function closeModal() {
         <div class="art-tags">
           <span v-for="tag in selectedImage.tags" :key="tag" class="art-tag">#{{ tag }}</span>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Links Modal -->
+  <div v-if="showLinksModal" class="modal-backdrop" @click="showLinksModal = false">
+    <div class="modal-content links-modal-content" @click.stop>
+      <button class="modal-close-btn" @click="showLinksModal = false">&times;</button>
+      <h2 style="border: none; text-align: center; margin-bottom: 0; padding-bottom: 0;">My Links</h2>
+      <div class="links-list">
+        <a href="#" class="link-item" target="_blank">Patreon</a>
+        <a href="#" class="link-item" target="_blank">Ko-fi</a>
+        <a href="#" class="link-item" target="_blank">Bluesky</a>
+        <a href="#" class="link-item" target="_blank">ArtStation</a>
       </div>
     </div>
   </div>
@@ -596,5 +671,75 @@ h2 {
   .art-grid {
     column-count: 1; /* 1 column on small screens */
   }
+}
+
+/* Contact page styles */
+.contact-card {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 8px;
+  padding: 3rem 2rem;
+  max-width: 600px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.contact-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.contact-method {
+  background: #333;
+  padding: 1.2rem;
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.contact-method a {
+  color: #aaaaff;
+  text-decoration: none;
+  font-weight: bold;
+}
+
+.contact-method a:hover {
+  text-decoration: underline;
+}
+
+/* Links Modal styles */
+.links-modal-content {
+  padding: 2rem;
+  width: 100%;
+  max-width: 400px;
+  background: #252525;
+  border-radius: 30px;
+}
+
+.links-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.link-item {
+  background: #333;
+  color: #fff;
+  text-decoration: none;
+  padding: 1rem;
+  border-radius: 50px;
+  font-weight: bold;
+  border: 1px solid #555;
+  transition: background 0.2s, transform 0.2s;
+  text-align: center;
+  font-size: 1.1rem;
+}
+
+.link-item:hover {
+  background: #4a4a4a;
+  transform: translateY(-2px);
 }
 </style>
