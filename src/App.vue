@@ -556,9 +556,27 @@ h2 {
   }
 
   .main-content {
-    margin-top: 200px; /* Adjust spacing with flow */
+    margin-top: 280px; /* Increased to prevent overlap with wrapped nav bar */
     padding: 1rem 2rem;
     flex-direction: column;
+  }
+
+  .gallery-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .gallery-controls {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.8rem;
+  }
+
+  .control-group {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .sidebar {
