@@ -7,7 +7,8 @@ export async function onRequestGet(context) {
         // We parse the tags since SQLite stores them as a JSON string
         const artworks = results.map(art => ({
             ...art,
-            tags: art.tags ? JSON.parse(art.tags) : []
+            tags: art.tags ? JSON.parse(art.tags) : [],
+            url: art.filename.startsWith('/') ? art.filename : `/api/image/${art.filename}`
         }));
 
         return new Response(JSON.stringify(artworks), {

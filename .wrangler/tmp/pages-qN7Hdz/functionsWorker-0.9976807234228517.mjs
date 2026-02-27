@@ -1,7 +1,7 @@
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
-// ../.wrangler/tmp/bundle-FtFt8f/checked-fetch.js
+// ../.wrangler/tmp/bundle-mTLwbZ/checked-fetch.js
 var urls = /* @__PURE__ */ new Set();
 function checkURL(request, init) {
   const url = request instanceof URL ? request : new URL(
@@ -27,14 +27,38 @@ globalThis.fetch = new Proxy(globalThis.fetch, {
   }
 });
 
-// api/art.js
+// api/image/[filename].js
 async function onRequestGet(context) {
+  const { env, params } = context;
+  const { filename } = params;
+  if (!filename) {
+    return new Response("Missing filename", { status: 400 });
+  }
+  try {
+    const object = await env.MEDIA_BUCKET.get(filename);
+    if (object === null) {
+      return new Response("Image Not Found", { status: 404 });
+    }
+    const headers = new Headers();
+    object.writeHttpMetadata(headers);
+    headers.set("etag", object.httpEtag);
+    headers.set("Cache-Control", "public, max-age=31536000, immutable");
+    return new Response(object.body, { headers });
+  } catch (e) {
+    return new Response(e.message, { status: 500 });
+  }
+}
+__name(onRequestGet, "onRequestGet");
+
+// api/art.js
+async function onRequestGet2(context) {
   const { env } = context;
   try {
     const { results } = await env.DB.prepare("SELECT * FROM Artworks ORDER BY created_at DESC").all();
     const artworks = results.map((art) => ({
       ...art,
-      tags: art.tags ? JSON.parse(art.tags) : []
+      tags: art.tags ? JSON.parse(art.tags) : [],
+      url: art.filename.startsWith("/") ? art.filename : `/api/image/${art.filename}`
     }));
     return new Response(JSON.stringify(artworks), {
       headers: { "Content-Type": "application/json" },
@@ -47,10 +71,10 @@ async function onRequestGet(context) {
     });
   }
 }
-__name(onRequestGet, "onRequestGet");
+__name(onRequestGet2, "onRequestGet");
 
 // api/blog.js
-async function onRequestGet2(context) {
+async function onRequestGet3(context) {
   const { env } = context;
   try {
     const { results } = await env.DB.prepare("SELECT * FROM BlogPosts ORDER BY created_at DESC").all();
@@ -65,7 +89,7 @@ async function onRequestGet2(context) {
     });
   }
 }
-__name(onRequestGet2, "onRequestGet");
+__name(onRequestGet3, "onRequestGet");
 async function onRequestPost({ request, env }) {
   try {
     const { title, content } = await request.json();
@@ -133,11 +157,18 @@ __name(onRequestPost2, "onRequestPost");
 // ../.wrangler/tmp/pages-qN7Hdz/functionsRoutes-0.09945267451403184.mjs
 var routes = [
   {
+    routePath: "/api/image/:filename",
+    mountPath: "/api/image",
+    method: "GET",
+    middlewares: [],
+    modules: [onRequestGet]
+  },
+  {
     routePath: "/api/art",
     mountPath: "/api",
     method: "GET",
     middlewares: [],
-    modules: [onRequestGet]
+    modules: [onRequestGet2]
   },
   {
     routePath: "/api/blog",
@@ -151,7 +182,7 @@ var routes = [
     mountPath: "/api",
     method: "GET",
     middlewares: [],
-    modules: [onRequestGet2]
+    modules: [onRequestGet3]
   },
   {
     routePath: "/api/blog",
@@ -656,7 +687,7 @@ var jsonError = /* @__PURE__ */ __name(async (request, env, _ctx, middlewareCtx)
 }, "jsonError");
 var middleware_miniflare3_json_error_default = jsonError;
 
-// ../.wrangler/tmp/bundle-FtFt8f/middleware-insertion-facade.js
+// ../.wrangler/tmp/bundle-mTLwbZ/middleware-insertion-facade.js
 var __INTERNAL_WRANGLER_MIDDLEWARE__ = [
   middleware_ensure_req_body_drained_default,
   middleware_miniflare3_json_error_default
@@ -688,7 +719,7 @@ function __facade_invoke__(request, env, ctx, dispatch, finalMiddleware) {
 }
 __name(__facade_invoke__, "__facade_invoke__");
 
-// ../.wrangler/tmp/bundle-FtFt8f/middleware-loader.entry.ts
+// ../.wrangler/tmp/bundle-mTLwbZ/middleware-loader.entry.ts
 var __Facade_ScheduledController__ = class ___Facade_ScheduledController__ {
   constructor(scheduledTime, cron, noRetry) {
     this.scheduledTime = scheduledTime;

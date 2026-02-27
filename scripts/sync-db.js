@@ -74,10 +74,36 @@ async function syncDb() {
     console.log("☁️  Uploading to Cloudflare D1 Remote Database...");
     try {
         execSync(`npx wrangler d1 execute slogoc-db --remote --file=sync.sql`, { stdio: "inherit" });
-        console.log("✅ Sync complete!");
+        console.log("✅ D1 Metadata Sync complete!\n");
     } catch (err) {
         console.error("❌ Sync to D1 failed. Make sure you are logged in to wrangler.");
+        return;
     }
+
+    // 4. Upload images to R2
+    console.log("☁️  Uploading Images to Cloudflare R2 Remote Bucket...");
+    let successCount = 0;
+
+    const BUCKET = "slogoc-media";
+
+    // Upload sequentially to avoid overloading the local CLI
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const r2Path = `${item.filename}`; // e.g. 2024/DesBar.png
+        // the local file is in src/assets/watermarked/2024/DesBar.png
+        const localPath = join(ROOT, "src", "assets", "watermarked", item.filename);
+
+        console.log(`   [${i + 1}/${items.length}] Uploading ${r2Path}...`);
+        try {
+            execSync(`npx wrangler r2 object put ${BUCKET}/${r2Path} --file="${localPath}" --remote`, { stdio: "pipe" });
+            successCount++;
+        } catch (err) {
+            console.log(`   ⚠️ Failed to upload ${r2Path}: ${err.message}`);
+        }
+    }
+
+    console.log(`\n✅ R2 Sync complete! Uploaded ${successCount}/${items.length} images.`);
+    console.log("🎉 All metadata and images securely synced to Cloudflare!");
 }
 
 syncDb();
