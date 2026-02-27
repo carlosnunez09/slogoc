@@ -1,0 +1,59 @@
+export async function onRequestGet(context) {
+    const { env } = context;
+
+    try {
+        const { results } = await env.DB.prepare('SELECT * FROM BlogPosts ORDER BY created_at DESC').all();
+
+        return new Response(JSON.stringify(results), {
+            headers: { 'Content-Type': 'application/json' },
+            status: 200
+        });
+    } catch (error) {
+        return new Response(JSON.stringify({ error: error.message }), {
+            headers: { 'Content-Type': 'application/json' },
+            status: 500
+        });
+    }
+}
+
+export async function onRequestPost({ request, env }) {
+    try {
+        // Only allow this in admin routes, but temporarily relying on Cloudflare Access on the route
+        const { title, content } = await request.json();
+
+        if (!title || !content) {
+            return new Response(JSON.stringify({ error: 'Title and content are required' }), { status: 400 });
+        }
+
+        const result = await env.DB.prepare(
+            'INSERT INTO BlogPosts (title, content) VALUES (?, ?) RETURNING *'
+        ).bind(title, content).first();
+
+        return new Response(JSON.stringify(result), {
+            headers: { 'Content-Type': 'application/json' },
+            status: 201
+        });
+    } catch (error) {
+        return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    }
+}
+
+export async function onRequestDelete({ request, env }) {
+    try {
+        const url = new URL(request.url);
+        const id = url.searchParams.get('id');
+
+        if (!id) {
+            return new Response(JSON.stringify({ error: 'ID is required' }), { status: 400 });
+        }
+
+        await env.DB.prepare('DELETE FROM BlogPosts WHERE id = ?').bind(id).run();
+
+        return new Response(JSON.stringify({ success: true }), {
+            headers: { 'Content-Type': 'application/json' },
+            status: 200
+        });
+    } catch (error) {
+        return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    }
+}

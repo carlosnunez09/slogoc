@@ -1,14 +1,33 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { recentArtData } from '../data/art.js';
 
 const emit = defineEmits(['openModal']);
 
+const allArtData = ref([]);
+const loading = ref(true);
+
+onMounted(async () => {
+  try {
+    const res = await fetch('/api/art');
+    if (res.ok) {
+      allArtData.value = await res.json();
+    }
+  } catch (e) {
+    console.error(e);
+  } finally {
+    loading.value = false;
+  }
+});
+
 // Comics only for the Comics tab
 const comicsArt = computed(() => {
-  return [...recentArtData]
-    .filter(art => art.tags.some(tag => tag.toLowerCase() === 'comics'))
-    .sort((a, b) => b.id - a.id);
+  return [...allArtData.value]
+    .filter(art => {
+      if (art.tags && Array.isArray(art.tags)) {
+        return art.tags.some(tag => tag.toLowerCase() === 'comics');
+      }
+      return false;
+    });
 });
 
 const displayedCount = ref(15);
@@ -59,7 +78,8 @@ onUnmounted(() => {
       <div class="gallery-header">
         <h2>Comics</h2>
       </div>
-      <div class="art-grid gallery-grid">
+      <div v-if="loading" style="color: #ccc; margin-top: 2rem; text-align: center;">Loading comics...</div>
+      <div v-else class="art-grid gallery-grid">
         <p v-if="comicsArt.length === 0" style="color: #aaa; grid-column: 1 / -1; text-align: center; margin-top: 2rem;">No comics available yet. Check back soon!</p>
         <div v-for="colIndex in colCount" :key="colIndex" class="art-column">
           <div v-for="art in columnedArt[colIndex - 1]" :key="art.id" class="art-card">

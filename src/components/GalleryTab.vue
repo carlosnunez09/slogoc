@@ -1,8 +1,23 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { recentArtData } from '../data/art.js';
 
 const emit = defineEmits(['openModal']);
+
+const allArtData = ref([]);
+const loading = ref(true);
+
+onMounted(async () => {
+  try {
+    const res = await fetch('/api/art');
+    if (res.ok) {
+      allArtData.value = await res.json();
+    }
+  } catch (e) {
+    console.error(e);
+  } finally {
+    loading.value = false;
+  }
+});
 
 const sortOrder = ref('newest');
 const selectedTag = ref('all');
@@ -10,15 +25,17 @@ const selectedTag = ref('all');
 // Extract all unique tags
 const allTags = computed(() => {
   const tags = new Set();
-  recentArtData.forEach(art => {
-    art.tags.forEach(tag => tags.add(tag));
+  allArtData.value.forEach(art => {
+    if (art.tags && Array.isArray(art.tags)) {
+      art.tags.forEach(tag => tags.add(tag));
+    }
   });
   return Array.from(tags).sort();
 });
 
 // All art for the gallery tab (reacts to sortOrder and selectedTag, no limits)
 const allArt = computed(() => {
-  let filtered = [...recentArtData];
+  let filtered = [...allArtData.value];
   
   if (selectedTag.value !== 'all') {
     filtered = filtered.filter(art => art.tags.includes(selectedTag.value));
@@ -103,7 +120,8 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
-      <div class="art-grid gallery-grid">
+      <div v-if="loading" style="color: #ccc; margin-top: 2rem;">Loading gallery...</div>
+      <div v-else class="art-grid gallery-grid">
         <div v-for="colIndex in colCount" :key="colIndex" class="art-column">
           <div v-for="art in columnedArt[colIndex - 1]" :key="art.id" class="art-card">
             <div class="art-img-container" @click="emit('openModal', art)">

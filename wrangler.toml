@@ -1,0 +1,12 @@
+name = "slogoc-portfolio"
+compatibility_date = "2024-03-20"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "slogoc-db"
+database_id = "9127d2-4b6e-b8ac-06071335e8fc4"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "slogoc-media"
