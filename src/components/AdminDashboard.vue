@@ -19,6 +19,54 @@ const handleArtFileChange = (e) => {
   artFile.value = e.target.files[0];
 };
 
+const applyWatermark = (file) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+
+        // Calculate watermark box in the center
+        const boxWidth = Math.floor(img.width * 0.4);
+        const boxHeight = Math.floor(img.height * 0.1);
+        const startX = Math.floor((img.width - boxWidth) / 2);
+        const startY = Math.floor((img.height - boxHeight) / 2);
+
+        const imageData = ctx.getImageData(0, 0, img.width, img.height);
+        const data = imageData.data;
+
+        // Draw translucent checkered bar directly into pixel buffer
+        for (let y = startY; y < startY + boxHeight; y++) {
+          for (let x = startX; x < startX + boxWidth; x++) {
+            const idx = (y * img.width + x) * 4;
+            if ((x + y) % 10 < 5) {
+              data[idx] = Math.max(0, data[idx] - 60);       // R
+              data[idx+1] = Math.max(0, data[idx + 1] - 60); // G
+              data[idx+2] = Math.max(0, data[idx + 2] - 60); // B
+            }
+          }
+        }
+        ctx.putImageData(imageData, 0, 0);
+
+        // Export as Blob
+        canvas.toBlob((blob) => {
+          if (!blob) return reject(new Error('Canvas export failed'));
+          resolve(blob);
+        }, file.type);
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+};
+
 const handleArtSubmit = async () => {
   if (!artFile.value) return alert('Please select an image');
   
@@ -26,7 +74,8 @@ const handleArtSubmit = async () => {
   
   try {
     const formData = new FormData();
-    formData.append('image', artFile.value);
+    const watermarkedBlob = await applyWatermark(artFile.value);
+    formData.append('image', watermarkedBlob, artFile.value.name);
     formData.append('caption', artCaption.value);
     
     // Process comma-separated tags into JSON array string

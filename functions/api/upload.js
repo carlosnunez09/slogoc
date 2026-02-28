@@ -1,12 +1,3 @@
-// This route handles image uploads from the Admin dashboard
-// It uses @jsquash WebAssembly libraries to apply a watermark before uploading to R2.
-
-import decodeJpeg from '@jsquash/jpeg/decode.js';
-import decodePng from '@jsquash/png/decode.js';
-import decodeWebp from '@jsquash/webp/decode.js';
-import encodePng from '@jsquash/png/encode.js';
-import resize from '@jsquash/resize';
-
 import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
 
 export async function onRequestPost({ request, env }) {
@@ -47,56 +38,12 @@ export async function onRequestPost({ request, env }) {
         const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
         const filename = `${yearFolder}/${Date.now()}-${safeName}`;
 
-        // 1. Decode the uploaded image
-        let imageData;
-        const mimeType = file.type.toLowerCase();
-        try {
-            if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') {
-                imageData = await decodeJpeg(arrayBuffer);
-            } else if (mimeType === 'image/png') {
-                imageData = await decodePng(arrayBuffer);
-            } else if (mimeType === 'image/webp') {
-                imageData = await decodeWebp(arrayBuffer);
-            } else {
-                throw new Error("Unsupported image format. Must be JPEG, PNG, or WebP.");
-            }
-        } catch (err) {
-            console.error("Decoding error:", err);
-            throw new Error(`Failed to decode image: ${err.message}`);
-        }
+        // The watermark has already been applied in the browser prior to upload via HTML5 Canvas.
+        // We just need to save the buffer directly to R2.
 
-        // 2. Generate Watermark (Simple Text Overlay equivalent using ImageData blending)
-        // Since we don't have node-canvas, we'll draw a basic translucent box in the center 
-        // with manual pixel manipulation as a simple, foolproof watermark.
-        const width = imageData.width;
-        const height = imageData.height;
-        const boxWidth = Math.floor(width * 0.4);
-        const boxHeight = Math.floor(height * 0.1);
-        const startX = Math.floor((width - boxWidth) / 2);
-        const startY = Math.floor((height - boxHeight) / 2);
-
-        // Apply a gray, translucent box across the center (like a watermark bar)
-        // Format of imageData.data is Uint8Array (R, G, B, A)
-        for (let y = startY; y < startY + boxHeight; y++) {
-            for (let x = startX; x < startX + boxWidth; x++) {
-                const idx = (y * width + x) * 4;
-
-                // For a checkered/stripe effect on the watermark bar
-                if ((x + y) % 10 < 5) {
-                    imageData.data[idx] = Math.max(0, imageData.data[idx] - 60);     // R
-                    imageData.data[idx + 1] = Math.max(0, imageData.data[idx + 1] - 60); // G
-                    imageData.data[idx + 2] = Math.max(0, imageData.data[idx + 2] - 60); // B
-                    // Leave alpha alone
-                }
-            }
-        }
-
-        // 3. Encode back to PNG
-        const watermarkedBuffer = await encodePng(imageData);
-
-        // 4. Upload to R2 Bucket
-        await env.MEDIA_BUCKET.put(filename, watermarkedBuffer, {
-            httpMetadata: { contentType: 'image/png' }
+        // 1. Upload to R2 Bucket
+        await env.MEDIA_BUCKET.put(filename, arrayBuffer, {
+            httpMetadata: { contentType: file.type }
         });
 
         // 2. Insert into D1 Database
