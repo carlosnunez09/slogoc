@@ -6,7 +6,6 @@
   "scripts": {
     "predev": "node scripts/watermark.js",
     "dev": "vite",
-    "dev:remote": "npm run build && npx wrangler pages dev dist --d1=DB --r2=MEDIA_BUCKET --remote",
     "build": "node scripts/watermark.js && vite build",
     "sync": "node scripts/sync-db.js",
     "test": "node scripts/test-db.js",

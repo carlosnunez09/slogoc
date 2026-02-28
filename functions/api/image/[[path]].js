@@ -1,19 +1,19 @@
 export async function onRequestGet(context) {
     const { env, params } = context;
+    // [[path]] is an array of path segments in Pages Functions
     const pathArray = params.path;
 
     if (!pathArray || pathArray.length === 0) {
-        return new Response('Missing path', { status: 400 });
+        return new Response('Missing filename', { status: 400 });
     }
 
-    // [[path]] captures an array for nested dynamic segments in Cloudflare
-    const filename = Array.isArray(pathArray) ? pathArray.join('/') : pathArray;
+    const filename = pathArray.join('/');
 
     try {
         const object = await env.MEDIA_BUCKET.get(filename);
 
         if (object === null) {
-            return new Response('Image Not Found', { status: 404 });
+            return new Response('Image Not Found: ' + filename, { status: 404 });
         }
 
         const headers = new Headers();

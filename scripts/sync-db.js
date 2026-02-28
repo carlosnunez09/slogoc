@@ -64,7 +64,7 @@ async function syncDb() {
         const tags = JSON.stringify(item.tags).replace(/'/g, "''");
 
         // We ensure filename is UNIQUE in db so we can safely run this multiple times
-        sql += `INSERT OR IGNORE INTO Artworks (filename, caption, tags) VALUES ('${item.filename}', '${caption}', '${tags}');\n`;
+        sql += `INSERT OR IGNORE INTO Artworks (filename, caption, tags) VALUES ('/assets/watermarked/${item.filename}', '${caption}', '${tags}');\n`;
     }
 
     const sqlFile = join(ROOT, "sync.sql");
@@ -95,7 +95,12 @@ async function syncDb() {
 
         console.log(`   [${i + 1}/${items.length}] Uploading ${r2Path}...`);
         try {
-            execSync(`npx wrangler r2 object put ${BUCKET}/${r2Path} --file="${localPath}" --remote`, { stdio: "pipe" });
+            // Using execFileSync to avoid cmd.exe shell expansion breaking on '&'
+            require('child_process').execFileSync(
+                process.platform === 'win32' ? 'npx.cmd' : 'npx',
+                ['wrangler', 'r2', 'object', 'put', `${BUCKET}/${r2Path}`, `--file=${localPath}`, '--remote'],
+                { stdio: "pipe" }
+            );
             successCount++;
         } catch (err) {
             console.log(`   ⚠️ Failed to upload ${r2Path}: ${err.message}`);

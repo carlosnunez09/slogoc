@@ -33,7 +33,7 @@ const recentArt = computed(() => {
       const tags = art.tags || [];
       return !tags.some(t => typeof t === 'string' && t.toLowerCase() === 'sketches');
     })
-    // In database they are ordered by created_at, so we just take first 10
+    .sort((a, b) => b.id - a.id)
     .slice(0, 10);
 });
 </script>
