@@ -1,5 +1,11 @@
 // This route handles image uploads from the Admin dashboard
-// It uses WebAssembly for image processing (since Cloudflare Workers don't support Sharp)
+// It uses @jsquash WebAssembly libraries to apply a watermark before uploading to R2.
+
+import decodeJpeg from '@jsquash/jpeg/decode.js';
+import decodePng from '@jsquash/png/decode.js';
+import decodeWebp from '@jsquash/webp/decode.js';
+import encodePng from '@jsquash/png/encode.js';
+import resize from '@jsquash/resize';
 
 import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
 
@@ -29,16 +35,68 @@ export async function onRequestPost({ request, env }) {
         }
 
         const arrayBuffer = await file.arrayBuffer();
-        const filename = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+        const tagsArray = JSON.parse(tags);
 
-        // Here we would normally apply the watermark using @jsquash or similar WASM libraries.
-        // For simplicity in this immediate step (to ensure the R2/D1 connection works first before
-        // adding heavy WASM processing), we will upload the raw image.
-        // In a production environment with proper WASM bundling for Pages, we would process `arrayBuffer` here.
+        // Find a year tag (e.g. "2024", "2025") to use as the folder path
+        let yearFolder = new Date().getFullYear().toString(); // Default to current year
+        const yearMatch = tagsArray.find(t => /^\d{4}$/.test(t));
+        if (yearMatch) {
+            yearFolder = yearMatch;
+        }
 
-        // 1. Upload to R2 Bucket
-        await env.MEDIA_BUCKET.put(filename, arrayBuffer, {
-            httpMetadata: { contentType: file.type }
+        const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+        const filename = `${yearFolder}/${Date.now()}-${safeName}`;
+
+        // 1. Decode the uploaded image
+        let imageData;
+        const mimeType = file.type.toLowerCase();
+        try {
+            if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') {
+                imageData = await decodeJpeg(arrayBuffer);
+            } else if (mimeType === 'image/png') {
+                imageData = await decodePng(arrayBuffer);
+            } else if (mimeType === 'image/webp') {
+                imageData = await decodeWebp(arrayBuffer);
+            } else {
+                throw new Error("Unsupported image format. Must be JPEG, PNG, or WebP.");
+            }
+        } catch (err) {
+            console.error("Decoding error:", err);
+            throw new Error(`Failed to decode image: ${err.message}`);
+        }
+
+        // 2. Generate Watermark (Simple Text Overlay equivalent using ImageData blending)
+        // Since we don't have node-canvas, we'll draw a basic translucent box in the center 
+        // with manual pixel manipulation as a simple, foolproof watermark.
+        const width = imageData.width;
+        const height = imageData.height;
+        const boxWidth = Math.floor(width * 0.4);
+        const boxHeight = Math.floor(height * 0.1);
+        const startX = Math.floor((width - boxWidth) / 2);
+        const startY = Math.floor((height - boxHeight) / 2);
+
+        // Apply a gray, translucent box across the center (like a watermark bar)
+        // Format of imageData.data is Uint8Array (R, G, B, A)
+        for (let y = startY; y < startY + boxHeight; y++) {
+            for (let x = startX; x < startX + boxWidth; x++) {
+                const idx = (y * width + x) * 4;
+
+                // For a checkered/stripe effect on the watermark bar
+                if ((x + y) % 10 < 5) {
+                    imageData.data[idx] = Math.max(0, imageData.data[idx] - 60);     // R
+                    imageData.data[idx + 1] = Math.max(0, imageData.data[idx + 1] - 60); // G
+                    imageData.data[idx + 2] = Math.max(0, imageData.data[idx + 2] - 60); // B
+                    // Leave alpha alone
+                }
+            }
+        }
+
+        // 3. Encode back to PNG
+        const watermarkedBuffer = await encodePng(imageData);
+
+        // 4. Upload to R2 Bucket
+        await env.MEDIA_BUCKET.put(filename, watermarkedBuffer, {
+            httpMetadata: { contentType: 'image/png' }
         });
 
         // 2. Insert into D1 Database
