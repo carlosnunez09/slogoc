@@ -19,12 +19,12 @@ onMounted(async () => {
   }
 });
 
-// Comics only for the Comics tab
-const comicsArt = computed(() => {
+// Commissions only for the Commissions tab
+const commissionsArt = computed(() => {
   return [...allArtData.value]
     .filter(art => {
       if (art.tags && Array.isArray(art.tags)) {
-        return art.tags.some(tag => tag.toLowerCase() === 'comics');
+        return art.tags.some(tag => tag.toLowerCase() === 'commissions');
       }
       return false;
     });
@@ -40,7 +40,7 @@ const updateColCount = () => {
 };
 
 const displayedArt = computed(() => {
-  return comicsArt.value.slice(0, displayedCount.value);
+  return commissionsArt.value.slice(0, displayedCount.value);
 });
 
 const columnedArt = computed(() => {
@@ -53,7 +53,7 @@ const columnedArt = computed(() => {
 
 const handleScroll = () => {
   if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 800) {
-    if (displayedCount.value < comicsArt.value.length) {
+    if (displayedCount.value < commissionsArt.value.length) {
       displayedCount.value += 15;
     }
   }
@@ -76,11 +76,11 @@ onUnmounted(() => {
   <div class="main-content gallery-content">
     <main class="content-area full-width">
       <div class="gallery-header">
-        <h2>Comics</h2>
+        <h2>Commissions</h2>
       </div>
-      <div v-if="loading" style="color: #ccc; margin-top: 2rem; text-align: center;">Loading comics...</div>
+      <div v-if="loading" style="color: #ccc; margin-top: 2rem; text-align: center;">Loading commissions...</div>
       <div v-else class="art-grid gallery-grid">
-        <p v-if="comicsArt.length === 0" style="color: #aaa; grid-column: 1 / -1; text-align: center; margin-top: 2rem;">No comics available yet. Check back soon!</p>
+        <p v-if="commissionsArt.length === 0" style="color: #aaa; grid-column: 1 / -1; text-align: center; margin-top: 2rem;">No commissions available yet. Check back soon!</p>
         <div v-for="colIndex in colCount" :key="colIndex" class="art-column">
           <div v-for="art in columnedArt[colIndex - 1]" :key="art.id" class="art-card">
             <div class="art-img-container" @click="emit('openModal', art)">

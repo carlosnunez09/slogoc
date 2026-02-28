@@ -4,7 +4,7 @@ import { ref } from 'vue';
 import AppHeader from './AppHeader.vue';
 import HomeTab from './HomeTab.vue';
 import GalleryTab from './GalleryTab.vue';
-import ComicsTab from './ComicsTab.vue';
+import CommissionsTab from './CommissionsTab.vue';
 import ContactTab from './ContactTab.vue';
 import ArtModal from './ArtModal.vue';
 import LinksModal from './LinksModal.vue';
@@ -36,7 +36,7 @@ function closeModal() {
     v-else-if="activeTab === 'gallery'" 
     @openModal="openModal" 
   />
-  <ComicsTab 
+  <CommissionsTab 
     v-else-if="activeTab === 'comics'" 
     @openModal="openModal" 
   />

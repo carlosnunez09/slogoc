@@ -32,7 +32,7 @@ const emit = defineEmits(['update:activeTab', 'openLinks']);
         <button 
           class="nav-btn" 
           :class="{ active: activeTab === 'comics' }"
-          @click="emit('update:activeTab', 'comics')">Comics</button>
+          @click="emit('update:activeTab', 'comics')">Commissions</button>
         <button 
           class="nav-btn" 
           :class="{ active: activeTab === 'contact' }"
