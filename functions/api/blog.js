@@ -18,7 +18,11 @@ export async function onRequestGet(context) {
 
 export async function onRequestPost({ request, env }) {
     try {
-        // Only allow this in admin routes, but temporarily relying on Cloudflare Access on the route
+        const passcode = request.headers.get('x-admin-passcode');
+        if (!passcode || passcode !== env.ADMIN_PASSCODE) {
+            return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Admin Passcode' }), { status: 401 });
+        }
+
         const { title, content } = await request.json();
 
         if (!title || !content) {
@@ -40,6 +44,11 @@ export async function onRequestPost({ request, env }) {
 
 export async function onRequestDelete({ request, env }) {
     try {
+        const passcode = request.headers.get('x-admin-passcode');
+        if (!passcode || passcode !== env.ADMIN_PASSCODE) {
+            return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Admin Passcode' }), { status: 401 });
+        }
+
         const url = new URL(request.url);
         const id = url.searchParams.get('id');
 

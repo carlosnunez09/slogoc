@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 
 const activeTab = ref('art'); // 'art' or 'blog'
+const apiPasscode = ref('');
 
 // Art Upload State
 const artFile = ref(null);
@@ -38,6 +39,9 @@ const handleArtSubmit = async () => {
 
     const res = await fetch('/api/upload', {
       method: 'POST',
+      headers: {
+        'x-admin-passcode': apiPasscode.value
+      },
       body: formData
     });
 
@@ -63,7 +67,10 @@ const handleBlogSubmit = async () => {
   try {
     const res = await fetch('/api/blog', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 
+        'Content-Type': 'application/json',
+        'x-admin-passcode': apiPasscode.value
+      },
       body: JSON.stringify({
         title: blogTitle.value,
         content: blogContent.value
@@ -102,6 +109,12 @@ const handleBlogSubmit = async () => {
 
     <div class="admin-content">
       
+      <!-- AUTHENTICATION BAR -->
+      <div class="form-group passcode-group" style="padding-bottom: 2rem; border-bottom: 1px solid #444; margin-bottom: 2rem;">
+        <label>Admin Passcode *</label>
+        <input type="password" v-model="apiPasscode" placeholder="Enter API Passcode" required style="max-width: 300px;" />
+      </div>
+
       <!-- ART UPLOAD FORM -->
       <form v-if="activeTab === 'art'" class="admin-form" @submit.prevent="handleArtSubmit">
         <h3>Upload New Artwork</h3>

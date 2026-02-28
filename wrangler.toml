@@ -10,3 +10,6 @@ database_id = "9127b4b2-12d2-4b6e-b8ac-0607135e8fc4"
 [[r2_buckets]]
 binding = "MEDIA_BUCKET"
 bucket_name = "slogoc-media"
+
+[vars]
+ADMIN_PASSCODE = "1234"

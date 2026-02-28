@@ -3,6 +3,11 @@
 
 export async function onRequestPost({ request, env }) {
     try {
+        const passcode = request.headers.get('x-admin-passcode');
+        if (!passcode || passcode !== env.ADMIN_PASSCODE) {
+            return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Admin Passcode' }), { status: 401 });
+        }
+
         const formData = await request.formData();
         const file = formData.get('image');
         const caption = formData.get('caption') || '';
