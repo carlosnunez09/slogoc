@@ -1,3 +1,5 @@
+import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
+
 export async function onRequestGet(context) {
     const { env } = context;
 
@@ -18,10 +20,19 @@ export async function onRequestGet(context) {
 
 export async function onRequestPost({ request, env }) {
     try {
+        const rateLimit = await checkRateLimit(request, env);
+        if (rateLimit.isBlocked) {
+            return new Response(JSON.stringify({ error: `Too many failed attempts. Try again in 15 minutes.` }), { status: 429 });
+        }
+
         const passcode = request.headers.get('x-admin-passcode');
         if (!passcode || passcode !== env.ADMIN_PASSCODE) {
+            await recordFailedAttempt(env, rateLimit.kvKey, rateLimit.attempts);
             return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Admin Passcode' }), { status: 401 });
         }
+
+        // Success - clear any previous failed limits
+        await clearFailedAttempts(env, rateLimit.kvKey);
 
         const { title, content } = await request.json();
 
@@ -44,10 +55,19 @@ export async function onRequestPost({ request, env }) {
 
 export async function onRequestDelete({ request, env }) {
     try {
+        const rateLimit = await checkRateLimit(request, env);
+        if (rateLimit.isBlocked) {
+            return new Response(JSON.stringify({ error: `Too many failed attempts. Try again in 15 minutes.` }), { status: 429 });
+        }
+
         const passcode = request.headers.get('x-admin-passcode');
         if (!passcode || passcode !== env.ADMIN_PASSCODE) {
+            await recordFailedAttempt(env, rateLimit.kvKey, rateLimit.attempts);
             return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Admin Passcode' }), { status: 401 });
         }
+
+        // Success - clear any previous failed limits
+        await clearFailedAttempts(env, rateLimit.kvKey);
 
         const url = new URL(request.url);
         const id = url.searchParams.get('id');

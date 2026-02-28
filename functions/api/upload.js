@@ -1,12 +1,23 @@
 // This route handles image uploads from the Admin dashboard
 // It uses WebAssembly for image processing (since Cloudflare Workers don't support Sharp)
 
+import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
+
 export async function onRequestPost({ request, env }) {
     try {
+        const rateLimit = await checkRateLimit(request, env);
+        if (rateLimit.isBlocked) {
+            return new Response(JSON.stringify({ error: `Too many failed attempts. Try again in 15 minutes.` }), { status: 429 });
+        }
+
         const passcode = request.headers.get('x-admin-passcode');
         if (!passcode || passcode !== env.ADMIN_PASSCODE) {
+            await recordFailedAttempt(env, rateLimit.kvKey, rateLimit.attempts);
             return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Admin Passcode' }), { status: 401 });
         }
+
+        // Success - clear any previous failed limits
+        await clearFailedAttempts(env, rateLimit.kvKey);
 
         const formData = await request.formData();
         const file = formData.get('image');
