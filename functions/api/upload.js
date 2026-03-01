@@ -25,6 +25,10 @@ export async function onRequestPost({ request, env }) {
             return new Response(JSON.stringify({ error: 'No image uploaded' }), { status: 400 });
         }
 
+        if (file.size > 20 * 1024 * 1024) { // 20MB limit
+            return new Response(JSON.stringify({ error: 'File too large (20MB max)' }), { status: 413 });
+        }
+
         const arrayBuffer = await file.arrayBuffer();
         const tagsArray = JSON.parse(tags);
 

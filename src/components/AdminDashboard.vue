@@ -198,7 +198,7 @@ const handleBlogSubmit = async () => {
         </div>
 
         <div class="form-group">
-          <label>Body Content * (Markdown/HTML supported)</label>
+          <label>Body Content * (Markdown supported)</label>
           <textarea v-model="blogContent" rows="10" placeholder="Write your post here..." required></textarea>
         </div>
 

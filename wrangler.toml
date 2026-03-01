@@ -15,5 +15,3 @@ bucket_name = "slogoc-media"
 binding = "RATE_LIMITS"
 id = "6832c598191f445788f123312037efd9"
 
-[vars]
-ADMIN_PASSCODE = "1234"

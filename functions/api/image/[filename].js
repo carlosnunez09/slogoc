@@ -6,6 +6,11 @@ export async function onRequestGet(context) {
         return new Response('Missing filename', { status: 400 });
     }
 
+    // Prevent path traversal attacks
+    if (filename.includes('..') || filename.startsWith('/')) {
+        return new Response('Invalid path', { status: 400 });
+    }
+
     try {
         const object = await env.MEDIA_BUCKET.get(filename);
 

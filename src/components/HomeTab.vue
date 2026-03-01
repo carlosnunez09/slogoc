@@ -1,5 +1,9 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
+
+const renderMarkdown = (text) => DOMPurify.sanitize(marked.parse(text || ''));
 
 const emit = defineEmits(['openModal']);
 
@@ -58,7 +62,7 @@ const recentArt = computed(() => {
       
       <div v-else v-for="post in blogPosts" :key="post.id" class="blog-post">
         <h3 class="blog-title">{{ post.title }}</h3>
-        <p class="blog-body">{{ post.content }}</p>
+        <div class="blog-body" v-html="renderMarkdown(post.content)"></div>
         <div class="blog-author">{{ new Date(post.created_at).toLocaleDateString() }}</div>
       </div>
     </aside>
@@ -103,9 +107,19 @@ const recentArt = computed(() => {
 
 .blog-body {
   color: #ccc;
-  line-height: 1.5;
-  white-space: pre-wrap; /* Preserve simple formatting */
+  line-height: 1.6;
 }
+
+/* Style markdown-rendered elements */
+.blog-body :deep(p) { margin: 0 0 0.75rem; }
+.blog-body :deep(p:last-child) { margin-bottom: 0; }
+.blog-body :deep(a) { color: #aaaaff; text-decoration: underline; }
+.blog-body :deep(ul), .blog-body :deep(ol) { padding-left: 1.5rem; margin: 0 0 0.75rem; }
+.blog-body :deep(li) { margin-bottom: 0.25rem; }
+.blog-body :deep(strong) { color: #fff; }
+.blog-body :deep(em) { color: #ddd; }
+.blog-body :deep(code) { background: #333; padding: 0.1rem 0.3rem; border-radius: 3px; font-size: 0.85em; }
+.blog-body :deep(hr) { border-color: #444; margin: 0.75rem 0; }
 
 .blog-author {
   margin-top: 1.5rem;
