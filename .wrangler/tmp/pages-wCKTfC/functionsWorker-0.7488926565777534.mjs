@@ -1,7 +1,7 @@
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
-// ../.wrangler/tmp/bundle-KUIKB0/checked-fetch.js
+// ../.wrangler/tmp/bundle-x5fHIN/checked-fetch.js
 var urls = /* @__PURE__ */ new Set();
 function checkURL(request, init) {
   const url = request instanceof URL ? request : new URL(
@@ -165,6 +165,39 @@ async function onRequestDelete({ request, env }) {
   }
 }
 __name(onRequestDelete, "onRequestDelete");
+async function onRequestPatch({ request, env }) {
+  try {
+    const rateLimit = await checkRateLimit(request, env);
+    if (rateLimit.isBlocked) {
+      return new Response(JSON.stringify({ error: "Too many failed attempts. Try again in 15 minutes." }), { status: 429 });
+    }
+    const passcode = request.headers.get("x-admin-passcode");
+    if (!passcode || passcode !== env.ADMIN_PASSCODE) {
+      await recordFailedAttempt(env, rateLimit.kvKey, rateLimit.attempts);
+      return new Response(JSON.stringify({ error: "Unauthorized: Invalid Admin Passcode" }), { status: 401 });
+    }
+    await clearFailedAttempts(env, rateLimit.kvKey);
+    const url = new URL(request.url);
+    const id = url.searchParams.get("id");
+    if (!id) {
+      return new Response(JSON.stringify({ error: "ID is required" }), { status: 400 });
+    }
+    const { caption, tags } = await request.json();
+    const result = await env.DB.prepare(
+      "UPDATE Artworks SET caption = ?, tags = ? WHERE id = ? RETURNING *"
+    ).bind(caption ?? "", JSON.stringify(tags ?? []), id).first();
+    if (!result) {
+      return new Response(JSON.stringify({ error: "Artwork not found" }), { status: 404 });
+    }
+    return new Response(JSON.stringify({ success: true, artwork: result }), {
+      headers: { "Content-Type": "application/json" },
+      status: 200
+    });
+  } catch (error) {
+    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+  }
+}
+__name(onRequestPatch, "onRequestPatch");
 
 // api/blog.js
 async function onRequestGet4(context) {
@@ -344,6 +377,13 @@ var routes = [
     method: "GET",
     middlewares: [],
     modules: [onRequestGet3]
+  },
+  {
+    routePath: "/api/art",
+    mountPath: "/api",
+    method: "PATCH",
+    middlewares: [],
+    modules: [onRequestPatch]
   },
   {
     routePath: "/api/blog",
@@ -869,7 +909,7 @@ var jsonError = /* @__PURE__ */ __name(async (request, env, _ctx, middlewareCtx)
 }, "jsonError");
 var middleware_miniflare3_json_error_default = jsonError;
 
-// ../.wrangler/tmp/bundle-KUIKB0/middleware-insertion-facade.js
+// ../.wrangler/tmp/bundle-x5fHIN/middleware-insertion-facade.js
 var __INTERNAL_WRANGLER_MIDDLEWARE__ = [
   middleware_ensure_req_body_drained_default,
   middleware_miniflare3_json_error_default
@@ -901,7 +941,7 @@ function __facade_invoke__(request, env, ctx, dispatch, finalMiddleware) {
 }
 __name(__facade_invoke__, "__facade_invoke__");
 
-// ../.wrangler/tmp/bundle-KUIKB0/middleware-loader.entry.ts
+// ../.wrangler/tmp/bundle-x5fHIN/middleware-loader.entry.ts
 var __Facade_ScheduledController__ = class ___Facade_ScheduledController__ {
   constructor(scheduledTime, cron, noRetry) {
     this.scheduledTime = scheduledTime;

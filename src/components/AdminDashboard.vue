@@ -4,12 +4,9 @@ import { ref, onMounted } from 'vue';
 const activeTab = ref('art'); // 'art' or 'blog'
 const apiPasscode = ref('');
 
-// ─── Art Upload State ───────────────────────────────────────────────────────
-const artFile = ref(null);
-const artPreviewUrl = ref(null);
-const artCaption = ref('');
-const artTagsInput = ref('');
-const uploadingArt = ref(false);
+// ─── Art Upload State (staging queue) ─────────────────────────────────────
+const stagedFiles = ref([]); // [{ id, file, previewUrl, caption, tags, status, error }]
+const publishingAll = ref(false);
 
 // ─── Art List State ─────────────────────────────────────────────────────────
 const artList = ref([]);
@@ -25,6 +22,39 @@ const loadingBlog = ref(false);
 const blogError = ref('');
 
 // ─── Load existing data ──────────────────────────────────────────────────────
+// ─── Edit State ─────────────────────────────────────────────────────────────
+const editingId = ref(null);
+const editCaption = ref('');
+const editTags = ref('');
+
+function startEdit(art) {
+  editingId.value = art.id;
+  editCaption.value = art.caption || '';
+  editTags.value = Array.isArray(art.tags) ? art.tags.join(', ') : '';
+}
+
+function cancelEdit() {
+  editingId.value = null;
+}
+
+async function saveEdit(art) {
+  try {
+    const tagsArray = editTags.value.split(',').map(t => t.trim()).filter(t => t.length > 0);
+    const res = await fetch(`/api/art?id=${art.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({ caption: editCaption.value, tags: tagsArray })
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    // Update in place
+    art.caption = editCaption.value;
+    art.tags = tagsArray;
+    editingId.value = null;
+  } catch (e) {
+    alert('Save failed: ' + e.message);
+  }
+}
+
 async function loadArtList() {
   loadingArt.value = true;
   artError.value = '';
@@ -52,15 +82,26 @@ onMounted(() => {
   loadBlogList();
 });
 
-// ─── File preview ────────────────────────────────────────────────────────────
+// ─── File staging ────────────────────────────────────────────────────────────
 const handleArtFileChange = (e) => {
-  const file = e.target.files[0];
-  artFile.value = file;
-  if (file) {
-    artPreviewUrl.value = URL.createObjectURL(file);
-  } else {
-    artPreviewUrl.value = null;
+  const files = Array.from(e.target.files);
+  for (const file of files) {
+    stagedFiles.value.push({
+      id: crypto.randomUUID(),
+      file,
+      previewUrl: URL.createObjectURL(file),
+      caption: '',
+      tags: '',
+      status: 'pending', // pending | watermarking | uploading | done | error
+      error: ''
+    });
   }
+  // Reset input so the same file can be re-added if needed
+  e.target.value = '';
+};
+
+const removeStagedFile = (id) => {
+  stagedFiles.value = stagedFiles.value.filter(f => f.id !== id);
 };
 
 // ─── Watermark ───────────────────────────────────────────────────────────────
@@ -108,35 +149,42 @@ const applyWatermark = (file) => {
   });
 };
 
-// ─── Upload Art ──────────────────────────────────────────────────────────────
-const handleArtSubmit = async () => {
-  if (!artFile.value) return alert('Please select an image');
-  uploadingArt.value = true;
-  try {
-    const formData = new FormData();
-    const watermarkedBlob = await applyWatermark(artFile.value);
-    formData.append('image', watermarkedBlob, artFile.value.name);
-    formData.append('caption', artCaption.value);
-    const tagsArray = artTagsInput.value.split(',').map(t => t.trim()).filter(t => t.length > 0);
-    formData.append('tags', JSON.stringify(tagsArray));
+// ─── Publish All ─────────────────────────────────────────────────────────────
+const publishAll = async () => {
+  const pending = stagedFiles.value.filter(f => f.status === 'pending' || f.status === 'error');
+  if (pending.length === 0) return alert('No files to publish.');
+  publishingAll.value = true;
 
-    const res = await fetch('/api/upload', {
-      method: 'POST',
-      headers: { 'x-admin-passcode': apiPasscode.value },
-      body: formData
-    });
-    if (!res.ok) throw new Error(await res.text());
-    alert('Artwork uploaded!');
-    artFile.value = null;
-    artPreviewUrl.value = null;
-    artCaption.value = '';
-    artTagsInput.value = '';
-    await loadArtList();
-  } catch (e) {
-    alert('Upload failed: ' + e.message);
-  } finally {
-    uploadingArt.value = false;
+  for (const item of pending) {
+    try {
+      item.status = 'watermarking';
+      const watermarkedBlob = await applyWatermark(item.file);
+
+      item.status = 'uploading';
+      const formData = new FormData();
+      formData.append('image', watermarkedBlob, item.file.name);
+      formData.append('caption', item.caption);
+      const tagsArray = item.tags.split(',').map(t => t.trim()).filter(t => t.length > 0);
+      formData.append('tags', JSON.stringify(tagsArray));
+
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'x-admin-passcode': apiPasscode.value },
+        body: formData
+      });
+      if (!res.ok) throw new Error(await res.text());
+      item.status = 'done';
+    } catch (e) {
+      item.status = 'error';
+      item.error = e.message;
+    }
   }
+
+  publishingAll.value = false;
+  // Reload the published art list
+  await loadArtList();
+  // Remove successfully published items from staging
+  stagedFiles.value = stagedFiles.value.filter(f => f.status !== 'done');
 };
 
 // ─── Delete Art ──────────────────────────────────────────────────────────────
@@ -213,35 +261,44 @@ const deleteBlog = async (id) => {
       <!-- ═══ ART TAB ═══════════════════════════════════════════════════════ -->
       <div v-if="activeTab === 'art'">
 
-        <!-- Upload form -->
-        <form class="admin-form" @submit.prevent="handleArtSubmit">
-          <h3>Upload New Artwork</h3>
+        <!-- Upload / staging area -->
+        <div class="upload-section">
+          <h3>Upload Artwork</h3>
 
+          <!-- File picker -->
           <div class="form-group">
-            <label>Image File *</label>
-            <input type="file" accept="image/png, image/jpeg, image/webp" @change="handleArtFileChange" required />
+            <label>Add Images (select multiple)</label>
+            <input type="file" accept="image/png, image/jpeg, image/webp" multiple @change="handleArtFileChange" />
           </div>
 
-          <!-- Preview -->
-          <div v-if="artPreviewUrl" class="preview-box">
-            <img :src="artPreviewUrl" alt="Preview" />
-            <span class="preview-label">Preview (watermark applied on upload)</span>
-          </div>
+          <!-- Staging queue -->
+          <div v-if="stagedFiles.length > 0" class="staging-area">
+            <div class="staging-header">
+              <span class="staging-count">{{ stagedFiles.length }} file(s) staged</span>
+              <button
+                class="submit-btn"
+                :disabled="publishingAll"
+                @click="publishAll"
+              >{{ publishingAll ? 'Publishing...' : 'Publish All' }}</button>
+            </div>
 
-          <div class="form-group">
-            <label>Caption (Optional)</label>
-            <input type="text" v-model="artCaption" placeholder="Title or short description..." />
+            <div v-for="item in stagedFiles" :key="item.id" class="staged-item">
+              <img :src="item.previewUrl" :alt="item.file.name" class="staged-thumb" />
+              <div class="staged-info">
+                <span class="staged-filename">{{ item.file.name }}</span>
+                <input class="edit-input" v-model="item.caption" placeholder="Caption (optional)" :disabled="item.status !== 'pending' && item.status !== 'error'" />
+                <input class="edit-input" v-model="item.tags" placeholder="Tags: e.g. 2026, Comics" :disabled="item.status !== 'pending' && item.status !== 'error'" />
+                <span v-if="item.status === 'error'" class="staged-error">⚠ {{ item.error }}</span>
+              </div>
+              <div class="staged-status">
+                <span :class="['status-badge', `status-${item.status}`]">
+                  {{ { pending: '⏳ Ready', watermarking: '🖼 Watermarking…', uploading: '⬆ Uploading…', done: '✅ Done', error: '❌ Error' }[item.status] }}
+                </span>
+                <button class="cancel-btn" @click="removeStagedFile(item.id)" v-if="item.status === 'pending' || item.status === 'error'">Remove</button>
+              </div>
+            </div>
           </div>
-
-          <div class="form-group">
-            <label>Tags (Comma separated)</label>
-            <input type="text" v-model="artTagsInput" placeholder="e.g. 2026, Comics, D&D" />
-          </div>
-
-          <button type="submit" class="submit-btn" :disabled="uploadingArt">
-            {{ uploadingArt ? 'Uploading & Watermarking...' : 'Publish Artwork' }}
-          </button>
-        </form>
+        </div>
 
         <!-- Existing artworks -->
         <div class="list-section">
@@ -253,11 +310,26 @@ const deleteBlog = async (id) => {
             <div v-for="art in artList" :key="art.id" class="list-item art-list-item">
               <img :src="art.url" :alt="art.caption" class="thumb" />
               <div class="list-item-info">
-                <span class="list-item-title">{{ art.caption || '(no caption)' }}</span>
-                <span class="list-item-meta">ID: {{ art.id }} · {{ art.tags?.join(', ') || 'no tags' }}</span>
-                <span class="list-item-meta">{{ art.filename }}</span>
+                <!-- View mode -->
+                <template v-if="editingId !== art.id">
+                  <span class="list-item-title">{{ art.caption || '(no caption)' }}</span>
+                  <span class="list-item-meta">ID: {{ art.id }} · {{ art.tags?.join(', ') || 'no tags' }}</span>
+                  <span class="list-item-meta">{{ art.filename }}</span>
+                </template>
+                <!-- Edit mode -->
+                <template v-else>
+                  <input class="edit-input" v-model="editCaption" placeholder="Caption..." />
+                  <input class="edit-input" v-model="editTags" placeholder="Tags (comma separated)" />
+                  <div class="edit-actions">
+                    <button class="save-btn" @click="saveEdit(art)">Save</button>
+                    <button class="cancel-btn" @click="cancelEdit">Cancel</button>
+                  </div>
+                </template>
               </div>
-              <button class="delete-btn" @click="deleteArt(art.id)">Delete</button>
+              <div class="item-btns">
+                <button class="edit-btn" @click="startEdit(art)" title="Edit" v-if="editingId !== art.id">✏️</button>
+                <button class="delete-btn" @click="deleteArt(art.id)">Delete</button>
+              </div>
             </div>
           </div>
         </div>
@@ -416,5 +488,94 @@ const deleteBlog = async (id) => {
 .delete-btn:hover { background: #8a2f2f; }
 
 .error-msg { color: #ff8888; }
-.empty-msg { color: #888; }
+.item-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.edit-btn {
+  background: #2a2a4a;
+  border: 1px solid #44448a;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  transition: background 0.2s;
+}
+.edit-btn:hover { background: #3a3a7a; }
+
+.edit-input {
+  background: #2e2e2e;
+  border: 1px solid #666;
+  color: #fff;
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.edit-actions { display: flex; gap: 0.5rem; margin-top: 0.2rem; }
+
+.save-btn {
+  background: #2a4a2a; color: #aaffaa;
+  border: 1px solid #3a7a3a;
+  padding: 0.35rem 0.8rem; border-radius: 5px;
+  cursor: pointer; font-size: 0.85rem;
+  transition: background 0.2s;
+}
+.save-btn:hover { background: #3a7a3a; }
+
+.cancel-btn {
+  background: #3a3a3a; color: #aaa;
+  border: 1px solid #555;
+  padding: 0.35rem 0.8rem; border-radius: 5px;
+  cursor: pointer; font-size: 0.85rem;
+  transition: background 0.2s;
+}
+.upload-section { margin-bottom: 2.5rem; }
+.upload-section h3 { margin: 0 0 1.2rem; color: #ddd; }
+
+.staging-area { margin-top: 1.2rem; border: 1px solid #444; border-radius: 8px; overflow: hidden; }
+
+.staging-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0.8rem 1rem; background: #252525; border-bottom: 1px solid #444;
+}
+.staging-count { color: #aaa; font-size: 0.9rem; }
+
+.staged-item {
+  display: flex; align-items: flex-start; gap: 1rem;
+  padding: 0.8rem 1rem; border-bottom: 1px solid #333;
+}
+.staged-item:last-child { border-bottom: none; }
+
+.staged-thumb {
+  width: 80px; height: 80px; object-fit: cover;
+  border-radius: 4px; flex-shrink: 0; background: #333;
+}
+
+.staged-info {
+  flex: 1; display: flex; flex-direction: column; gap: 0.4rem; min-width: 0;
+}
+.staged-filename { font-size: 0.8rem; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.staged-error { font-size: 0.78rem; color: #ff8888; }
+
+.staged-status {
+  display: flex; flex-direction: column; align-items: flex-end;
+  gap: 0.4rem; flex-shrink: 0;
+}
+
+.status-badge {
+  font-size: 0.78rem; padding: 0.2rem 0.5rem;
+  border-radius: 4px; white-space: nowrap;
+}
+.status-pending   { background: #2a2a2a; color: #aaa; }
+.status-watermarking { background: #2a2a4a; color: #aaaaff; }
+.status-uploading { background: #2a3a2a; color: #88ff88; }
+.status-done      { background: #1a3a1a; color: #44ff44; }
+.status-error     { background: #3a1a1a; color: #ff8888; }
 </style>

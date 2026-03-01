@@ -2,6 +2,7 @@ import { onRequestGet as __api_image__filename__js_onRequestGet } from "C:\\User
 import { onRequestGet as __api_image___path___js_onRequestGet } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\image\\[[path]].js"
 import { onRequestDelete as __api_art_js_onRequestDelete } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\art.js"
 import { onRequestGet as __api_art_js_onRequestGet } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\art.js"
+import { onRequestPatch as __api_art_js_onRequestPatch } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\art.js"
 import { onRequestDelete as __api_blog_js_onRequestDelete } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\blog.js"
 import { onRequestGet as __api_blog_js_onRequestGet } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\blog.js"
 import { onRequestPost as __api_blog_js_onRequestPost } from "C:\\Users\\Carlo\\Documents\\slogoc\\functions\\api\\blog.js"
@@ -36,6 +37,13 @@ export const routes = [
       method: "GET",
       middlewares: [],
       modules: [__api_art_js_onRequestGet],
+    },
+  {
+      routePath: "/api/art",
+      mountPath: "/api",
+      method: "PATCH",
+      middlewares: [],
+      modules: [__api_art_js_onRequestPatch],
     },
   {
       routePath: "/api/blog",
