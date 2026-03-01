@@ -25,6 +25,7 @@ dist-ssr
 
 # API keys / secrets
 api-keys/
+.dev.vars
 
 # Artworks
 # You can uncomment this if you don't want to commit the generated watermarked images

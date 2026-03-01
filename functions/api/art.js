@@ -1,3 +1,5 @@
+import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
+
 export async function onRequestGet(context) {
     const { env } = context;
 
@@ -27,5 +29,52 @@ export async function onRequestGet(context) {
             headers: { 'Content-Type': 'application/json' },
             status: 500
         });
+    }
+}
+
+export async function onRequestDelete({ request, env }) {
+    try {
+        const rateLimit = await checkRateLimit(request, env);
+        if (rateLimit.isBlocked) {
+            return new Response(JSON.stringify({ error: 'Too many failed attempts. Try again in 15 minutes.' }), { status: 429 });
+        }
+
+        const passcode = request.headers.get('x-admin-passcode');
+        if (!passcode || passcode !== env.ADMIN_PASSCODE) {
+            await recordFailedAttempt(env, rateLimit.kvKey, rateLimit.attempts);
+            return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Admin Passcode' }), { status: 401 });
+        }
+
+        await clearFailedAttempts(env, rateLimit.kvKey);
+
+        const url = new URL(request.url);
+        const id = url.searchParams.get('id');
+
+        if (!id) {
+            return new Response(JSON.stringify({ error: 'ID is required' }), { status: 400 });
+        }
+
+        // Look up the artwork to get its filename for R2 deletion
+        const artwork = await env.DB.prepare('SELECT * FROM Artworks WHERE id = ?').bind(id).first();
+        if (!artwork) {
+            return new Response(JSON.stringify({ error: 'Artwork not found' }), { status: 404 });
+        }
+
+        // Delete from R2
+        let r2Key = artwork.filename;
+        if (r2Key.startsWith('/assets/watermarked/')) {
+            r2Key = r2Key.replace('/assets/watermarked/', '');
+        }
+        await env.MEDIA_BUCKET.delete(r2Key);
+
+        // Delete from DB
+        await env.DB.prepare('DELETE FROM Artworks WHERE id = ?').bind(id).run();
+
+        return new Response(JSON.stringify({ success: true }), {
+            headers: { 'Content-Type': 'application/json' },
+            status: 200
+        });
+    } catch (error) {
+        return new Response(JSON.stringify({ error: error.message }), { status: 500 });
     }
 }
