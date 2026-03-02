@@ -29,6 +29,42 @@ const commissionsFilter = ref('all');
 const expandedCommission = ref(null);
 const savingCommission = ref(null);
 
+// ─── Lightbox State ──────────────────────────────────────────────────────────
+const lightbox = ref({ open: false, images: [], index: 0 });
+
+function openLightbox(images, index) {
+  lightbox.value = { open: true, images, index };
+}
+function closeLightbox() { lightbox.value.open = false; }
+function lightboxPrev() { if (lightbox.value.index > 0) lightbox.value.index--; }
+function lightboxNext() { if (lightbox.value.index < lightbox.value.images.length - 1) lightbox.value.index++; }
+
+function imageUrl(key) {
+  // key = "commissions/42/0-ref.png"  →  /api/image/commissions/42/0-ref.png
+  return `/api/image/${key}`;
+}
+
+async function downloadAll(commission) {
+  const keys = commission.reference_urls || [];
+  if (!keys.length) return;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const url = imageUrl(key);
+    const filename = key.split('/').pop();
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      // small delay between downloads so browser doesn't block
+      await new Promise(r => setTimeout(r, 300));
+    } catch { /* skip on failure */ }
+  }
+}
+
 // ─── Load existing data ──────────────────────────────────────────────────────
 // ─── Edit State ─────────────────────────────────────────────────────────────
 const editingId = ref(null);
@@ -504,9 +540,20 @@ const deleteBlog = async (id) => {
                 <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
                 <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
                   <span class="detail-label">References</span>
-                  <span class="detail-value">
-                    <a v-for="(url, i) in c.reference_urls" :key="i" :href="url" target="_blank" class="ref-link">{{ url }}</a>
-                  </span>
+                  <div class="ref-images">
+                    <img
+                      v-for="(key, i) in c.reference_urls"
+                      :key="i"
+                      :src="imageUrl(key)"
+                      :alt="'Reference ' + (i+1)"
+                      class="ref-thumb"
+                      @click="openLightbox(c.reference_urls, i)"
+                      title="Click to enlarge"
+                    />
+                    <button class="download-all-btn" @click="downloadAll(c)" title="Download all reference images">
+                      ⬇ Download All
+                    </button>
+                  </div>
                 </div>
                 <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
                 <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
@@ -539,6 +586,20 @@ const deleteBlog = async (id) => {
 
     </div>
   </div>
+
+  <!-- ═══ LIGHTBOX ══════════════════════════════════════════════════════════ -->
+  <Teleport to="body">
+    <div v-if="lightbox.open" class="lightbox-overlay" @click.self="closeLightbox">
+      <button class="lightbox-close" @click="closeLightbox">✕</button>
+      <button class="lightbox-nav lightbox-prev" @click="lightboxPrev" :disabled="lightbox.index === 0">‹</button>
+      <div class="lightbox-img-wrap">
+        <img :src="imageUrl(lightbox.images[lightbox.index])" class="lightbox-img" />
+        <div class="lightbox-counter">{{ lightbox.index + 1 }} / {{ lightbox.images.length }}</div>
+        <a :href="imageUrl(lightbox.images[lightbox.index])" :download="lightbox.images[lightbox.index].split('/').pop()" class="lightbox-download-btn">⬇ Download</a>
+      </div>
+      <button class="lightbox-nav lightbox-next" @click="lightboxNext" :disabled="lightbox.index === lightbox.images.length - 1">›</button>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -842,4 +903,77 @@ const deleteBlog = async (id) => {
 .commission-save { align-self: flex-start; }
 
 .empty-msg { color: #888; padding: 1rem 0; }
+
+/* ─── Reference Image Thumbnails ─────────────────────────── */
+.ref-images {
+  display: flex; flex-wrap: wrap; gap: 0.6rem;
+  align-items: flex-end; margin-top: 0.3rem;
+}
+
+.ref-thumb {
+  width: 80px; height: 80px; object-fit: cover;
+  border-radius: 6px; border: 2px solid #555;
+  cursor: pointer; transition: border-color 0.15s, transform 0.15s;
+  background: #333;
+}
+.ref-thumb:hover { border-color: #aaaaff; transform: scale(1.05); }
+
+.download-all-btn {
+  background: #2a2a4a; color: #aaaaff;
+  border: 1px solid #44448a; border-radius: 6px;
+  padding: 0.4rem 0.8rem; font-size: 0.82rem;
+  cursor: pointer; transition: background 0.2s; white-space: nowrap;
+}
+.download-all-btn:hover { background: #3a3a7a; }
+
+/* ─── Lightbox ───────────────────────────────────────────── */
+.lightbox-overlay {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(0,0,0,0.92);
+  display: flex; align-items: center; justify-content: center;
+  gap: 1rem;
+}
+
+.lightbox-img-wrap {
+  display: flex; flex-direction: column; align-items: center; gap: 0.8rem;
+  max-width: 85vw; max-height: 90vh;
+}
+
+.lightbox-img {
+  max-width: 80vw; max-height: 80vh;
+  object-fit: contain; border-radius: 6px;
+  box-shadow: 0 0 40px rgba(0,0,0,0.8);
+}
+
+.lightbox-counter {
+  color: #aaa; font-size: 0.85rem;
+}
+
+.lightbox-close {
+  position: fixed; top: 1.2rem; right: 1.5rem;
+  background: #333; color: #fff; border: none;
+  border-radius: 50%; width: 40px; height: 40px;
+  font-size: 1.2rem; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.2s; z-index: 10000;
+}
+.lightbox-close:hover { background: #555; }
+
+.lightbox-nav {
+  background: rgba(255,255,255,0.1); color: #fff; border: none;
+  border-radius: 50%; width: 48px; height: 48px;
+  font-size: 2rem; cursor: pointer; transition: background 0.2s;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.lightbox-nav:hover:not(:disabled) { background: rgba(255,255,255,0.2); }
+.lightbox-nav:disabled { opacity: 0.2; cursor: default; }
+
+.lightbox-download-btn {
+  background: #2a2a4a; color: #aaaaff;
+  border: 1px solid #44448a; border-radius: 6px;
+  padding: 0.5rem 1.2rem; font-size: 0.9rem;
+  text-decoration: none; transition: background 0.2s;
+}
+.lightbox-download-btn:hover { background: #3a3a7a; }
 </style>
