@@ -253,7 +253,7 @@ const removeStagedFile = (id) => {
 };
 
 // ─── Watermark ───────────────────────────────────────────────────────────────
-import watermarkSrc from '@/assets/watermark.svg'; // Vite handles loading the URL
+import watermarkSrc from '../assets/watermark.svg';
 
 const applyWatermark = (file) => {
   return new Promise((resolve, reject) => {
@@ -270,10 +270,14 @@ const applyWatermark = (file) => {
         // Load the external watermark SVG
         const wmImg = new Image();
         wmImg.onload = () => {
+          // If SVG width/height reported is 0, provide fallback from viewBox
+          let wmIntrinsicWidth = wmImg.width || 4961;
+          let wmIntrinsicHeight = wmImg.height || 3508;
+
           // Calculate watermark size (e.g., 40% of the image width)
           const targetWmWidth = img.width * 0.4;
-          const scale = targetWmWidth / wmImg.width;
-          const targetWmHeight = wmImg.height * scale;
+          const scale = targetWmWidth / wmIntrinsicWidth;
+          const targetWmHeight = wmIntrinsicHeight * scale;
 
           // Center it
           const x = (img.width - targetWmWidth) / 2;

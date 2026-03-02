@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Watermark Test</title>
+</head>
+
+<body>
+    <h1>Watermark Image Upload Test</h1>
+    <input type="file" id="upload" accept="image/png, image/jpeg, image/webp" />
+    <br><br>
+    <div id="output" style="margin-top: 20px;">
+        <!-- Canvas will be appended here -->
+    </div>
+    <div id="logs" style="margin-top: 20px; color: red; font-family: monospace;"></div>
+
+    <script type="module">
+        const logEl = document.getElementById('logs');
+        function logMsg(msg) {
+            console.log(msg);
+            logEl.innerHTML += msg + '<br>';
+        }
+
+        document.getElementById('upload').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            logMsg("File selected: " + file.name);
+
+            // Using the path from the project
+            // Make sure you run this via a local server (e.g., npx serve or Live Server)
+            const watermarkSrc = './src/assets/watermark.svg';
+
+            logMsg("Applying watermark...");
+
+            try {
+                const watermarkedDataUrl = await applyWatermark(file, watermarkSrc);
+                logMsg("Watermark applied successfully!");
+
+                const resultImg = new Image();
+                resultImg.src = watermarkedDataUrl;
+                resultImg.style.maxWidth = '100%';
+                resultImg.style.border = '1px solid #ccc';
+
+                document.getElementById('output').innerHTML = '';
+                document.getElementById('output').appendChild(resultImg);
+            } catch (err) {
+                logMsg("Error applying watermark: " + err.message);
+                console.error(err);
+            }
+        });
+
+        const applyWatermark = (file, watermarkSrc) => {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        logMsg(`Original image size: ${img.width}x${img.height}`);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = img.width;
+                        canvas.height = img.height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0);
+
+                        const wmImg = new Image();
+                        wmImg.onload = () => {
+                            logMsg(`Loaded watermark SVG. Reported size: ${wmImg.width}x${wmImg.height}`);
+
+                            // If SVG width/height reported is 0, provide fallback from viewBox
+                            let wmIntrinsicWidth = wmImg.width || 4961;
+                            let wmIntrinsicHeight = wmImg.height || 3508;
+
+                            // Calculate watermark size (95% of the image width like original script, or maybe 40% like new script)
+                            // The original node script said size: 95
+                            // Let's do width * 0.95
+                            const targetWmWidth = img.width * 0.95;
+                            const scale = targetWmWidth / wmIntrinsicWidth;
+                            const targetWmHeight = wmIntrinsicHeight * scale;
+
+                            // Center it gravity: center
+                            const x = (img.width - targetWmWidth) / 2;
+                            const y = (img.height - targetWmHeight) / 2;
+
+                            logMsg(`Drawing watermark at x=${x}, y=${y}, w=${targetWmWidth}, h=${targetWmHeight}`);
+                            ctx.globalAlpha = 0.3; // opacity from original script
+                            ctx.drawImage(wmImg, x, y, targetWmWidth, targetWmHeight);
+                            ctx.globalAlpha = 1.0;
+
+                            const dataUrl = canvas.toDataURL(file.type, 0.9);
+                            resolve(dataUrl);
+                        };
+                        wmImg.onerror = (err) => {
+                            reject(new Error('Failed to load watermark.svg'));
+                        };
+                        wmImg.src = watermarkSrc;
+                    };
+                    img.onerror = () => reject(new Error('Failed to parse uploaded image'));
+                    img.src = e.target.result;
+                };
+                reader.onerror = () => reject(new Error('Failed to read uploaded file'));
+                reader.readAsDataURL(file);
+            });
+        };
+    </script>
+</body>
+
+</html>

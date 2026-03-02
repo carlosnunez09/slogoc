@@ -63,6 +63,57 @@ const MAX_IMAGES = 10;
 const MAX_SIZE_MB = 50;
 const isDragging = ref(false);
 
+import watermarkSrc from '../assets/watermark.svg';
+
+const applyWatermark = (file) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+
+        // Load the external watermark SVG
+        const wmImg = new Image();
+        wmImg.onload = () => {
+          // If SVG width/height reported is 0, provide fallback from viewBox
+          let wmIntrinsicWidth = wmImg.width || 4961;
+          let wmIntrinsicHeight = wmImg.height || 3508;
+
+          // Calculate watermark size (e.g., 40% of the image width)
+          const targetWmWidth = img.width * 0.4;
+          const scale = targetWmWidth / wmIntrinsicWidth;
+          const targetWmHeight = wmIntrinsicHeight * scale;
+
+          // Center it
+          const x = (img.width - targetWmWidth) / 2;
+          const y = (img.height - targetWmHeight) / 2;
+
+          // Optional: make watermark semi-transparent
+          ctx.globalAlpha = 0.5;
+          ctx.drawImage(wmImg, x, y, targetWmWidth, targetWmHeight);
+          ctx.globalAlpha = 1.0;
+
+          canvas.toBlob((blob) => {
+            if (!blob) return reject(new Error('Canvas export failed'));
+            resolve(new File([blob], file.name, { type: file.type }));
+          }, file.type, 0.9); // 0.9 quality for JPEG/WebP (ignored for PNG)
+        };
+        wmImg.onerror = () => reject(new Error('Failed to load watermark.svg'));
+        wmImg.src = watermarkSrc;
+      };
+      img.onerror = () => reject(new Error('Failed to parse uploaded image'));
+      img.src = e.target.result;
+    };
+    reader.onerror = () => reject(new Error('Failed to read uploaded file'));
+    reader.readAsDataURL(file);
+  });
+};
+
 function handleImageSelect(e) {
   const files = Array.from(e.target.files || []);
   addImages(files);
@@ -86,7 +137,7 @@ function handleDragLeave() {
   isDragging.value = false;
 }
 
-function addImages(files) {
+async function addImages(files) {
   imageError.value = '';
   for (const file of files) {
     if (referenceImages.value.length >= MAX_IMAGES) {
@@ -101,8 +152,14 @@ function addImages(files) {
       imageError.value = `"${file.name}" is not an image file.`;
       continue;
     }
-    const preview = URL.createObjectURL(file);
-    referenceImages.value.push({ file, preview, name: file.name });
+    
+    try {
+      const watermarkedFile = await applyWatermark(file);
+      const preview = URL.createObjectURL(watermarkedFile);
+      referenceImages.value.push({ file: watermarkedFile, preview, name: file.name });
+    } catch (e) {
+      imageError.value = `Failed to process "${file.name}": ${e.message}`;
+    }
   }
 }
 
