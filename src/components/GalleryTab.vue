@@ -110,8 +110,14 @@ onUnmounted(() => {
 
 function selectTag(tag) {
   if (selectedTags.value.includes(tag)) {
+    // Deselect if already selected
     selectedTags.value = selectedTags.value.filter(t => t !== tag);
   } else {
+    // If selecting a year (4 digits), remove any other year tag first
+    const isYearTag = /^\d{4}$/.test(tag);
+    if (isYearTag) {
+      selectedTags.value = selectedTags.value.filter(t => !/^\d{4}$/.test(t));
+    }
     selectedTags.value.push(tag);
   }
 }
