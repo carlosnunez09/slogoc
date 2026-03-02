@@ -35,15 +35,20 @@ async function sendEmails(env, { name, email, commission_type, description, pric
         const fromEmail = 'commissions@slogoc.com';
         const ownerEmail = env.OWNER_EMAIL || fromEmail;
 
+        const headers = {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${env.MAILCHANNELS_API_KEY}`
+        };
+
         // ── Receipt to customer ───────────────────────────────────────────────
-        await fetch('https://api.mailchannels.net/tx/v1/send', {
+        const customerRes = await fetch('https://api.mailchannels.net/tx/v1/send', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-Auth-Token': env.MAILCHANNELS_API_KEY
-            },
+            headers,
             body: JSON.stringify({
-                personalizations: [{ to: [{ email, name }] }],
+                personalizations: [{
+                    to: [{ email, name }],
+                    reply_to: { email, name }
+                }],
                 from: { email: fromEmail, name: 'Slogoc Commissions' },
                 subject: `Commission Request Received — #${commissionId}`,
                 content: [{
@@ -76,15 +81,22 @@ async function sendEmails(env, { name, email, commission_type, description, pric
             })
         });
 
+        if (!customerRes.ok) {
+            const errText = await customerRes.text();
+            console.error(`MailChannels customer email failed [${customerRes.status}]:`, errText);
+        } else {
+            console.log(`MailChannels: receipt sent to ${email}`);
+        }
+
         // ── Notification to owner ─────────────────────────────────────────────
-        await fetch('https://api.mailchannels.net/tx/v1/send', {
+        const ownerRes = await fetch('https://api.mailchannels.net/tx/v1/send', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-Auth-Token': env.MAILCHANNELS_API_KEY
-            },
+            headers,
             body: JSON.stringify({
-                personalizations: [{ to: [{ email: ownerEmail }] }],
+                personalizations: [{
+                    to: [{ email: ownerEmail }],
+                    reply_to: { email, name }
+                }],
                 from: { email: fromEmail, name: 'Slogoc Commissions' },
                 subject: `New Commission #${commissionId} — ${typeLabel} from ${name}`,
                 content: [{
@@ -117,11 +129,17 @@ async function sendEmails(env, { name, email, commission_type, description, pric
             })
         });
 
+        if (!ownerRes.ok) {
+            const errText = await ownerRes.text();
+            console.error(`MailChannels owner email failed [${ownerRes.status}]:`, errText);
+        } else {
+            console.log(`MailChannels: owner notification sent to ${ownerEmail}`);
+        }
+
     } catch (err) {
         console.error('Failed to send emails:', err.message);
     }
 }
-
 
 /**
  * POST /api/commissions — Public (rate-limited)
@@ -240,7 +258,6 @@ export async function onRequestPost({ request, env }) {
         });
     }
 }
-
 
 /**
  * GET /api/commissions — Admin only
