@@ -253,6 +253,8 @@ const removeStagedFile = (id) => {
 };
 
 // ─── Watermark ───────────────────────────────────────────────────────────────
+import watermarkSrc from '@/assets/watermark.svg'; // Vite handles loading the URL
+
 const applyWatermark = (file) => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -265,34 +267,35 @@ const applyWatermark = (file) => {
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0);
 
-        const boxWidth = Math.floor(img.width * 0.4);
-        const boxHeight = Math.floor(img.height * 0.1);
-        const startX = Math.floor((img.width - boxWidth) / 2);
-        const startY = Math.floor((img.height - boxHeight) / 2);
+        // Load the external watermark SVG
+        const wmImg = new Image();
+        wmImg.onload = () => {
+          // Calculate watermark size (e.g., 40% of the image width)
+          const targetWmWidth = img.width * 0.4;
+          const scale = targetWmWidth / wmImg.width;
+          const targetWmHeight = wmImg.height * scale;
 
-        const imageData = ctx.getImageData(0, 0, img.width, img.height);
-        const data = imageData.data;
+          // Center it
+          const x = (img.width - targetWmWidth) / 2;
+          const y = (img.height - targetWmHeight) / 2;
 
-        for (let y = startY; y < startY + boxHeight; y++) {
-          for (let x = startX; x < startX + boxWidth; x++) {
-            const idx = (y * img.width + x) * 4;
-            if ((x + y) % 10 < 5) {
-              data[idx]   = Math.max(0, data[idx]   - 60);
-              data[idx+1] = Math.max(0, data[idx+1] - 60);
-              data[idx+2] = Math.max(0, data[idx+2] - 60);
-            }
-          }
-        }
-        ctx.putImageData(imageData, 0, 0);
-        canvas.toBlob((blob) => {
-          if (!blob) return reject(new Error('Canvas export failed'));
-          resolve(blob);
-        }, file.type);
+          // Optional: make watermark semi-transparent
+          ctx.globalAlpha = 0.5;
+          ctx.drawImage(wmImg, x, y, targetWmWidth, targetWmHeight);
+          ctx.globalAlpha = 1.0;
+
+          canvas.toBlob((blob) => {
+            if (!blob) return reject(new Error('Canvas export failed'));
+            resolve(blob);
+          }, file.type, 0.9); // 0.9 quality for JPEG/WebP (ignored for PNG)
+        };
+        wmImg.onerror = () => reject(new Error('Failed to load watermark.svg'));
+        wmImg.src = watermarkSrc;
       };
-      img.onerror = reject;
+      img.onerror = () => reject(new Error('Failed to parse uploaded image'));
       img.src = e.target.result;
     };
-    reader.onerror = reject;
+    reader.onerror = () => reject(new Error('Failed to read uploaded file'));
     reader.readAsDataURL(file);
   });
 };
