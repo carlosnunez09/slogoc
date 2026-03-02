@@ -113,7 +113,7 @@ const availableTags = computed(() => {
   // 3. User's currently selected tags are always available (to unselect)
   selectedTags.value.forEach(t => available.add(t));
 
-  return available;
+  return Array.from(available);
 });
 
 const displayedCount = ref(15);
@@ -219,11 +219,8 @@ function clearTags() {
           v-for="tag in allTags"
           :key="tag"
           class="tag-chip"
-          :class="{ 
-            active: selectedTags.includes(tag),
-            disabled: !availableTags.has(tag)
-          }"
-          :disabled="!availableTags.has(tag)"
+          :class="{ active: selectedTags.includes(tag) }"
+          :disabled="!availableTags.includes(tag)"
           @click="selectTag(tag)"
         >#{{ tag }}</button>
       </div>
@@ -381,10 +378,10 @@ function clearTags() {
   border-color: #6666cc;
   font-weight: bold;
 }
-.tag-chip.disabled {
+.tag-chip:disabled {
   opacity: 0.3;
   cursor: not-allowed;
-  pointer-events: none;
+  transform: none; /* prevent hover scale if we had one */
 }
 
 /* ─── Result Meta ─────────────────────────────────────────── */
@@ -443,7 +440,7 @@ function clearTags() {
   }
   
   /* Hide disabled tags entirely on mobile */
-  .tag-chip.disabled {
+  .tag-chip:disabled {
     display: none;
   }
 }
