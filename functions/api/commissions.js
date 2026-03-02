@@ -172,30 +172,10 @@ export async function onRequestPost({ request, env }) {
             }), { status: 400, headers: { 'Content-Type': 'application/json' } });
         }
 
-        // --- Upload reference images to R2 ---
-        const referenceKeys = [];
-        for (let i = 0; i < 10; i++) {
-            const file = formData.get(`ref_image_${i}`);
-            if (!file || typeof file === 'string') continue;
-
-            // Validate size (50MB max per image)
-            if (file.size > 50 * 1024 * 1024) continue;
-
-            const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-            const key = `commissions/${Date.now()}-${i}-${safeName}`;
-
-            const arrayBuffer = await file.arrayBuffer();
-            await env.MEDIA_BUCKET.put(key, arrayBuffer, {
-                httpMetadata: { contentType: file.type }
-            });
-
-            referenceKeys.push(key);
-        }
-
         // --- Derive price from commission type ---
         const price = PRICING[commission_type] || 'Custom';
 
-        // --- Insert into D1 ---
+        // --- Insert into D1 first to get the commission ID ---
         const result = await env.DB.prepare(
             `INSERT INTO Commissions (name, email, discord, commission_type, description, reference_urls, budget, ip_address)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -205,22 +185,48 @@ export async function onRequestPost({ request, env }) {
             discord || null,
             commission_type,
             description,
-            referenceKeys.length > 0 ? JSON.stringify(referenceKeys) : null,
-            price, // Store price in budget column
+            null,   // images uploaded next, keyed by this ID
+            price,  // store price in budget column
             ip
         ).run();
 
         const commissionId = result.meta.last_row_id;
 
+        // --- Upload reference images to R2 under commissions/{id}/ ---
+        const referenceKeys = [];
+        for (let i = 0; i < 10; i++) {
+            const file = formData.get(`ref_image_${i}`);
+            if (!file || typeof file === 'string') continue;
+
+            // Validate size (50MB max per image)
+            if (file.size > 50 * 1024 * 1024) continue;
+
+            const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+            // Path: commissions/42/0-ref_image.png
+            const key = `commissions/${commissionId}/${i}-${safeName}`;
+
+            const arrayBuffer = await file.arrayBuffer();
+            await env.MEDIA_BUCKET.put(key, arrayBuffer, {
+                httpMetadata: { contentType: file.type }
+            });
+
+            referenceKeys.push(key);
+        }
+
+        // --- Update the DB row with the uploaded image keys ---
+        if (referenceKeys.length > 0) {
+            await env.DB.prepare(
+                `UPDATE Commissions SET reference_urls = ? WHERE id = ?`
+            ).bind(JSON.stringify(referenceKeys), commissionId).run();
+        }
+
         // --- Increment rate limit counter (1 hour TTL) ---
         await env.RATE_LIMITS.put(rateLimitKey, (submissions + 1).toString(), { expirationTtl: 3600 });
 
-        // --- Send emails (receipt to user + notification to owner, non-blocking) ---
-        const emailPromise = sendEmails(env, {
+        // --- Send emails (receipt to user + notification to owner) ---
+        await sendEmails(env, {
             name, email, discord, commission_type, description, price, commissionId
         });
-        // Best-effort: don't block the response
-        await emailPromise;
 
         return new Response(JSON.stringify({
             success: true,
@@ -234,6 +240,7 @@ export async function onRequestPost({ request, env }) {
         });
     }
 }
+
 
 /**
  * GET /api/commissions — Admin only
