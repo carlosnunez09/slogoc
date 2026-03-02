@@ -14,3 +14,20 @@ CREATE TABLE IF NOT EXISTS Artworks (
     tags TEXT, -- Store as JSON array string like '["tag1", "tag2"]'
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Create Commissions table
+CREATE TABLE IF NOT EXISTS Commissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    discord TEXT,
+    commission_type TEXT NOT NULL,
+    description TEXT NOT NULL,
+    reference_urls TEXT,
+    budget TEXT,
+    status TEXT DEFAULT 'pending',
+    admin_notes TEXT,
+    ip_address TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

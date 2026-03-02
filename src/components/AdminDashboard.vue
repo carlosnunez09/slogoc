@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 
-const activeTab = ref('art'); // 'art' or 'blog'
+const activeTab = ref('art'); // 'art', 'blog', or 'commissions'
 const apiPasscode = ref('');
 
 // ─── Art Upload State (staging queue) ─────────────────────────────────────
@@ -20,6 +20,14 @@ const postingBlog = ref(false);
 const blogList = ref([]);
 const loadingBlog = ref(false);
 const blogError = ref('');
+
+// ─── Commissions State ──────────────────────────────────────────────────────
+const commissionsList = ref([]);
+const loadingCommissions = ref(false);
+const commissionsError = ref('');
+const commissionsFilter = ref('all');
+const expandedCommission = ref(null);
+const savingCommission = ref(null);
 
 // ─── Load existing data ──────────────────────────────────────────────────────
 // ─── Edit State ─────────────────────────────────────────────────────────────
@@ -75,6 +83,77 @@ async function loadBlogList() {
     else blogError.value = 'Failed to load posts.';
   } catch { blogError.value = 'Network error.'; }
   finally { loadingBlog.value = false; }
+}
+
+// ─── Commission Functions ────────────────────────────────────────────────────
+async function loadCommissions() {
+  loadingCommissions.value = true;
+  commissionsError.value = '';
+  try {
+    const url = commissionsFilter.value === 'all'
+      ? '/api/commissions'
+      : `/api/commissions?status=${commissionsFilter.value}`;
+    const res = await fetch(url, {
+      headers: { 'x-admin-passcode': apiPasscode.value }
+    });
+    if (res.status === 401) {
+      commissionsError.value = 'Invalid passcode.';
+      return;
+    }
+    if (res.ok) commissionsList.value = await res.json();
+    else commissionsError.value = 'Failed to load commissions.';
+  } catch { commissionsError.value = 'Network error.'; }
+  finally { loadingCommissions.value = false; }
+}
+
+function toggleExpand(id) {
+  expandedCommission.value = expandedCommission.value === id ? null : id;
+}
+
+function statusColor(status) {
+  const colors = {
+    pending: '#d4a017',
+    accepted: '#44bb44',
+    in_progress: '#4488ff',
+    completed: '#aa66ff',
+    declined: '#ee5555'
+  };
+  return colors[status] || '#888';
+}
+
+function statusLabel(status) {
+  const labels = {
+    pending: 'Pending',
+    accepted: 'Accepted',
+    in_progress: 'In Progress',
+    completed: 'Completed',
+    declined: 'Declined'
+  };
+  return labels[status] || status;
+}
+
+async function updateCommission(commission) {
+  savingCommission.value = commission.id;
+  try {
+    const res = await fetch(`/api/commissions?id=${commission.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-passcode': apiPasscode.value
+      },
+      body: JSON.stringify({
+        status: commission.status,
+        admin_notes: commission.admin_notes || ''
+      })
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    // Reload to get fresh data
+    await loadCommissions();
+  } catch (e) {
+    alert('Update failed: ' + e.message);
+  } finally {
+    savingCommission.value = null;
+  }
 }
 
 onMounted(() => {
@@ -247,6 +326,7 @@ const deleteBlog = async (id) => {
       <div class="admin-tabs">
         <button :class="{ active: activeTab === 'art' }" @click="activeTab = 'art'">Art</button>
         <button :class="{ active: activeTab === 'blog' }" @click="activeTab = 'blog'">Blog</button>
+        <button :class="{ active: activeTab === 'commissions' }" @click="activeTab = 'commissions'; loadCommissions()">Commissions</button>
       </div>
     </div>
 
@@ -371,6 +451,87 @@ const deleteBlog = async (id) => {
                 <span class="list-item-meta content-preview">{{ post.content.slice(0, 100) }}{{ post.content.length > 100 ? '…' : '' }}</span>
               </div>
               <button class="delete-btn" @click="deleteBlog(post.id)">Delete</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ COMMISSIONS TAB ═══════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'commissions'">
+
+        <!-- Filter -->
+        <div class="commissions-toolbar">
+          <h3>Commission Requests</h3>
+          <div class="filter-bar">
+            <label>Filter:</label>
+            <select v-model="commissionsFilter" @change="loadCommissions()">
+              <option value="all">All</option>
+              <option value="pending">Pending</option>
+              <option value="accepted">Accepted</option>
+              <option value="in_progress">In Progress</option>
+              <option value="completed">Completed</option>
+              <option value="declined">Declined</option>
+            </select>
+            <button class="refresh-btn" @click="loadCommissions()" :disabled="loadingCommissions">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div v-if="loadingCommissions" style="color: #aaa; padding: 1rem;">Loading commissions...</div>
+        <div v-else-if="commissionsError" class="error-msg">{{ commissionsError }}</div>
+        <div v-else-if="commissionsList.length === 0" class="empty-msg">No commission requests found.</div>
+        <div v-else class="commissions-list">
+          <div v-for="c in commissionsList" :key="c.id" class="commission-card">
+            <!-- Header row -->
+            <div class="commission-header" @click="toggleExpand(c.id)">
+              <div class="commission-summary">
+                <span class="commission-badge" :style="{ background: statusColor(c.status) + '22', color: statusColor(c.status), borderColor: statusColor(c.status) }">
+                  {{ statusLabel(c.status) }}
+                </span>
+                <span class="commission-name">{{ c.name }}</span>
+                <span class="commission-type-label">{{ c.commission_type }}</span>
+                <span class="commission-date">{{ new Date(c.created_at).toLocaleDateString() }}</span>
+              </div>
+              <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
+            </div>
+
+            <!-- Expanded details -->
+            <div v-if="expandedCommission === c.id" class="commission-details">
+              <div class="detail-grid">
+                <div class="detail-row"><span class="detail-label">Email</span><span class="detail-value email-value">{{ c.email }}</span></div>
+                <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
+                <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ c.commission_type }}</span></div>
+                <div class="detail-row" v-if="c.budget"><span class="detail-label">Budget</span><span class="detail-value">{{ c.budget }}</span></div>
+                <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
+                <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
+                  <span class="detail-label">References</span>
+                  <span class="detail-value">
+                    <a v-for="(url, i) in c.reference_urls" :key="i" :href="url" target="_blank" class="ref-link">{{ url }}</a>
+                  </span>
+                </div>
+                <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
+                <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
+              </div>
+
+              <!-- Admin controls -->
+              <div class="admin-controls">
+                <div class="control-row">
+                  <label>Status</label>
+                  <select v-model="c.status">
+                    <option value="pending">Pending</option>
+                    <option value="accepted">Accepted</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="completed">Completed</option>
+                    <option value="declined">Declined</option>
+                  </select>
+                </div>
+                <div class="control-row">
+                  <label>Admin Notes</label>
+                  <textarea v-model="c.admin_notes" rows="3" placeholder="Internal notes..."></textarea>
+                </div>
+                <button class="save-btn commission-save" @click="updateCommission(c)" :disabled="savingCommission === c.id">
+                  {{ savingCommission === c.id ? 'Saving...' : 'Save Changes' }}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -578,4 +739,107 @@ const deleteBlog = async (id) => {
 .status-uploading { background: #2a3a2a; color: #88ff88; }
 .status-done      { background: #1a3a1a; color: #44ff44; }
 .status-error     { background: #3a1a1a; color: #ff8888; }
+
+/* ─── Commissions Tab ───────────────────────────────── */
+.commissions-toolbar {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;
+}
+.commissions-toolbar h3 { margin: 0; color: #ddd; }
+
+.filter-bar {
+  display: flex; align-items: center; gap: 0.6rem;
+}
+.filter-bar label { color: #aaa; font-size: 0.9rem; }
+.filter-bar select {
+  background: #333; border: 1px solid #555; color: #fff;
+  padding: 0.4rem 0.6rem; border-radius: 6px;
+}
+
+.refresh-btn {
+  background: #2a2a4a; border: 1px solid #44448a; color: #aaaaff;
+  padding: 0.4rem 0.8rem; border-radius: 6px; cursor: pointer;
+  font-size: 0.85rem; transition: background 0.2s;
+}
+.refresh-btn:hover { background: #3a3a7a; }
+.refresh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.commissions-list { display: flex; flex-direction: column; gap: 0.6rem; }
+
+.commission-card {
+  background: #2a2a2a; border: 1px solid #444;
+  border-radius: 8px; overflow: hidden;
+}
+
+.commission-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0.8rem 1rem; cursor: pointer; transition: background 0.15s;
+}
+.commission-header:hover { background: #333; }
+
+.commission-summary {
+  display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;
+}
+
+.commission-badge {
+  font-size: 0.75rem; font-weight: bold; padding: 0.2rem 0.6rem;
+  border-radius: 4px; border: 1px solid; white-space: nowrap;
+}
+
+.commission-name { color: #ddd; font-weight: bold; font-size: 0.95rem; }
+.commission-type-label { color: #888; font-size: 0.85rem; }
+.commission-date { color: #666; font-size: 0.8rem; }
+
+.expand-arrow {
+  color: #666; font-size: 1rem; transition: transform 0.2s;
+}
+.expand-arrow.expanded { transform: rotate(90deg); }
+
+.commission-details {
+  border-top: 1px solid #444; padding: 1rem;
+}
+
+.detail-grid {
+  display: flex; flex-direction: column; gap: 0.1rem; margin-bottom: 1.2rem;
+}
+
+.detail-row {
+  display: flex; gap: 1rem; padding: 0.4rem 0;
+  border-bottom: 1px solid #333;
+}
+.detail-row:last-child { border-bottom: none; }
+
+.detail-label {
+  color: #888; font-size: 0.82rem; min-width: 90px; flex-shrink: 0;
+}
+.detail-value {
+  color: #ddd; font-size: 0.9rem; word-break: break-word;
+}
+.email-value { color: #aaaaff; }
+.desc-value { white-space: pre-wrap; }
+
+.ref-link {
+  display: block; color: #88aaff; font-size: 0.85rem;
+  text-decoration: none; word-break: break-all;
+}
+.ref-link:hover { text-decoration: underline; }
+
+.admin-controls {
+  background: #252525; border: 1px solid #444; border-radius: 6px;
+  padding: 1rem; display: flex; flex-direction: column; gap: 0.8rem;
+}
+
+.control-row {
+  display: flex; flex-direction: column; gap: 0.3rem;
+}
+.control-row label { color: #bbb; font-weight: bold; font-size: 0.85rem; }
+.control-row select,
+.control-row textarea {
+  background: #333; border: 1px solid #555; color: #fff;
+  padding: 0.5rem; border-radius: 6px; font-family: inherit;
+}
+
+.commission-save { align-self: flex-start; }
+
+.empty-msg { color: #888; padding: 1rem 0; }
 </style>
