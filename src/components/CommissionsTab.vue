@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 
 const emit = defineEmits(['openModal']);
 
@@ -27,55 +27,25 @@ const commissionsArt = computed(() => {
         return art.tags.some(tag => tag.toLowerCase() === 'commissions');
       }
       return false;
-    });
+    })
+    .slice(0, 6); // Show max 6 examples in the summary panel
 });
 
-const displayedCount = ref(15);
-const colCount = ref(3);
-
-const updateColCount = () => {
-  if (window.innerWidth <= 600) colCount.value = 1;
-  else if (window.innerWidth <= 900) colCount.value = 2;
-  else colCount.value = 3;
-};
-
-const displayedArt = computed(() => {
-  return commissionsArt.value.slice(0, displayedCount.value);
-});
-
-const columnedArt = computed(() => {
-  const cols = Array.from({length: colCount.value}, () => []);
-  displayedArt.value.forEach((art, i) => {
-    cols[i % colCount.value].push(art);
-  });
-  return cols;
-});
-
-const handleScroll = () => {
-  if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 800) {
-    if (displayedCount.value < commissionsArt.value.length) {
-      displayedCount.value += 15;
-    }
-  }
-};
-
-onMounted(() => {
-  window.addEventListener('resize', updateColCount);
-  updateColCount();
-  window.addEventListener('scroll', handleScroll);
-  handleScroll();
-});
-
-onUnmounted(() => {
-  window.removeEventListener('resize', updateColCount);
-  window.removeEventListener('scroll', handleScroll);
-});
+// ─── Commission Types & Pricing ─────────────────────────────────────────────
+const commissionTypes = [
+  { value: 'headshot', label: 'Headshot / Bust', price: '$25' },
+  { value: 'halfbody', label: 'Half Body', price: '$40' },
+  { value: 'fullbody', label: 'Full Body', price: '$60' },
+  { value: 'reference_sheet', label: 'Reference Sheet', price: '$80' },
+  { value: 'other', label: 'Other', price: 'Custom' }
+];
 
 // ─── Commission Form State ──────────────────────────────────────────────────
 const formStep = ref(1); // 1 = fill, 2 = review, 3 = success
 const submitting = ref(false);
 const submitError = ref('');
 const commissionId = ref(null);
+const tosAgreed = ref(false);
 
 const form = ref({
   name: '',
@@ -83,19 +53,71 @@ const form = ref({
   discord: '',
   commission_type: 'headshot',
   description: '',
-  reference_urls: '',
-  budget: '',
   website: ''  // honeypot
 });
 
-const commissionTypes = [
-  { value: 'headshot', label: 'Headshot / Bust' },
-  { value: 'halfbody', label: 'Half Body' },
-  { value: 'fullbody', label: 'Full Body' },
-  { value: 'reference_sheet', label: 'Reference Sheet' },
-  { value: 'other', label: 'Other' }
-];
+// ─── Reference Image Upload State ───────────────────────────────────────────
+const referenceImages = ref([]); // { file, preview, name }
+const imageError = ref('');
+const MAX_IMAGES = 10;
+const MAX_SIZE_MB = 50;
+const isDragging = ref(false);
 
+function handleImageSelect(e) {
+  const files = Array.from(e.target.files || []);
+  addImages(files);
+  // Reset input so the same file can be re-selected
+  e.target.value = '';
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  isDragging.value = false;
+  const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+  addImages(files);
+}
+
+function handleDragOver(e) {
+  e.preventDefault();
+  isDragging.value = true;
+}
+
+function handleDragLeave() {
+  isDragging.value = false;
+}
+
+function addImages(files) {
+  imageError.value = '';
+  for (const file of files) {
+    if (referenceImages.value.length >= MAX_IMAGES) {
+      imageError.value = `Maximum ${MAX_IMAGES} images allowed.`;
+      break;
+    }
+    if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+      imageError.value = `"${file.name}" exceeds ${MAX_SIZE_MB}MB limit.`;
+      continue;
+    }
+    if (!file.type.startsWith('image/')) {
+      imageError.value = `"${file.name}" is not an image file.`;
+      continue;
+    }
+    const preview = URL.createObjectURL(file);
+    referenceImages.value.push({ file, preview, name: file.name });
+  }
+}
+
+function removeImage(index) {
+  URL.revokeObjectURL(referenceImages.value[index].preview);
+  referenceImages.value.splice(index, 1);
+  imageError.value = '';
+}
+
+// Cleanup object URLs on unmount
+onUnmounted(() => {
+  referenceImages.value.forEach(img => URL.revokeObjectURL(img.preview));
+});
+
+// ─── Validation ─────────────────────────────────────────────────────────────
 const validationErrors = ref({});
 
 function validateForm() {
@@ -104,6 +126,7 @@ function validateForm() {
   if (!form.value.email.trim()) errors.email = 'Email is required';
   else if (!form.value.email.includes('@') || !form.value.email.includes('.')) errors.email = 'Please enter a valid email';
   if (!form.value.description.trim()) errors.description = 'Please describe what you want';
+  if (!tosAgreed.value) errors.tos = 'You must agree to the Terms of Service';
   validationErrors.value = errors;
   return Object.keys(errors).length === 0;
 }
@@ -111,8 +134,7 @@ function validateForm() {
 function goToReview() {
   if (validateForm()) {
     formStep.value = 2;
-    // Scroll to top of form
-    const el = document.querySelector('.commission-form-section');
+    const el = document.querySelector('.commission-page');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   }
 }
@@ -121,30 +143,28 @@ function goBackToForm() {
   formStep.value = 1;
 }
 
+// ─── Submit ─────────────────────────────────────────────────────────────────
 async function submitCommission() {
   submitting.value = true;
   submitError.value = '';
 
   try {
-    // Parse reference URLs into array
-    const refUrls = form.value.reference_urls
-      .split('\n')
-      .map(u => u.trim())
-      .filter(u => u.length > 0);
+    const formData = new FormData();
+    formData.append('name', form.value.name.trim());
+    formData.append('email', form.value.email.trim());
+    if (form.value.discord.trim()) formData.append('discord', form.value.discord.trim());
+    formData.append('commission_type', form.value.commission_type);
+    formData.append('description', form.value.description.trim());
+    formData.append('website', form.value.website); // honeypot
+
+    // Attach reference images
+    referenceImages.value.forEach((img, i) => {
+      formData.append(`ref_image_${i}`, img.file);
+    });
 
     const res = await fetch('/api/commissions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: form.value.name.trim(),
-        email: form.value.email.trim(),
-        discord: form.value.discord.trim() || undefined,
-        commission_type: form.value.commission_type,
-        description: form.value.description.trim(),
-        reference_urls: refUrls.length > 0 ? refUrls : undefined,
-        budget: form.value.budget.trim() || undefined,
-        website: form.value.website // honeypot
-      })
+      body: formData
     });
 
     const data = await res.json();
@@ -163,63 +183,105 @@ async function submitCommission() {
 }
 
 function resetForm() {
+  referenceImages.value.forEach(img => URL.revokeObjectURL(img.preview));
   form.value = {
     name: '',
     email: '',
     discord: '',
     commission_type: 'headshot',
     description: '',
-    reference_urls: '',
-    budget: '',
     website: ''
   };
+  referenceImages.value = [];
+  tosAgreed.value = false;
   validationErrors.value = {};
   submitError.value = '';
   commissionId.value = null;
   formStep.value = 1;
 }
 
-const typeLabel = computed(() => {
-  const t = commissionTypes.find(ct => ct.value === form.value.commission_type);
-  return t ? t.label : form.value.commission_type;
+// ─── Computed Helpers ───────────────────────────────────────────────────────
+const selectedType = computed(() => {
+  return commissionTypes.find(ct => ct.value === form.value.commission_type) || commissionTypes[0];
 });
+
+const typeLabel = computed(() => selectedType.value.label);
+const typePrice = computed(() => selectedType.value.price);
 </script>
 
 <template>
-  <div class="main-content gallery-content">
-    <main class="content-area full-width">
+  <div class="main-content commission-page">
 
-      <!-- ═══ COMMISSION EXAMPLES GALLERY ═══ -->
-      <div class="gallery-header">
-        <h2>Commissions</h2>
+    <!-- ═══ LEFT PANEL — Summary & TOS ═══ -->
+    <aside class="commission-left-panel" v-if="formStep !== 3">
+      <!-- Pricing Summary Card -->
+      <div class="pricing-card">
+        <h2 class="panel-title">Commission Info</h2>
+        <div class="pricing-table">
+          <div
+            v-for="ct in commissionTypes"
+            :key="ct.value"
+            class="pricing-row"
+            :class="{ 'pricing-active': form.commission_type === ct.value }"
+          >
+            <span class="pricing-type">{{ ct.label }}</span>
+            <span class="pricing-price">{{ ct.price }}</span>
+          </div>
+        </div>
+
+        <!-- Current Selection Summary -->
+        <div class="selection-summary" v-if="formStep === 1">
+          <div class="summary-label">Selected</div>
+          <div class="summary-value">{{ selectedType.label }}</div>
+          <div class="summary-price">{{ selectedType.price }}</div>
+        </div>
       </div>
-      <div v-if="loading" style="color: #ccc; margin-top: 2rem; text-align: center;">Loading commissions...</div>
-      <div v-else class="art-grid gallery-grid">
-        <p v-if="commissionsArt.length === 0" style="color: #aaa; grid-column: 1 / -1; text-align: center; margin-top: 2rem;">No commissions available yet. Check back soon!</p>
-        <div v-for="colIndex in colCount" :key="colIndex" class="art-column">
-          <div v-for="art in columnedArt[colIndex - 1]" :key="art.id" class="art-card">
-            <div class="art-img-container" @click="emit('openModal', art)">
-              <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" />
-            </div>
-            <div class="art-caption-area">
-              <p v-if="art.caption" class="art-caption">{{ art.caption }}</p>
-              <div class="art-tags">
-                <span v-for="tag in art.tags" :key="tag" class="art-tag">#{{ tag }}</span>
-              </div>
-            </div>
+
+      <!-- Commission Examples (condensed) -->
+      <div class="examples-section" v-if="commissionsArt.length > 0">
+        <h3 class="section-label">Examples</h3>
+        <div class="examples-grid">
+          <div
+            v-for="art in commissionsArt"
+            :key="art.id"
+            class="example-thumb"
+            @click="emit('openModal', art)"
+          >
+            <img :src="art.url" :alt="art.caption" loading="lazy" />
           </div>
         </div>
       </div>
 
-      <!-- ═══ COMMISSION REQUEST FORM ═══ -->
-      <div class="commission-form-section">
-        <div class="form-divider">
-          <h2>Request a Commission</h2>
+      <!-- TOS Section -->
+      <div class="tos-section">
+        <h3 class="section-label">Terms of Service</h3>
+        <div class="tos-content">
+          <p>By commissioning artwork from me, you agree to the following terms:</p>
+          <ol>
+            <li><strong>Payment:</strong> Full payment is required upfront before work begins. Prices are listed above per commission type.</li>
+            <li><strong>Revisions:</strong> Each commission includes up to 2 rounds of minor revisions. Major changes after approval of the sketch may incur additional fees.</li>
+            <li><strong>Usage Rights:</strong> You may use the finished piece for personal use (profile pictures, prints for yourself, etc.). Commercial use requires a separate agreement.</li>
+            <li><strong>Turnaround:</strong> Estimated completion time is 1–3 weeks depending on complexity and queue. Rush orders may have an additional fee.</li>
+            <li><strong>Refunds:</strong> Refunds are available before the sketch stage. Once sketching begins, a partial refund may be issued at the artist's discretion.</li>
+            <li><strong>Credit:</strong> Please credit me when posting the commissioned art publicly.</li>
+            <li><strong>Right to Decline:</strong> I reserve the right to decline any commission request for any reason.</li>
+            <li><strong>Portfolio Use:</strong> I reserve the right to display the completed commission in my portfolio and social media.</li>
+          </ol>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ═══ RIGHT PANEL — Form ═══ -->
+    <main class="commission-right-panel" :class="{ 'full-width-success': formStep === 3 }">
+
+      <!-- STEP 1: Fill Form -->
+      <div v-if="formStep === 1" class="form-container">
+        <div class="form-header">
+          <h2 class="panel-title">Submit Request</h2>
           <p class="form-subtitle">Fill out the form below and I'll get back to you via email!</p>
         </div>
 
-        <!-- STEP 1: Fill Form -->
-        <form v-if="formStep === 1" class="commission-form" @submit.prevent="goToReview" id="commission-request-form">
+        <form class="commission-form" @submit.prevent="goToReview" id="commission-request-form">
           <!-- Honeypot — hidden from humans -->
           <div class="honeypot-field" aria-hidden="true">
             <label for="website">Website</label>
@@ -246,7 +308,7 @@ const typeLabel = computed(() => {
           <div class="form-field">
             <label for="comm-type">Commission Type <span class="required">*</span></label>
             <select id="comm-type" v-model="form.commission_type">
-              <option v-for="ct in commissionTypes" :key="ct.value" :value="ct.value">{{ ct.label }}</option>
+              <option v-for="ct in commissionTypes" :key="ct.value" :value="ct.value">{{ ct.label }} — {{ ct.price }}</option>
             </select>
           </div>
 
@@ -256,53 +318,108 @@ const typeLabel = computed(() => {
             <span v-if="validationErrors.description" class="field-error">{{ validationErrors.description }}</span>
           </div>
 
+          <!-- Reference Image Upload -->
           <div class="form-field">
-            <label for="comm-refs">Reference URLs <span class="optional">(optional, one per line)</span></label>
-            <textarea id="comm-refs" v-model="form.reference_urls" rows="3" placeholder="https://example.com/ref1.png&#10;https://example.com/ref2.png"></textarea>
+            <label>Reference Images <span class="optional">(optional, up to {{ MAX_IMAGES }})</span></label>
+            <div
+              class="image-dropzone"
+              :class="{ 'dropzone-active': isDragging, 'dropzone-has-images': referenceImages.length > 0 }"
+              @drop="handleDrop"
+              @dragover="handleDragOver"
+              @dragleave="handleDragLeave"
+              @click="$refs.fileInput.click()"
+            >
+              <input
+                ref="fileInput"
+                type="file"
+                accept="image/*"
+                multiple
+                class="file-input-hidden"
+                @change="handleImageSelect"
+              />
+              <div v-if="referenceImages.length === 0" class="dropzone-placeholder">
+                <div class="dropzone-icon">🖼️</div>
+                <p>Drag & drop images here, or <span class="dropzone-link">browse</span></p>
+                <p class="dropzone-hint">Max {{ MAX_IMAGES }} images, {{ MAX_SIZE_MB }}MB each</p>
+              </div>
+              <div v-else class="image-previews" @click.stop>
+                <div v-for="(img, i) in referenceImages" :key="i" class="image-preview-item">
+                  <img :src="img.preview" :alt="img.name" />
+                  <button class="remove-image-btn" @click.stop="removeImage(i)" type="button" title="Remove">✕</button>
+                </div>
+                <div
+                  v-if="referenceImages.length < MAX_IMAGES"
+                  class="add-more-btn"
+                  @click.stop="$refs.fileInput.click()"
+                >
+                  <span>+</span>
+                </div>
+              </div>
+            </div>
+            <span v-if="imageError" class="field-error">{{ imageError }}</span>
           </div>
 
-          <div class="form-field">
-            <label for="comm-budget">Budget Range <span class="optional">(optional)</span></label>
-            <input type="text" id="comm-budget" v-model="form.budget" placeholder="e.g. $50-100" />
+          <!-- TOS Agreement -->
+          <div class="form-field tos-checkbox-field">
+            <label class="tos-checkbox-label" :class="{ 'input-error-text': validationErrors.tos }">
+              <input type="checkbox" v-model="tosAgreed" id="tos-agree" />
+              <span>I agree to the <a href="#" @click.prevent="document.querySelector('.tos-section')?.scrollIntoView({ behavior: 'smooth' })">Terms of Service</a></span>
+            </label>
+            <span v-if="validationErrors.tos" class="field-error">{{ validationErrors.tos }}</span>
           </div>
 
           <button type="submit" class="form-btn primary-btn" id="commission-review-btn">Review Request →</button>
         </form>
+      </div>
 
-        <!-- STEP 2: Review & Confirm -->
-        <div v-else-if="formStep === 2" class="commission-review">
-          <h3>Review Your Request</h3>
-          <div class="review-card">
-            <div class="review-row"><span class="review-label">Name</span><span class="review-value">{{ form.name }}</span></div>
-            <div class="review-row"><span class="review-label">Email</span><span class="review-value">{{ form.email }}</span></div>
-            <div class="review-row" v-if="form.discord"><span class="review-label">Discord</span><span class="review-value">{{ form.discord }}</span></div>
-            <div class="review-row"><span class="review-label">Type</span><span class="review-value">{{ typeLabel }}</span></div>
-            <div class="review-row"><span class="review-label">Description</span><span class="review-value review-desc">{{ form.description }}</span></div>
-            <div class="review-row" v-if="form.reference_urls"><span class="review-label">References</span><span class="review-value review-desc">{{ form.reference_urls }}</span></div>
-            <div class="review-row" v-if="form.budget"><span class="review-label">Budget</span><span class="review-value">{{ form.budget }}</span></div>
-          </div>
+      <!-- STEP 2: Review & Confirm -->
+      <div v-else-if="formStep === 2" class="commission-review">
+        <h2 class="panel-title">Review Your Request</h2>
+        <div class="review-card">
+          <div class="review-row"><span class="review-label">Name</span><span class="review-value">{{ form.name }}</span></div>
+          <div class="review-row"><span class="review-label">Email</span><span class="review-value">{{ form.email }}</span></div>
+          <div class="review-row" v-if="form.discord"><span class="review-label">Discord</span><span class="review-value">{{ form.discord }}</span></div>
+          <div class="review-row"><span class="review-label">Type</span><span class="review-value">{{ typeLabel }}</span></div>
+          <div class="review-row"><span class="review-label">Price</span><span class="review-value review-price">{{ typePrice }}</span></div>
+          <div class="review-row"><span class="review-label">Description</span><span class="review-value review-desc">{{ form.description }}</span></div>
+        </div>
 
-          <div v-if="submitError" class="submit-error">⚠ {{ submitError }}</div>
-
-          <div class="review-actions">
-            <button class="form-btn secondary-btn" @click="goBackToForm" :disabled="submitting" id="commission-back-btn">← Go Back</button>
-            <button class="form-btn primary-btn" @click="submitCommission" :disabled="submitting" id="commission-submit-btn">
-              {{ submitting ? 'Submitting...' : 'Submit Request' }}
-            </button>
+        <!-- Reference Image Previews in Review -->
+        <div v-if="referenceImages.length > 0" class="review-images-section">
+          <h4>Reference Images ({{ referenceImages.length }})</h4>
+          <div class="review-images-grid">
+            <div v-for="(img, i) in referenceImages" :key="i" class="review-image-thumb">
+              <img :src="img.preview" :alt="img.name" />
+            </div>
           </div>
         </div>
 
-        <!-- STEP 3: Success -->
-        <div v-else-if="formStep === 3" class="commission-success" id="commission-success">
-          <div class="success-icon">✅</div>
-          <h3>Request Received!</h3>
-          <p class="success-message">
-            Your commission request has been received!<br />
-            <strong>You'll be mailed back at the email you provided.</strong>
-          </p>
-          <p class="success-ref" v-if="commissionId">Reference #{{ commissionId }}</p>
-          <button class="form-btn secondary-btn" @click="resetForm" id="commission-new-btn">Submit Another Request</button>
+        <div v-if="submitError" class="submit-error">⚠ {{ submitError }}</div>
+
+        <div class="review-actions">
+          <button class="form-btn secondary-btn" @click="goBackToForm" :disabled="submitting" id="commission-back-btn">← Go Back</button>
+          <button class="form-btn primary-btn" @click="submitCommission" :disabled="submitting" id="commission-submit-btn">
+            {{ submitting ? 'Submitting...' : 'Submit Request' }}
+          </button>
         </div>
+      </div>
+
+      <!-- STEP 3: Success -->
+      <div v-else-if="formStep === 3" class="commission-success" id="commission-success">
+        <div class="success-icon">✅</div>
+        <h3>Request Received!</h3>
+        <p class="success-message">
+          Your commission request has been received!<br />
+          <strong>A confirmation receipt has been sent to your email.</strong>
+        </p>
+        <p class="success-ref" v-if="commissionId">Reference #{{ commissionId }}</p>
+        <div class="success-details">
+          <div class="success-detail-row">
+            <span>Type:</span>
+            <span>{{ typeLabel }} — {{ typePrice }}</span>
+          </div>
+        </div>
+        <button class="form-btn secondary-btn" @click="resetForm" id="commission-new-btn">Submit Another Request</button>
       </div>
 
     </main>
@@ -310,60 +427,221 @@ const typeLabel = computed(() => {
 </template>
 
 <style scoped>
-.gallery-content {
-  display: block;
-}
-
-.gallery-grid {
+/* ═══ Two-Panel Layout ═══════════════════════════════════════════════════════ */
+.commission-page {
   display: flex !important;
-  flex-direction: row;
+  gap: 2.5rem;
   align-items: flex-start;
-  gap: 2rem;
-  column-count: auto !important;
 }
 
-.art-column {
+.commission-left-panel {
   flex: 1;
+  max-width: 380px;
+  min-width: 280px;
+  position: sticky;
+  top: 180px;
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 1.5rem;
+}
+
+.commission-right-panel {
+  flex: 1.5;
   min-width: 0;
 }
 
-.art-card {
-  margin-bottom: 0 !important;
+.commission-right-panel.full-width-success {
+  flex: 1;
+  width: 100%;
+  max-width: 100%;
 }
 
-.gallery-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.panel-title {
+  margin: 0 0 1rem;
+  color: #fff;
+  font-size: 1.3rem;
   border-bottom: 2px solid #555;
-  margin-bottom: 1.5rem;
   padding-bottom: 0.5rem;
 }
 
-.gallery-header h2 {
-  border-bottom: none;
-  margin-bottom: 0;
-  padding-bottom: 0;
+/* ═══ Pricing Card ═══════════════════════════════════════════════════════════ */
+.pricing-card {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 10px;
+  padding: 1.3rem;
 }
 
-/* ═══ Commission Form Section ═══════════════════════════════════════════════ */
-.commission-form-section {
-  margin-top: 4rem;
-  border-top: 2px solid #555;
-  padding-top: 2rem;
+.pricing-table {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
-.form-divider h2 {
-  margin: 0 0 0.3rem;
+.pricing-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.6rem 0.8rem;
+  border-radius: 6px;
+  transition: all 0.25s ease;
+  border-left: 3px solid transparent;
+}
+
+.pricing-row:not(:last-child) {
+  border-bottom: 1px solid #333;
+}
+
+.pricing-active {
+  background: rgba(170, 170, 255, 0.08);
+  border-left-color: #aaaaff;
+}
+
+.pricing-type {
+  color: #ccc;
+  font-size: 0.9rem;
+}
+
+.pricing-active .pricing-type {
   color: #fff;
+  font-weight: bold;
+}
+
+.pricing-price {
+  color: #aaaaff;
+  font-weight: bold;
+  font-size: 0.95rem;
+}
+
+.selection-summary {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #444;
+  text-align: center;
+}
+
+.summary-label {
+  color: #888;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 0.3rem;
+}
+
+.summary-value {
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: bold;
+}
+
+.summary-price {
+  color: #aaaaff;
+  font-size: 1.4rem;
+  font-weight: bold;
+  margin-top: 0.2rem;
+}
+
+/* ═══ Examples Grid ══════════════════════════════════════════════════════════ */
+.section-label {
+  color: #aaa;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin: 0 0 0.8rem;
+}
+
+.examples-section {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 10px;
+  padding: 1.3rem;
+}
+
+.examples-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.example-thumb {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: pointer;
+  border: 1px solid #444;
+  transition: transform 0.2s, border-color 0.2s;
+}
+
+.example-thumb:hover {
+  transform: scale(1.05);
+  border-color: #aaaaff;
+}
+
+.example-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ═══ TOS Section ════════════════════════════════════════════════════════════ */
+.tos-section {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 10px;
+  padding: 1.3rem;
+}
+
+.tos-content {
+  color: #aaa;
+  font-size: 0.82rem;
+  line-height: 1.65;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-right: 0.5rem;
+}
+
+.tos-content::-webkit-scrollbar {
+  width: 4px;
+}
+
+.tos-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tos-content::-webkit-scrollbar-thumb {
+  background: #555;
+  border-radius: 2px;
+}
+
+.tos-content p {
+  margin: 0 0 0.5rem;
+}
+
+.tos-content ol {
+  padding-left: 1.2rem;
+  margin: 0;
+}
+
+.tos-content li {
+  margin-bottom: 0.5rem;
+}
+
+.tos-content strong {
+  color: #ccc;
+}
+
+/* ═══ Form ═══════════════════════════════════════════════════════════════════ */
+.form-container {
+  /* no extra wrapper needed */
+}
+
+.form-header {
+  margin-bottom: 1.5rem;
 }
 
 .form-subtitle {
   color: #aaa;
-  margin: 0 0 2rem;
+  margin: 0;
   font-size: 0.95rem;
 }
 
@@ -381,7 +659,6 @@ const typeLabel = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 1.2rem;
-  max-width: 600px;
 }
 
 .form-field {
@@ -427,11 +704,157 @@ const typeLabel = computed(() => {
   border-color: #ff6666 !important;
 }
 
+.input-error-text {
+  color: #ff8888 !important;
+}
+
 .field-error {
   color: #ff8888;
   font-size: 0.82rem;
 }
 
+/* ═══ Image Upload Dropzone ══════════════════════════════════════════════════ */
+.file-input-hidden {
+  display: none;
+}
+
+.image-dropzone {
+  border: 2px dashed #555;
+  border-radius: 8px;
+  padding: 1.5rem;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  background: #2a2a2a;
+  min-height: 100px;
+}
+
+.image-dropzone:hover,
+.dropzone-active {
+  border-color: #aaaaff;
+  background: rgba(170, 170, 255, 0.05);
+}
+
+.dropzone-has-images {
+  cursor: default;
+  padding: 0.8rem;
+}
+
+.dropzone-icon {
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
+}
+
+.dropzone-placeholder p {
+  color: #aaa;
+  margin: 0.3rem 0;
+  font-size: 0.9rem;
+}
+
+.dropzone-link {
+  color: #aaaaff;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dropzone-hint {
+  color: #666 !important;
+  font-size: 0.8rem !important;
+}
+
+.image-previews {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.image-preview-item {
+  position: relative;
+  width: 90px;
+  height: 90px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #555;
+}
+
+.image-preview-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.remove-image-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  background: rgba(0,0,0,0.7);
+  color: #fff;
+  border: none;
+  border-radius: 50%;
+  font-size: 0.65rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s;
+}
+
+.remove-image-btn:hover {
+  background: rgba(255, 80, 80, 0.8);
+}
+
+.add-more-btn {
+  width: 90px;
+  height: 90px;
+  border-radius: 6px;
+  border: 2px dashed #555;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.2s;
+  color: #888;
+  font-size: 1.5rem;
+}
+
+.add-more-btn:hover {
+  border-color: #aaaaff;
+  color: #aaaaff;
+}
+
+/* ═══ TOS Checkbox ═══════════════════════════════════════════════════════════ */
+.tos-checkbox-field {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.tos-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-weight: normal !important;
+  color: #ccc !important;
+  font-size: 0.9rem !important;
+}
+
+.tos-checkbox-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #aaaaff;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tos-checkbox-label a {
+  color: #aaaaff;
+  text-decoration: underline;
+}
+
+/* ═══ Buttons ════════════════════════════════════════════════════════════════ */
 .form-btn {
   padding: 0.8rem 1.5rem;
   border: none;
@@ -461,14 +884,15 @@ const typeLabel = computed(() => {
 }
 .secondary-btn:hover { background: #4a4a4a; }
 
-/* ═══ Review Step ═══════════════════════════════════════════════════════════ */
+/* ═══ Review Step ════════════════════════════════════════════════════════════ */
 .commission-review {
-  max-width: 600px;
+  /* full width of the right panel */
 }
 
-.commission-review h3 {
-  margin: 0 0 1rem;
+.commission-review h3,
+.commission-review h4 {
   color: #fff;
+  margin: 0 0 0.8rem;
 }
 
 .review-card {
@@ -500,8 +924,42 @@ const typeLabel = computed(() => {
   word-break: break-word;
 }
 
+.review-price {
+  color: #aaaaff;
+  font-weight: bold;
+}
+
 .review-desc {
   white-space: pre-wrap;
+}
+
+.review-images-section {
+  margin-bottom: 1.5rem;
+}
+
+.review-images-section h4 {
+  font-size: 0.95rem;
+  margin-bottom: 0.8rem;
+}
+
+.review-images-grid {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.review-image-thumb {
+  width: 100px;
+  height: 100px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #444;
+}
+
+.review-image-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .review-actions {
@@ -519,12 +977,12 @@ const typeLabel = computed(() => {
   font-size: 0.9rem;
 }
 
-/* ═══ Success Step ═════════════════════════════════════════════════════════ */
+/* ═══ Success Step ═══════════════════════════════════════════════════════════ */
 .commission-success {
   text-align: center;
   max-width: 500px;
   margin: 0 auto;
-  padding: 2rem 0;
+  padding: 3rem 0;
 }
 
 .success-icon {
@@ -552,6 +1010,48 @@ const typeLabel = computed(() => {
 .success-ref {
   color: #888;
   font-size: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.success-details {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 8px;
+  padding: 1rem;
   margin-bottom: 1.5rem;
+  display: inline-block;
+}
+
+.success-detail-row {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+}
+
+.success-detail-row span:first-child {
+  color: #888;
+}
+
+.success-detail-row span:last-child {
+  color: #aaaaff;
+  font-weight: bold;
+}
+
+/* ═══ Responsive ═════════════════════════════════════════════════════════════ */
+@media (max-width: 900px) {
+  .commission-page {
+    flex-direction: column !important;
+  }
+
+  .commission-left-panel {
+    max-width: 100%;
+    position: static;
+    order: 2;
+  }
+
+  .commission-right-panel {
+    order: 1;
+    width: 100%;
+  }
 }
 </style>

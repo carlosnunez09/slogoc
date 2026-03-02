@@ -1,8 +1,131 @@
 import { checkAdminPasscode } from './auth';
 
+// ─── Pricing Map ────────────────────────────────────────────────────────────
+const PRICING = {
+    headshot: '$25',
+    halfbody: '$40',
+    fullbody: '$60',
+    reference_sheet: '$80',
+    other: 'Custom'
+};
+
+const TYPE_LABELS = {
+    headshot: 'Headshot / Bust',
+    halfbody: 'Half Body',
+    fullbody: 'Full Body',
+    reference_sheet: 'Reference Sheet',
+    other: 'Other'
+};
+
+/**
+ * Send emails via MailChannels API.
+ * - Receipt to the customer (from commissions@slogoc.com)
+ * - Notification to the owner
+ * Fails silently if MAILCHANNELS_API_KEY is not configured.
+ */
+async function sendEmails(env, { name, email, commission_type, description, price, commissionId, discord }) {
+    try {
+        if (!env.MAILCHANNELS_API_KEY) {
+            console.log('MAILCHANNELS_API_KEY not set — skipping email.');
+            return;
+        }
+
+        const typeLabel = TYPE_LABELS[commission_type] || commission_type;
+        const descPreview = description.length > 200 ? description.substring(0, 200) + '…' : description;
+        const fromEmail = 'commissions@slogoc.com';
+        const ownerEmail = env.OWNER_EMAIL || fromEmail;
+
+        // ── Receipt to customer ───────────────────────────────────────────────
+        await fetch('https://api.mailchannels.net/tx/v1/send', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Auth-Token': env.MAILCHANNELS_API_KEY
+            },
+            body: JSON.stringify({
+                personalizations: [{ to: [{ email, name }] }],
+                from: { email: fromEmail, name: 'Slogoc Commissions' },
+                subject: `Commission Request Received — #${commissionId}`,
+                content: [{
+                    type: 'text/html',
+                    value: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+<body style="margin:0;padding:0;background:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="max-width:560px;margin:0 auto;padding:2rem;">
+    <div style="background:#2a2a2a;border:1px solid #444;border-radius:12px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#3a3a6a,#2a2a4a);padding:1.5rem 2rem;text-align:center;">
+        <h1 style="color:#fff;margin:0;font-size:1.3rem;">Commission Request Received</h1>
+        <p style="color:#aaaaff;margin:0.5rem 0 0;font-size:0.9rem;">Reference #${commissionId}</p>
+      </div>
+      <div style="padding:1.5rem 2rem;color:#ccc;">
+        <p style="margin:0 0 1rem;">Hi <strong style="color:#fff;">${name}</strong>,</p>
+        <p style="margin:0 0 1.5rem;">Thank you for your commission request! Here's a summary:</p>
+        <table style="width:100%;border-collapse:collapse;">
+          <tr><td style="padding:0.5rem 0;color:#888;width:110px;">Type</td><td style="padding:0.5rem 0;color:#fff;">${typeLabel}</td></tr>
+          <tr><td style="padding:0.5rem 0;color:#888;">Price</td><td style="padding:0.5rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
+          <tr><td style="padding:0.5rem 0;color:#888;vertical-align:top;">Description</td><td style="padding:0.5rem 0;color:#ddd;">${descPreview}</td></tr>
+        </table>
+        <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
+          <p style="color:#aaa;font-size:0.85rem;margin:0;">I'll review your request and get back to you soon. Feel free to reply to this email with any questions.</p>
+        </div>
+      </div>
+    </div>
+    <p style="text-align:center;color:#666;font-size:0.75rem;margin-top:1rem;">Slogoc Commissions</p>
+  </div>
+</body></html>`
+                }]
+            })
+        });
+
+        // ── Notification to owner ─────────────────────────────────────────────
+        await fetch('https://api.mailchannels.net/tx/v1/send', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Auth-Token': env.MAILCHANNELS_API_KEY
+            },
+            body: JSON.stringify({
+                personalizations: [{ to: [{ email: ownerEmail }] }],
+                from: { email: fromEmail, name: 'Slogoc Commissions' },
+                subject: `New Commission #${commissionId} — ${typeLabel} from ${name}`,
+                content: [{
+                    type: 'text/html',
+                    value: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+<body style="margin:0;padding:0;background:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="max-width:560px;margin:0 auto;padding:2rem;">
+    <div style="background:#2a2a2a;border:1px solid #444;border-radius:12px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#4a2a2a,#3a1a1a);padding:1.5rem 2rem;text-align:center;">
+        <h1 style="color:#fff;margin:0;font-size:1.3rem;">New Commission Request</h1>
+        <p style="color:#ffaaaa;margin:0.5rem 0 0;font-size:0.9rem;">Reference #${commissionId}</p>
+      </div>
+      <div style="padding:1.5rem 2rem;color:#ccc;">
+        <table style="width:100%;border-collapse:collapse;">
+          <tr><td style="padding:0.4rem 0;color:#888;width:110px;">Name</td><td style="padding:0.4rem 0;color:#fff;">${name}</td></tr>
+          <tr><td style="padding:0.4rem 0;color:#888;">Reply-to</td><td style="padding:0.4rem 0;color:#aaaaff;">${email}</td></tr>
+          ${discord ? `<tr><td style="padding:0.4rem 0;color:#888;">Discord</td><td style="padding:0.4rem 0;color:#fff;">${discord}</td></tr>` : ''}
+          <tr><td style="padding:0.4rem 0;color:#888;">Type</td><td style="padding:0.4rem 0;color:#fff;">${typeLabel}</td></tr>
+          <tr><td style="padding:0.4rem 0;color:#888;">Price</td><td style="padding:0.4rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
+          <tr><td style="padding:0.4rem 0;color:#888;vertical-align:top;">Description</td><td style="padding:0.4rem 0;color:#ddd;">${description}</td></tr>
+        </table>
+        <div style="margin-top:1.5rem;text-align:center;">
+          <a href="https://slogoc.com/#admin" style="background:#aaaaff;color:#111;padding:0.7rem 1.5rem;border-radius:6px;text-decoration:none;font-weight:bold;">View in Admin Dashboard</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</body></html>`
+                }]
+            })
+        });
+
+    } catch (err) {
+        console.error('Failed to send emails:', err.message);
+    }
+}
+
+
 /**
  * POST /api/commissions — Public (rate-limited)
- * Submit a new commission request.
+ * Submit a new commission request. Accepts FormData with optional reference images.
  */
 export async function onRequestPost({ request, env }) {
     try {
@@ -19,12 +142,17 @@ export async function onRequestPost({ request, env }) {
             }), { status: 429, headers: { 'Content-Type': 'application/json' } });
         }
 
-        const body = await request.json();
-        const { name, email, discord, commission_type, description, reference_urls, budget, website } = body;
+        const formData = await request.formData();
 
-        // --- Honeypot check: if 'website' field is filled, silently reject ---
+        const name = formData.get('name');
+        const email = formData.get('email');
+        const discord = formData.get('discord');
+        const commission_type = formData.get('commission_type');
+        const description = formData.get('description');
+        const website = formData.get('website');
+
+        // --- Honeypot check ---
         if (website) {
-            // Return fake success to not tip off bots
             return new Response(JSON.stringify({ success: true, id: 0 }), {
                 status: 200,
                 headers: { 'Content-Type': 'application/json' }
@@ -38,12 +166,34 @@ export async function onRequestPost({ request, env }) {
             }), { status: 400, headers: { 'Content-Type': 'application/json' } });
         }
 
-        // Basic email format check
         if (!email.includes('@') || !email.includes('.')) {
             return new Response(JSON.stringify({
                 error: 'Please provide a valid email address.'
             }), { status: 400, headers: { 'Content-Type': 'application/json' } });
         }
+
+        // --- Upload reference images to R2 ---
+        const referenceKeys = [];
+        for (let i = 0; i < 10; i++) {
+            const file = formData.get(`ref_image_${i}`);
+            if (!file || typeof file === 'string') continue;
+
+            // Validate size (50MB max per image)
+            if (file.size > 50 * 1024 * 1024) continue;
+
+            const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+            const key = `commissions/${Date.now()}-${i}-${safeName}`;
+
+            const arrayBuffer = await file.arrayBuffer();
+            await env.MEDIA_BUCKET.put(key, arrayBuffer, {
+                httpMetadata: { contentType: file.type }
+            });
+
+            referenceKeys.push(key);
+        }
+
+        // --- Derive price from commission type ---
+        const price = PRICING[commission_type] || 'Custom';
 
         // --- Insert into D1 ---
         const result = await env.DB.prepare(
@@ -55,17 +205,26 @@ export async function onRequestPost({ request, env }) {
             discord || null,
             commission_type,
             description,
-            reference_urls ? JSON.stringify(reference_urls) : null,
-            budget || null,
+            referenceKeys.length > 0 ? JSON.stringify(referenceKeys) : null,
+            price, // Store price in budget column
             ip
         ).run();
+
+        const commissionId = result.meta.last_row_id;
 
         // --- Increment rate limit counter (1 hour TTL) ---
         await env.RATE_LIMITS.put(rateLimitKey, (submissions + 1).toString(), { expirationTtl: 3600 });
 
+        // --- Send emails (receipt to user + notification to owner, non-blocking) ---
+        const emailPromise = sendEmails(env, {
+            name, email, discord, commission_type, description, price, commissionId
+        });
+        // Best-effort: don't block the response
+        await emailPromise;
+
         return new Response(JSON.stringify({
             success: true,
-            id: result.meta.last_row_id
+            id: commissionId
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
     } catch (error) {

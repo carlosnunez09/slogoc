@@ -4,24 +4,19 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "predev": "node scripts/watermark.js",
     "dev": "vite",
-    "build": "node scripts/watermark.js && vite build",
-    "sync": "node scripts/sync-db.js",
-    "test": "node scripts/test-db.js",
+    "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@ffmpeg/ffmpeg": "^0.12.15",
-    "@ffmpeg/util": "^0.12.2",
     "dompurify": "^3.3.1",
     "marked": "^17.0.3",
+    "mimetext": "^3.0.28",
     "vue": "^3.5.25",
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.2",
-    "sharp": "^0.34.5",
     "vite": "^7.3.1",
     "wrangler": "^4.69.0"
   }
