@@ -1,6 +1,5 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Search, Cancel } from 'iconoir-vue';
 
 const emit = defineEmits(['openModal']);
 
@@ -39,7 +38,7 @@ const allTags = computed(() => {
 const allArt = computed(() => {
   let filtered = [...allArtData.value];
 
-  // Tag filter (AND logic: must have all selected tags)
+  // Tag filter (requires ALL selected tags to be present)
   if (selectedTags.value.length > 0) {
     filtered = filtered.filter(art =>
       art.tags && selectedTags.value.every(tag => art.tags.includes(tag))
@@ -77,7 +76,7 @@ const updateColCount = () => {
 // Reset displayed count when filters change
 watch([sortOrder, selectedTags, searchQuery], () => {
   displayedCount.value = 15;
-}, { deep: true });
+});
 
 const displayedArt = computed(() => allArt.value.slice(0, displayedCount.value));
 
@@ -110,11 +109,10 @@ onUnmounted(() => {
 });
 
 function selectTag(tag) {
-  const idx = selectedTags.value.indexOf(tag);
-  if (idx === -1) {
-    selectedTags.value.push(tag);
+  if (selectedTags.value.includes(tag)) {
+    selectedTags.value = selectedTags.value.filter(t => t !== tag);
   } else {
-    selectedTags.value.splice(idx, 1);
+    selectedTags.value.push(tag);
   }
 }
 
@@ -140,7 +138,7 @@ function clearTags() {
       <!-- Search bar -->
       <div class="search-bar-wrap">
         <div class="search-bar">
-          <Search class="search-icon" />
+          <span class="search-icon">🔍</span>
           <input
             v-model="searchQuery"
             type="text"
@@ -148,9 +146,7 @@ function clearTags() {
             class="search-input"
             id="gallery-search"
           />
-          <button v-if="searchQuery" class="search-clear" @click="searchQuery = ''" title="Clear">
-            <Cancel />
-          </button>
+          <button v-if="searchQuery" class="search-clear" @click="searchQuery = ''" title="Clear">✕</button>
         </div>
       </div>
 
@@ -159,7 +155,7 @@ function clearTags() {
         <button
           class="tag-chip"
           :class="{ active: selectedTags.length === 0 }"
-          @click="clearTags()"
+          @click="clearTags"
         >All</button>
         <button
           v-for="tag in allTags"
@@ -178,7 +174,7 @@ function clearTags() {
 
       <div v-if="loading" style="color: #ccc; margin-top: 2rem;">Loading gallery...</div>
       <div v-else-if="allArt.length === 0" class="no-results">
-        No artworks match your search or selected tags.
+        No artworks match "{{ searchQuery || (selectedTags.length > 0 ? selectedTags.join(', ') : '') }}"
       </div>
       <div v-else class="art-grid gallery-grid">
         <div v-for="colIndex in colCount" :key="colIndex" class="art-column">
@@ -265,10 +261,8 @@ function clearTags() {
 }
 
 .search-icon {
-  width: 1.1rem;
-  height: 1.1rem;
-  color: #8a2be2;
-  opacity: 0.8;
+  font-size: 1rem;
+  opacity: 0.6;
   flex-shrink: 0;
 }
 
@@ -288,15 +282,12 @@ function clearTags() {
   border: none;
   color: #888;
   cursor: pointer;
+  font-size: 0.9rem;
   padding: 0 0.2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   transition: color 0.15s;
   flex-shrink: 0;
 }
-.search-clear svg { width: 1.2rem; height: 1.2rem; }
-.search-clear:hover { color: #8a2be2; }
+.search-clear:hover { color: #fff; }
 
 /* ─── Tag Chips ───────────────────────────────────────────── */
 .tag-row {
@@ -324,7 +315,7 @@ function clearTags() {
 }
 .tag-chip.active {
   background: #3a3a6a;
-  color: #8a2be2;
+  color: #aaaaff;
   border-color: #6666cc;
   font-weight: bold;
 }
@@ -370,9 +361,9 @@ function clearTags() {
   cursor: pointer;
   transition: color 0.15s;
 }
-.clickable-tag:hover { color: #8a2be2; }
+.clickable-tag:hover { color: #aaaaff; }
 .clickable-tag.tag-active {
-  color: #8a2be2;
+  color: #aaaaff;
   font-weight: bold;
 }
 
