@@ -1,6 +1,5 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Cancel, CheckCircle, Image } from 'iconoir-vue';
 
 const emit = defineEmits(['openModal']);
 
@@ -339,16 +338,14 @@ const typePrice = computed(() => selectedType.value.price);
                 @change="handleImageSelect"
               />
               <div v-if="referenceImages.length === 0" class="dropzone-placeholder">
-                <div class="dropzone-icon"><Image color="#aaaaff" width="36" height="36" /></div>
+                <div class="dropzone-icon">🖼️</div>
                 <p>Drag & drop images here, or <span class="dropzone-link">browse</span></p>
                 <p class="dropzone-hint">Max {{ MAX_IMAGES }} images, {{ MAX_SIZE_MB }}MB each</p>
               </div>
               <div v-else class="image-previews" @click.stop>
                 <div v-for="(img, i) in referenceImages" :key="i" class="image-preview-item">
                   <img :src="img.preview" :alt="img.name" />
-                  <button class="remove-image-btn" @click.stop="removeImage(i)" type="button" title="Remove">
-                    <Cancel width="14" height="14" />
-                  </button>
+                  <button class="remove-image-btn" @click.stop="removeImage(i)" type="button" title="Remove">✕</button>
                 </div>
                 <div
                   v-if="referenceImages.length < MAX_IMAGES"
@@ -409,7 +406,7 @@ const typePrice = computed(() => selectedType.value.price);
 
       <!-- STEP 3: Success -->
       <div v-else-if="formStep === 3" class="commission-success" id="commission-success">
-        <div class="success-icon"><CheckCircle color="#8a2be2" width="60" height="60" /></div>
+        <div class="success-icon">✅</div>
         <h3>Request Received!</h3>
         <p class="success-message">
           Your commission request has been received!<br />

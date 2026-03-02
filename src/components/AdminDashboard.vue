@@ -1,6 +1,5 @@
 <script setup>
 import { ref, onMounted } from 'vue';
-import { EditPencil, Cancel } from 'iconoir-vue';
 
 const activeTab = ref('art'); // 'art', 'blog', or 'commissions'
 const apiPasscode = ref('');
@@ -477,7 +476,7 @@ const deleteBlog = async (id) => {
                 </template>
               </div>
               <div class="item-btns">
-                <button class="edit-btn" @click="startEdit(art)" title="Edit" v-if="editingId !== art.id"><EditPencil width="16" height="16" /></button>
+                <button class="edit-btn" @click="startEdit(art)" title="Edit" v-if="editingId !== art.id">✏️</button>
                 <button class="delete-btn" @click="deleteArt(art.id)">Delete</button>
               </div>
             </div>
@@ -523,7 +522,7 @@ const deleteBlog = async (id) => {
                   <span class="list-item-meta content-preview">{{ post.content.slice(0, 120) }}{{ post.content.length > 120 ? '…' : '' }}</span>
                 </div>
                 <div class="item-btns">
-                  <button class="edit-btn" @click="startEditBlog(post)" title="Edit"><EditPencil width="16" height="16" /></button>
+                  <button class="edit-btn" @click="startEditBlog(post)" title="Edit">✏️</button>
                   <button class="delete-btn" @click="deleteBlog(post.id)">Delete</button>
                 </div>
               </template>
@@ -641,7 +640,7 @@ const deleteBlog = async (id) => {
   <!-- ═══ LIGHTBOX ══════════════════════════════════════════════════════════ -->
   <Teleport to="body">
     <div v-if="lightbox.open" class="lightbox-overlay" @click.self="closeLightbox">
-      <button class="lightbox-close" @click="closeLightbox"><Cancel width="32" height="32" /></button>
+      <button class="lightbox-close" @click="closeLightbox">✕</button>
       <button class="lightbox-nav lightbox-prev" @click="lightboxPrev" :disabled="lightbox.index === 0">‹</button>
       <div class="lightbox-img-wrap">
         <img :src="imageUrl(lightbox.images[lightbox.index])" class="lightbox-img" />
