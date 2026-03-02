@@ -64,6 +64,58 @@ const allArt = computed(() => {
   return filtered;
 });
 
+// Calculate which tags are available to filter by, based on the current selection.
+const availableTags = computed(() => {
+  const available = new Set();
+  
+  // 1. All tags present in currently filtered results are active
+  allArt.value.forEach(art => {
+    if (art.tags && Array.isArray(art.tags)) {
+      art.tags.forEach(t => available.add(t));
+    }
+  });
+
+  // 2. Year tags act as mutually exclusive swaps.
+  // Evaluate what years would be available if we removed the current year filter,
+  // but kept ALL OTHER filters (including search).
+  const hasYearSelected = selectedTags.value.some(t => /^\d{4}$/.test(t));
+  if (hasYearSelected && selectedTags.value.length > 0) {
+    const nonYearTags = selectedTags.value.filter(t => !/^\d{4}$/.test(t));
+    const q = searchQuery.value.trim().toLowerCase();
+    
+    // Reproduce filters minus the year tag
+    const artWithoutYearFilter = allArtData.value.filter(art => {
+      // Must match all non-year tags
+      const hasTags = nonYearTags.every(nt => art.tags && art.tags.includes(nt));
+      if (!hasTags) return false;
+      
+      // Must match search
+      if (q) {
+        const inCaption = art.caption?.toLowerCase().includes(q);
+        const inTags = art.tags?.some(t => t.toLowerCase().includes(q));
+        if (!inCaption && !inTags) return false;
+      }
+      return true;
+    });
+
+    // Add back the year tags that exist in this relaxed filter
+    artWithoutYearFilter.forEach(art => {
+      if (art.tags && Array.isArray(art.tags)) {
+        art.tags.forEach(t => {
+          if (/^\d{4}$/.test(t)) {
+            available.add(t);
+          }
+        });
+      }
+    });
+  }
+
+  // 3. User's currently selected tags are always available (to unselect)
+  selectedTags.value.forEach(t => available.add(t));
+
+  return available;
+});
+
 const displayedCount = ref(15);
 const colCount = ref(3);
 
@@ -167,7 +219,11 @@ function clearTags() {
           v-for="tag in allTags"
           :key="tag"
           class="tag-chip"
-          :class="{ active: selectedTags.includes(tag) }"
+          :class="{ 
+            active: selectedTags.includes(tag),
+            disabled: !availableTags.has(tag)
+          }"
+          :disabled="!availableTags.has(tag)"
           @click="selectTag(tag)"
         >#{{ tag }}</button>
       </div>
@@ -325,6 +381,11 @@ function clearTags() {
   border-color: #6666cc;
   font-weight: bold;
 }
+.tag-chip.disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  pointer-events: none;
+}
 
 /* ─── Result Meta ─────────────────────────────────────────── */
 .result-meta {
@@ -379,6 +440,11 @@ function clearTags() {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.8rem;
+  }
+  
+  /* Hide disabled tags entirely on mobile */
+  .tag-chip.disabled {
+    display: none;
   }
 }
 </style>
