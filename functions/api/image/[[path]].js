@@ -7,18 +7,26 @@ export async function onRequestGet(context) {
         return new Response('Missing filename', { status: 400 });
     }
 
-    const filename = pathArray.join('/');
+    // Try decoded key first (handles %20 spaces etc.), then raw key as fallback
+    const decodedKey = pathArray.map(seg => decodeURIComponent(seg)).join('/');
+    const rawKey = pathArray.join('/');
 
     // Prevent path traversal attacks
-    if (filename.includes('..') || filename.startsWith('/')) {
+    if (decodedKey.includes('..') || decodedKey.startsWith('/')) {
         return new Response('Invalid path', { status: 400 });
     }
 
     try {
-        const object = await env.MEDIA_BUCKET.get(filename);
+        // First try decoded (e.g. "2025/Rat Practice.png")
+        let object = await env.MEDIA_BUCKET.get(decodedKey);
+
+        // Fallback to raw key in case Pages already decoded the segments
+        if (object === null && rawKey !== decodedKey) {
+            object = await env.MEDIA_BUCKET.get(rawKey);
+        }
 
         if (object === null) {
-            return new Response('Image Not Found: ' + filename, { status: 404 });
+            return new Response('Image Not Found: ' + decodedKey, { status: 404 });
         }
 
         const headers = new Headers();
@@ -32,3 +40,4 @@ export async function onRequestGet(context) {
         return new Response(e.message, { status: 500 });
     }
 }
+
