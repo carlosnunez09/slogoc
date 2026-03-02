@@ -21,8 +21,9 @@ onMounted(async () => {
 
 const sortOrder = ref('newest');
 const selectedTag = ref('all');
+const searchQuery = ref('');
 
-// Extract all unique tags
+// Extract all unique tags sorted alphabetically
 const allTags = computed(() => {
   const tags = new Set();
   allArtData.value.forEach(art => {
@@ -33,14 +34,28 @@ const allTags = computed(() => {
   return Array.from(tags).sort();
 });
 
-// All art for the gallery tab (reacts to sortOrder and selectedTag, no limits)
+// Filtered + sorted art
 const allArt = computed(() => {
   let filtered = [...allArtData.value];
-  
+
+  // Tag filter
   if (selectedTag.value !== 'all') {
-    filtered = filtered.filter(art => art.tags.includes(selectedTag.value));
+    filtered = filtered.filter(art =>
+      art.tags && art.tags.includes(selectedTag.value)
+    );
   }
 
+  // Search filter (caption or tags)
+  const q = searchQuery.value.trim().toLowerCase();
+  if (q) {
+    filtered = filtered.filter(art => {
+      const inCaption = art.caption?.toLowerCase().includes(q);
+      const inTags = art.tags?.some(t => t.toLowerCase().includes(q));
+      return inCaption || inTags;
+    });
+  }
+
+  // Sort
   if (sortOrder.value === 'newest') {
     filtered.sort((a, b) => b.id - a.id);
   } else if (sortOrder.value === 'oldest') {
@@ -59,16 +74,14 @@ const updateColCount = () => {
 };
 
 // Reset displayed count when filters change
-watch([sortOrder, selectedTag], () => {
+watch([sortOrder, selectedTag, searchQuery], () => {
   displayedCount.value = 15;
 });
 
-const displayedArt = computed(() => {
-  return allArt.value.slice(0, displayedCount.value);
-});
+const displayedArt = computed(() => allArt.value.slice(0, displayedCount.value));
 
 const columnedArt = computed(() => {
-  const cols = Array.from({length: colCount.value}, () => []);
+  const cols = Array.from({ length: colCount.value }, () => []);
   displayedArt.value.forEach((art, i) => {
     cols[i % colCount.value].push(art);
   });
@@ -76,7 +89,6 @@ const columnedArt = computed(() => {
 });
 
 const handleScroll = () => {
-  // If we are within 800px of the bottom, load more
   if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 800) {
     if (displayedCount.value < allArt.value.length) {
       displayedCount.value += 15;
@@ -88,7 +100,6 @@ onMounted(() => {
   window.addEventListener('resize', updateColCount);
   updateColCount();
   window.addEventListener('scroll', handleScroll);
-  // Optional initial check in case screen is very large
   handleScroll();
 });
 
@@ -96,6 +107,10 @@ onUnmounted(() => {
   window.removeEventListener('resize', updateColCount);
   window.removeEventListener('scroll', handleScroll);
 });
+
+function selectTag(tag) {
+  selectedTag.value = selectedTag.value === tag ? 'all' : tag;
+}
 </script>
 
 <template>
@@ -103,24 +118,56 @@ onUnmounted(() => {
     <main class="content-area full-width">
       <div class="gallery-header">
         <h2>Full Gallery</h2>
-        <div class="gallery-controls">
-          <div class="control-group">
-            <label for="filter-tag">Filter by tag:</label>
-            <select id="filter-tag" v-model="selectedTag" class="control-select">
-              <option value="all">All Tags</option>
-              <option v-for="tag in allTags" :key="tag" :value="tag">{{ tag }}</option>
-            </select>
-          </div>
-          <div class="control-group">
-            <label for="sort">Sort by:</label>
-            <select id="sort" v-model="sortOrder" class="control-select">
-              <option value="newest">Newest First</option>
-              <option value="oldest">Oldest First</option>
-            </select>
-          </div>
+        <div class="control-group sort-group">
+          <label for="sort">Sort:</label>
+          <select id="sort" v-model="sortOrder" class="control-select">
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+          </select>
         </div>
       </div>
+
+      <!-- Search bar -->
+      <div class="search-bar-wrap">
+        <div class="search-bar">
+          <span class="search-icon">🔍</span>
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="Search by caption or tag…"
+            class="search-input"
+            id="gallery-search"
+          />
+          <button v-if="searchQuery" class="search-clear" @click="searchQuery = ''" title="Clear">✕</button>
+        </div>
+      </div>
+
+      <!-- Tag chip row -->
+      <div class="tag-row" v-if="allTags.length > 0">
+        <button
+          class="tag-chip"
+          :class="{ active: selectedTag === 'all' }"
+          @click="selectedTag = 'all'"
+        >All</button>
+        <button
+          v-for="tag in allTags"
+          :key="tag"
+          class="tag-chip"
+          :class="{ active: selectedTag === tag }"
+          @click="selectTag(tag)"
+        >#{{ tag }}</button>
+      </div>
+
+      <!-- Result count -->
+      <div class="result-meta" v-if="!loading">
+        <span v-if="allArt.length === allArtData.length">{{ allArtData.length }} artworks</span>
+        <span v-else>{{ allArt.length }} of {{ allArtData.length }} artworks</span>
+      </div>
+
       <div v-if="loading" style="color: #ccc; margin-top: 2rem;">Loading gallery...</div>
+      <div v-else-if="allArt.length === 0" class="no-results">
+        No artworks match "{{ searchQuery || selectedTag }}"
+      </div>
       <div v-else class="art-grid gallery-grid">
         <div v-for="colIndex in colCount" :key="colIndex" class="art-column">
           <div v-for="art in columnedArt[colIndex - 1]" :key="art.id" class="art-card">
@@ -130,7 +177,13 @@ onUnmounted(() => {
             <div class="art-caption-area">
               <p v-if="art.caption" class="art-caption">{{ art.caption }}</p>
               <div class="art-tags">
-                <span v-for="tag in art.tags" :key="tag" class="art-tag">#{{ tag }}</span>
+                <span
+                  v-for="tag in art.tags"
+                  :key="tag"
+                  class="art-tag clickable-tag"
+                  :class="{ 'tag-active': selectedTag === tag }"
+                  @click="selectTag(tag)"
+                >#{{ tag }}</span>
               </div>
             </div>
           </div>
@@ -145,8 +198,138 @@ onUnmounted(() => {
   display: block;
 }
 
+/* ─── Header ──────────────────────────────────────────────── */
+.gallery-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid #555;
+  margin-bottom: 1.2rem;
+  padding-bottom: 0.5rem;
+}
+
+.gallery-header h2 {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.sort-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #ccc;
+  font-size: 0.9rem;
+}
+
+.control-select {
+  background: #333;
+  color: #fff;
+  border: 1px solid #555;
+  padding: 0.4rem 0.8rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+
+/* ─── Search Bar ──────────────────────────────────────────── */
+.search-bar-wrap {
+  margin-bottom: 0.9rem;
+}
+
+.search-bar {
+  display: flex;
+  align-items: center;
+  background: #252525;
+  border: 1px solid #555;
+  border-radius: 10px;
+  padding: 0.5rem 1rem;
+  gap: 0.6rem;
+  transition: border-color 0.2s;
+}
+.search-bar:focus-within {
+  border-color: #aaaaff;
+  box-shadow: 0 0 0 3px rgba(170,170,255,0.12);
+}
+
+.search-icon {
+  font-size: 1rem;
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+.search-input {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  color: #fff;
+  font-size: 0.95rem;
+  font-family: inherit;
+}
+.search-input::placeholder { color: #666; }
+
+.search-clear {
+  background: none;
+  border: none;
+  color: #888;
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 0 0.2rem;
+  transition: color 0.15s;
+  flex-shrink: 0;
+}
+.search-clear:hover { color: #fff; }
+
+/* ─── Tag Chips ───────────────────────────────────────────── */
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+}
+
+.tag-chip {
+  background: #2a2a2a;
+  color: #aaa;
+  border: 1px solid #444;
+  border-radius: 20px;
+  padding: 0.28rem 0.75rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+.tag-chip:hover {
+  background: #333;
+  color: #fff;
+  border-color: #666;
+}
+.tag-chip.active {
+  background: #3a3a6a;
+  color: #aaaaff;
+  border-color: #6666cc;
+  font-weight: bold;
+}
+
+/* ─── Result Meta ─────────────────────────────────────────── */
+.result-meta {
+  font-size: 0.82rem;
+  color: #666;
+  margin-bottom: 1rem;
+}
+
+/* ─── No Results ──────────────────────────────────────────── */
+.no-results {
+  color: #888;
+  text-align: center;
+  padding: 3rem 0;
+  font-size: 1rem;
+}
+
+/* ─── Gallery Grid ────────────────────────────────────────── */
 .gallery-grid {
-  display: flex !important; /* Override App.vue multi-column layout */
+  display: flex !important;
   flex-direction: row;
   align-items: flex-start;
   gap: 2rem;
@@ -161,66 +344,27 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-/* Reset margin because of flex gap */
 .art-card {
   margin-bottom: 0 !important;
 }
 
-.gallery-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 2px solid #555;
-  margin-bottom: 1.5rem;
-  padding-bottom: 0.5rem;
-}
-
-.gallery-header h2 {
-  border-bottom: none;
-  margin-bottom: 0;
-  padding-bottom: 0;
-}
-
-.gallery-controls {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  flex-wrap: wrap;
-}
-
-.control-group {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: #ccc;
-}
-
-.control-select {
-  background: #333;
-  color: #fff;
-  border: 1px solid #555;
-  padding: 0.4rem 0.8rem;
-  border-radius: 4px;
+/* Clickable tags on cards */
+.clickable-tag {
   cursor: pointer;
+  transition: color 0.15s;
+}
+.clickable-tag:hover { color: #aaaaff; }
+.clickable-tag.tag-active {
+  color: #aaaaff;
+  font-weight: bold;
 }
 
+/* ─── Responsive ──────────────────────────────────────────── */
 @media (max-width: 900px) {
   .gallery-header {
     flex-direction: column;
     align-items: flex-start;
-    gap: 1rem;
-  }
-
-  .gallery-controls {
-    width: 100%;
-    flex-direction: column;
-    align-items: flex-start;
     gap: 0.8rem;
-  }
-
-  .control-group {
-    width: 100%;
-    justify-content: space-between;
   }
 }
 </style>

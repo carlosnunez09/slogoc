@@ -13,10 +13,12 @@ export async function onRequestGet(context) {
             if (r2Key.startsWith('/assets/watermarked/')) {
                 r2Key = r2Key.replace('/assets/watermarked/', '');
             }
+            // Encode each path segment so spaces become %20 in the URL (e.g. "Rat Practice.png" → "Rat%20Practice.png")
+            const encodedKey = r2Key.split('/').map(seg => encodeURIComponent(seg)).join('/');
             return {
                 ...art,
                 tags: art.tags ? JSON.parse(art.tags) : [],
-                url: `/api/image/${r2Key}`
+                url: `/api/image/${encodedKey}`
             };
         });
 
