@@ -284,7 +284,7 @@ const applyWatermark = (file) => {
           const y = (img.height - targetWmHeight) / 2;
 
           // Optional: make watermark semi-transparent
-          ctx.globalAlpha = 0.5;
+          ctx.globalAlpha = 0.2;
           ctx.drawImage(wmImg, x, y, targetWmWidth, targetWmHeight);
           ctx.globalAlpha = 1.0;
 
