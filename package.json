@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "dompurify": "^3.3.1",
+    "iconoir-vue": "^7.11.0",
     "marked": "^17.0.3",
     "mimetext": "^3.0.28",
     "vue": "^3.5.25",
