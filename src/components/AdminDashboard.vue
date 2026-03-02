@@ -274,8 +274,8 @@ const applyWatermark = (file) => {
           let wmIntrinsicWidth = wmImg.width || 4961;
           let wmIntrinsicHeight = wmImg.height || 3508;
 
-          // Calculate watermark size (e.g., 40% of the image width)
-          const targetWmWidth = img.width * 0.4;
+          // Calculate watermark size (e.g., 95% of the image width)
+          const targetWmWidth = img.width * 0.95;
           const scale = targetWmWidth / wmIntrinsicWidth;
           const targetWmHeight = wmIntrinsicHeight * scale;
 
