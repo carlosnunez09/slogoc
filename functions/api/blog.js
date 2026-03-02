@@ -86,3 +86,46 @@ export async function onRequestDelete({ request, env }) {
         return new Response(JSON.stringify({ error: error.message }), { status: 500 });
     }
 }
+
+export async function onRequestPatch({ request, env }) {
+    try {
+        const rateLimit = await checkRateLimit(request, env);
+        if (rateLimit.isBlocked) {
+            return new Response(JSON.stringify({ error: 'Too many failed attempts. Try again in 15 minutes.' }), { status: 429 });
+        }
+
+        const passcode = request.headers.get('x-admin-passcode');
+        if (!passcode || passcode !== env.ADMIN_PASSCODE) {
+            await recordFailedAttempt(env, rateLimit.kvKey, rateLimit.attempts);
+            return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Admin Passcode' }), { status: 401 });
+        }
+
+        await clearFailedAttempts(env, rateLimit.kvKey);
+
+        const url = new URL(request.url);
+        const id = url.searchParams.get('id');
+        if (!id) {
+            return new Response(JSON.stringify({ error: 'ID is required' }), { status: 400 });
+        }
+
+        const { title, content } = await request.json();
+        if (!title || !content) {
+            return new Response(JSON.stringify({ error: 'Title and content are required' }), { status: 400 });
+        }
+
+        const result = await env.DB.prepare(
+            'UPDATE BlogPosts SET title = ?, content = ? WHERE id = ? RETURNING *'
+        ).bind(title, content, id).first();
+
+        if (!result) {
+            return new Response(JSON.stringify({ error: 'Post not found' }), { status: 404 });
+        }
+
+        return new Response(JSON.stringify({ success: true, post: result }), {
+            headers: { 'Content-Type': 'application/json' },
+            status: 200
+        });
+    } catch (error) {
+        return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    }
+}

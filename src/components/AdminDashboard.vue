@@ -18,6 +18,39 @@ const blogTitle = ref('');
 const blogContent = ref('');
 const postingBlog = ref(false);
 const blogList = ref([]);
+const editingBlogId = ref(null);
+const editBlogTitle = ref('');
+const editBlogContent = ref('');
+const savingBlog = ref(false);
+
+function startEditBlog(post) {
+  editingBlogId.value = post.id;
+  editBlogTitle.value = post.title;
+  editBlogContent.value = post.content;
+}
+
+function cancelEditBlog() {
+  editingBlogId.value = null;
+}
+
+async function saveEditBlog(post) {
+  savingBlog.value = true;
+  try {
+    const res = await fetch(`/api/blog?id=${post.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({ title: editBlogTitle.value, content: editBlogContent.value })
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    post.title = editBlogTitle.value;
+    post.content = editBlogContent.value;
+    editingBlogId.value = null;
+  } catch (e) {
+    alert('Save failed: ' + e.message);
+  } finally {
+    savingBlog.value = false;
+  }
+}
 const loadingBlog = ref(false);
 const blogError = ref('');
 
@@ -480,13 +513,30 @@ const deleteBlog = async (id) => {
           <div v-else-if="blogError" class="error-msg">{{ blogError }}</div>
           <div v-else-if="blogList.length === 0" class="empty-msg">No posts yet.</div>
           <div v-else class="blog-list">
-            <div v-for="post in blogList" :key="post.id" class="list-item">
-              <div class="list-item-info">
-                <span class="list-item-title">{{ post.title }}</span>
-                <span class="list-item-meta">ID: {{ post.id }} · {{ new Date(post.created_at).toLocaleDateString() }}</span>
-                <span class="list-item-meta content-preview">{{ post.content.slice(0, 100) }}{{ post.content.length > 100 ? '…' : '' }}</span>
-              </div>
-              <button class="delete-btn" @click="deleteBlog(post.id)">Delete</button>
+            <div v-for="post in blogList" :key="post.id" class="list-item blog-list-item">
+              <!-- View mode -->
+              <template v-if="editingBlogId !== post.id">
+                <div class="list-item-info">
+                  <span class="list-item-title">{{ post.title }}</span>
+                  <span class="list-item-meta">ID: {{ post.id }} · {{ new Date(post.created_at).toLocaleDateString() }}</span>
+                  <span class="list-item-meta content-preview">{{ post.content.slice(0, 120) }}{{ post.content.length > 120 ? '…' : '' }}</span>
+                </div>
+                <div class="item-btns">
+                  <button class="edit-btn" @click="startEditBlog(post)" title="Edit">✏️</button>
+                  <button class="delete-btn" @click="deleteBlog(post.id)">Delete</button>
+                </div>
+              </template>
+              <!-- Edit mode -->
+              <template v-else>
+                <div class="blog-edit-form">
+                  <input class="edit-input" v-model="editBlogTitle" placeholder="Post title..." />
+                  <textarea class="edit-textarea" v-model="editBlogContent" rows="8" placeholder="Post content (Markdown)..."></textarea>
+                  <div class="edit-actions">
+                    <button class="save-btn" @click="saveEditBlog(post)" :disabled="savingBlog">{{ savingBlog ? 'Saving…' : 'Save' }}</button>
+                    <button class="cancel-btn" @click="cancelEditBlog">Cancel</button>
+                  </div>
+                </div>
+              </template>
             </div>
           </div>
         </div>
@@ -976,4 +1026,19 @@ const deleteBlog = async (id) => {
   text-decoration: none; transition: background 0.2s;
 }
 .lightbox-download-btn:hover { background: #3a3a7a; }
+
+/* ─── Blog Edit Form ─────────────────────────────────────── */
+.blog-list-item { align-items: flex-start; flex-wrap: wrap; }
+
+.blog-edit-form {
+  width: 100%; display: flex; flex-direction: column; gap: 0.6rem;
+  padding: 0.4rem 0;
+}
+
+.edit-textarea {
+  background: #2e2e2e; border: 1px solid #666; color: #fff;
+  padding: 0.5rem 0.7rem; border-radius: 4px;
+  font-size: 0.88rem; font-family: inherit;
+  width: 100%; box-sizing: border-box; resize: vertical;
+}
 </style>
