@@ -5,6 +5,7 @@ import AppHeader from './AppHeader.vue';
 import HomeTab from './HomeTab.vue';
 import GalleryTab from './GalleryTab.vue';
 import CommissionsTab from './CommissionsTab.vue';
+import QueueTab from './QueueTab.vue';
 import ContactTab from './ContactTab.vue';
 import AdminDashboard from './AdminDashboard.vue';
 import ArtModal from './ArtModal.vue';
@@ -40,6 +41,9 @@ function closeModal() {
   <CommissionsTab 
     v-else-if="activeTab === 'comics'" 
     @openModal="openModal" 
+  />
+  <QueueTab 
+    v-else-if="activeTab === 'queue'" 
   />
   <ContactTab 
     v-else-if="activeTab === 'contact'" 
