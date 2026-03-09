@@ -57,18 +57,22 @@ function typeLabel(type) {
       <div v-else-if="error" class="error-msg">{{ error }}</div>
       <div v-else-if="queue.length === 0" class="empty-msg">No active commissions in the queue.</div>
       
-      <div v-else class="queue-grid">
-        <div v-for="item in queue" :key="item.id" class="queue-card">
-          <div class="queue-card-top">
+      <div v-else class="queue-list">
+        <div v-for="item in queue" :key="item.id" class="queue-list-item">
+          <div class="queue-id-col">
             <span class="queue-id">#{{ item.id }}</span>
+          </div>
+          <div class="queue-info-col">
+            <div class="queue-name">{{ item.name }}</div>
+            <div class="queue-type">{{ typeLabel(item.commission_type) }}</div>
+          </div>
+          <div class="queue-date-col">
+            <div class="queue-date">{{ new Date(item.created_at).toLocaleDateString() }}</div>
+          </div>
+          <div class="queue-status-col">
             <span class="queue-status" :style="{ background: statusColor(item.status) + '22', color: statusColor(item.status), borderColor: statusColor(item.status) }">
               {{ statusLabel(item.status) }}
             </span>
-          </div>
-          <div class="queue-det">
-            <div class="queue-name">{{ item.name }}</div>
-            <div class="queue-type">{{ typeLabel(item.commission_type) }}</div>
-            <div class="queue-date">{{ new Date(item.created_at).toLocaleDateString() }}</div>
           </div>
         </div>
       </div>
@@ -88,40 +92,69 @@ function typeLabel(type) {
   margin-bottom: 2rem;
 }
 
-.queue-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1.5rem;
+.queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
 }
 
-.queue-card {
+.queue-list-item {
   background: #2a2a2a;
   border: 1px solid #444;
   border-radius: 8px;
-  padding: 1.5rem;
+  padding: 1.2rem 1.5rem;
   display: flex;
-  flex-direction: column;
-  gap: 1rem;
+  align-items: center;
+  gap: 1.5rem;
   transition: transform 0.2s, border-color 0.2s;
 }
 
-.queue-card:hover {
-  transform: translateY(-2px);
+.queue-list-item:hover {
+  transform: translateX(4px);
   border-color: #666;
 }
 
-.queue-card-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid #444;
-  padding-bottom: 1rem;
+.queue-id-col {
+  min-width: 80px;
 }
 
 .queue-id {
-  font-size: 1.5rem;
+  font-size: 1.4rem;
   font-weight: bold;
   color: #fff;
+}
+
+.queue-info-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.queue-name {
+  color: #ddd;
+  font-size: 1.15rem;
+  font-weight: bold;
+}
+
+.queue-type {
+  color: #aaaaff;
+  font-size: 0.9rem;
+}
+
+.queue-date-col {
+  min-width: 100px;
+  text-align: right;
+}
+
+.queue-date {
+  color: #888;
+  font-size: 0.85rem;
+}
+
+.queue-status-col {
+  min-width: 130px;
+  text-align: right;
 }
 
 .queue-status {
@@ -130,28 +163,32 @@ function typeLabel(type) {
   font-size: 0.85rem;
   font-weight: bold;
   border: 1px solid;
+  display: inline-block;
+  text-align: center;
 }
 
-.queue-det {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.queue-name {
-  color: #ddd;
-  font-size: 1.2rem;
-  font-weight: bold;
-}
-
-.queue-type {
-  color: #aaaaff;
-  font-size: 0.95rem;
-}
-
-.queue-date {
-  color: #888;
-  font-size: 0.85rem;
+@media (max-width: 768px) {
+  .queue-list-item {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  
+  .queue-id-col {
+    width: 100%;
+    margin-bottom: 0.5rem;
+    border-bottom: 1px solid #444;
+    padding-bottom: 0.5rem;
+  }
+  
+  .queue-status-col {
+    width: 100%;
+    text-align: left;
+    margin-top: 0.5rem;
+  }
+  
+  .queue-date-col {
+    text-align: left;
+  }
 }
 
 .error-msg {
