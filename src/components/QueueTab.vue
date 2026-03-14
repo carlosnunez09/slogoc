@@ -53,7 +53,7 @@ function typeLabel(type) {
       <h2>Open Commissions Queue</h2>
       <p class="queue-subtitle">Check the status of your commission using your Order #ID</p>
       
-      <div v-if="loading" style="color: #ccc;">Loading queue...</div>
+      <div v-if="loading" style="color: rgba(255,255,255,0.85);">Loading queue...</div>
       <div v-else-if="error" class="error-msg">{{ error }}</div>
       <div v-else-if="queue.length === 0" class="empty-msg">No active commissions in the queue.</div>
       
@@ -87,7 +87,7 @@ function typeLabel(type) {
 }
 
 .queue-subtitle {
-  color: #aaa;
+  color: var(--accent-light);
   margin-top: -10px;
   margin-bottom: 2rem;
 }
@@ -99,8 +99,8 @@ function typeLabel(type) {
 }
 
 .queue-list-item {
-  background: #2a2a2a;
-  border: 1px solid #444;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
   border-radius: 8px;
   padding: 1.2rem 1.5rem;
   display: flex;
@@ -138,7 +138,7 @@ function typeLabel(type) {
 }
 
 .queue-type {
-  color: #aaaaff;
+  color: var(--accent-light);
   font-size: 0.9rem;
 }
 
@@ -176,7 +176,7 @@ function typeLabel(type) {
   .queue-id-col {
     width: 100%;
     margin-bottom: 0.5rem;
-    border-bottom: 1px solid #444;
+    border-bottom: 1px solid var(--accent-base);
     padding-bottom: 0.5rem;
   }
   
@@ -194,18 +194,18 @@ function typeLabel(type) {
 .error-msg {
   color: #ff8888;
   padding: 1rem;
-  background: #2a2a2a;
+  background: var(--bg-panel);
   border-radius: 8px;
-  border: 1px solid #444;
+  border: 1px solid var(--accent-base);
 }
 
 .empty-msg {
-  color: #aaa;
+  color: var(--accent-light);
   font-style: italic;
   padding: 2rem;
-  background: #2a2a2a;
+  background: var(--bg-panel);
   border-radius: 8px;
   text-align: center;
-  border: 1px solid #444;
+  border: 1px solid var(--accent-base);
 }
 </style>

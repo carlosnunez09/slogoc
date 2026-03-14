@@ -1,11 +1,20 @@
 :root {
   font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+  /* Color Palette */
+  /* Main background, deepest dark purple */
+  --bg-dark: #0a0431;
+  /* Intermediate panel background, halfway between dark and vibrant */
+  --bg-panel: #1d144e;
+  /* Lighter panel background for hovers or secondary cards */
+  --bg-lighter: #342a79;
+  /* Bright purple for primary buttons and accents */
+  --accent-base: #5e409c;
+  /* Very pale purple for text, borders, and hover states */
+  --accent-light: #f3eaff;
 
-  color-scheme: light dark;
+  color-scheme: dark;
   color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
+  background-color: var(--bg-dark);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -15,17 +24,19 @@
 
 a {
   font-weight: 500;
-  color: #646cff;
+  color: var(--accent-light);
   text-decoration: inherit;
+  transition: color 0.2s;
 }
 a:hover {
-  color: #535bf2;
+  color: #fff;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background-color: var(--bg-dark);
 }
 
 h1 {
@@ -40,16 +51,18 @@ button {
   font-size: 1em;
   font-weight: 500;
   font-family: inherit;
-  background-color: #1a1a1a;
+  background-color: var(--accent-base);
+  color: #fff;
   cursor: pointer;
-  transition: border-color 0.25s;
+  transition: border-color 0.25s, background-color 0.25s;
 }
 button:hover {
-  border-color: #646cff;
+  background-color: var(--accent-light);
+  border-color: #fff;
 }
 button:focus,
 button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
+  outline: 4px auto var(--accent-light);
 }
 
 .card {
@@ -61,17 +74,4 @@ button:focus-visible {
   margin: 0 auto;
   padding: 2rem;
   text-align: center;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
 }

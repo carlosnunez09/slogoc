@@ -517,14 +517,14 @@ const typePrice = computed(() => selectedType.value.price);
   margin: 0 0 1rem;
   color: #fff;
   font-size: 1.3rem;
-  border-bottom: 2px solid #555;
+  border-bottom: 2px solid var(--bg-lighter);
   padding-bottom: 0.5rem;
 }
 
 /* ═══ Pricing Card ═══════════════════════════════════════════════════════════ */
 .pricing-card {
-  background: #2a2a2a;
-  border: 1px solid #444;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
   border-radius: 10px;
   padding: 1.3rem;
 }
@@ -546,16 +546,16 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .pricing-row:not(:last-child) {
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--bg-lighter);
 }
 
 .pricing-active {
   background: rgba(170, 170, 255, 0.08);
-  border-left-color: #aaaaff;
+  border-left-color: var(--accent-light);
 }
 
 .pricing-type {
-  color: #ccc;
+  color: rgba(255,255,255,0.85);
   font-size: 0.9rem;
 }
 
@@ -565,7 +565,7 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .pricing-price {
-  color: #aaaaff;
+  color: var(--accent-light);
   font-weight: bold;
   font-size: 0.95rem;
 }
@@ -573,7 +573,7 @@ const typePrice = computed(() => selectedType.value.price);
 .selection-summary {
   margin-top: 1rem;
   padding-top: 1rem;
-  border-top: 1px solid #444;
+  border-top: 1px solid var(--accent-base);
   text-align: center;
 }
 
@@ -592,7 +592,7 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .summary-price {
-  color: #aaaaff;
+  color: var(--accent-light);
   font-size: 1.4rem;
   font-weight: bold;
   margin-top: 0.2rem;
@@ -600,7 +600,7 @@ const typePrice = computed(() => selectedType.value.price);
 
 /* ═══ Examples Grid ══════════════════════════════════════════════════════════ */
 .section-label {
-  color: #aaa;
+  color: var(--accent-light);
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -608,8 +608,8 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .examples-section {
-  background: #2a2a2a;
-  border: 1px solid #444;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
   border-radius: 10px;
   padding: 1.3rem;
 }
@@ -625,13 +625,13 @@ const typePrice = computed(() => selectedType.value.price);
   border-radius: 6px;
   overflow: hidden;
   cursor: pointer;
-  border: 1px solid #444;
+  border: 1px solid var(--accent-base);
   transition: transform 0.2s, border-color 0.2s;
 }
 
 .example-thumb:hover {
   transform: scale(1.05);
-  border-color: #aaaaff;
+  border-color: var(--accent-light);
 }
 
 .example-thumb img {
@@ -642,14 +642,14 @@ const typePrice = computed(() => selectedType.value.price);
 
 /* ═══ TOS Section ════════════════════════════════════════════════════════════ */
 .tos-section {
-  background: #2a2a2a;
-  border: 1px solid #444;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
   border-radius: 10px;
   padding: 1.3rem;
 }
 
 .tos-content {
-  color: #aaa;
+  color: var(--accent-light);
   font-size: 0.82rem;
   line-height: 1.65;
   max-height: 300px;
@@ -666,7 +666,7 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .tos-content::-webkit-scrollbar-thumb {
-  background: #555;
+  background: var(--bg-lighter);
   border-radius: 2px;
 }
 
@@ -684,7 +684,7 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .tos-content strong {
-  color: #ccc;
+  color: rgba(255,255,255,0.85);
 }
 
 /* ═══ Form ═══════════════════════════════════════════════════════════════════ */
@@ -697,7 +697,7 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .form-subtitle {
-  color: #aaa;
+  color: var(--accent-light);
   margin: 0;
   font-size: 0.95rem;
 }
@@ -725,7 +725,7 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .form-field label {
-  color: #ccc;
+  color: rgba(255,255,255,0.85);
   font-weight: bold;
   font-size: 0.9rem;
 }
@@ -736,8 +736,8 @@ const typePrice = computed(() => selectedType.value.price);
 .form-field input,
 .form-field textarea,
 .form-field select {
-  background: #333;
-  border: 1px solid #555;
+  background: var(--bg-lighter);
+  border: 1px solid var(--bg-lighter);
   color: #fff;
   padding: 0.7rem;
   border-radius: 6px;
@@ -750,7 +750,7 @@ const typePrice = computed(() => selectedType.value.price);
 .form-field textarea:focus,
 .form-field select:focus {
   outline: none;
-  border-color: #aaaaff;
+  border-color: var(--accent-light);
 }
 
 .form-field select {
@@ -776,19 +776,19 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .image-dropzone {
-  border: 2px dashed #555;
+  border: 2px dashed var(--bg-lighter);
   border-radius: 8px;
   padding: 1.5rem;
   text-align: center;
   cursor: pointer;
   transition: all 0.25s ease;
-  background: #2a2a2a;
+  background: var(--bg-panel);
   min-height: 100px;
 }
 
 .image-dropzone:hover,
 .dropzone-active {
-  border-color: #aaaaff;
+  border-color: var(--accent-light);
   background: rgba(170, 170, 255, 0.05);
 }
 
@@ -803,13 +803,13 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .dropzone-placeholder p {
-  color: #aaa;
+  color: var(--accent-light);
   margin: 0.3rem 0;
   font-size: 0.9rem;
 }
 
 .dropzone-link {
-  color: #aaaaff;
+  color: var(--accent-light);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -831,7 +831,7 @@ const typePrice = computed(() => selectedType.value.price);
   height: 90px;
   border-radius: 6px;
   overflow: hidden;
-  border: 1px solid #555;
+  border: 1px solid var(--bg-lighter);
 }
 
 .image-preview-item img {
@@ -866,7 +866,7 @@ const typePrice = computed(() => selectedType.value.price);
   width: 90px;
   height: 90px;
   border-radius: 6px;
-  border: 2px dashed #555;
+  border: 2px dashed var(--bg-lighter);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -877,8 +877,8 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .add-more-btn:hover {
-  border-color: #aaaaff;
-  color: #aaaaff;
+  border-color: var(--accent-light);
+  color: var(--accent-light);
 }
 
 /* ═══ TOS Checkbox ═══════════════════════════════════════════════════════════ */
@@ -894,20 +894,20 @@ const typePrice = computed(() => selectedType.value.price);
   gap: 0.5rem;
   cursor: pointer;
   font-weight: normal !important;
-  color: #ccc !important;
+  color: rgba(255,255,255,0.85) !important;
   font-size: 0.9rem !important;
 }
 
 .tos-checkbox-label input[type="checkbox"] {
   width: 16px;
   height: 16px;
-  accent-color: #aaaaff;
+  accent-color: var(--accent-light);
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .tos-checkbox-label a {
-  color: #aaaaff;
+  color: var(--accent-light);
   text-decoration: underline;
 }
 
@@ -927,17 +927,17 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .primary-btn {
-  background: #aaaaff;
+  background: var(--accent-light);
   color: #111;
   align-self: flex-start;
 }
 .primary-btn:hover { background: #8888ff; }
-.primary-btn:disabled { background: #555; color: #888; cursor: not-allowed; }
+.primary-btn:disabled { background: var(--bg-lighter); color: #888; cursor: not-allowed; }
 
 .secondary-btn {
   background: #3a3a3a;
-  color: #ccc;
-  border: 1px solid #555;
+  color: rgba(255,255,255,0.85);
+  border: 1px solid var(--bg-lighter);
 }
 .secondary-btn:hover { background: #4a4a4a; }
 
@@ -953,8 +953,8 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .review-card {
-  background: #2a2a2a;
-  border: 1px solid #444;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
   border-radius: 8px;
   padding: 1.2rem;
   margin-bottom: 1.5rem;
@@ -964,7 +964,7 @@ const typePrice = computed(() => selectedType.value.price);
   display: flex;
   gap: 1rem;
   padding: 0.5rem 0;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--bg-lighter);
 }
 .review-row:last-child { border-bottom: none; }
 
@@ -982,7 +982,7 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .review-price {
-  color: #aaaaff;
+  color: var(--accent-light);
   font-weight: bold;
 }
 
@@ -1010,7 +1010,7 @@ const typePrice = computed(() => selectedType.value.price);
   height: 100px;
   border-radius: 6px;
   overflow: hidden;
-  border: 1px solid #444;
+  border: 1px solid var(--accent-base);
 }
 
 .review-image-thumb img {
@@ -1054,14 +1054,14 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .success-message {
-  color: #ccc;
+  color: rgba(255,255,255,0.85);
   font-size: 1.05rem;
   line-height: 1.6;
   margin-bottom: 1rem;
 }
 
 .success-message strong {
-  color: #aaaaff;
+  color: var(--accent-light);
 }
 
 .success-ref {
@@ -1071,8 +1071,8 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .success-details {
-  background: #2a2a2a;
-  border: 1px solid #444;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
   border-radius: 8px;
   padding: 1rem;
   margin-bottom: 1.5rem;
@@ -1090,7 +1090,7 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .success-detail-row span:last-child {
-  color: #aaaaff;
+  color: var(--accent-light);
   font-weight: bold;
 }
 

@@ -3,7 +3,7 @@
     <main class="content-area full-width">
       <div class="contact-card">
         <h2>Contact Me</h2>
-        <p style="color: #ccc; margin-bottom: 2rem;">Feel free to reach out for commissions, inquiries, or just to say hi!</p>
+        <p style="color: rgba(255,255,255,0.85); margin-bottom: 2rem;">Feel free to reach out for commissions, inquiries, or just to say hi!</p>
         <div class="contact-methods">
           <div class="contact-method">
             <strong>Instagram:</strong>
@@ -29,8 +29,8 @@
 
 <style scoped>
 .contact-card {
-  background: #2a2a2a;
-  border: 1px solid #444;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
   border-radius: 8px;
   padding: 3rem 2rem;
   max-width: 600px;
@@ -45,7 +45,7 @@
 }
 
 .contact-method {
-  background: #333;
+  background: var(--bg-lighter);
   padding: 1.2rem;
   border-radius: 8px;
   display: flex;
@@ -54,7 +54,7 @@
 }
 
 .contact-method a {
-  color: #aaaaff;
+  color: var(--accent-light);
   text-decoration: none;
   font-weight: bold;
 }

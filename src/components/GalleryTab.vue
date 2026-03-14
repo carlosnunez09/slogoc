@@ -231,7 +231,7 @@ function clearTags() {
         <span v-else>{{ allArt.length }} of {{ allArtData.length }} artworks</span>
       </div>
 
-      <div v-if="loading" style="color: #ccc; margin-top: 2rem;">Loading gallery...</div>
+      <div v-if="loading" style="color: rgba(255,255,255,0.85); margin-top: 2rem;">Loading gallery...</div>
       <div v-else-if="allArt.length === 0" class="no-results">
         No artworks match "{{ searchQuery || (selectedTags.length > 0 ? selectedTags.join(', ') : '') }}"
       </div>
@@ -270,7 +270,7 @@ function clearTags() {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 2px solid #555;
+  border-bottom: 2px solid var(--bg-lighter);
   margin-bottom: 1.2rem;
   padding-bottom: 0.5rem;
 }
@@ -285,14 +285,14 @@ function clearTags() {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: #ccc;
+  color: rgba(255,255,255,0.85);
   font-size: 0.9rem;
 }
 
 .control-select {
-  background: #333;
+  background: var(--bg-lighter);
   color: #fff;
-  border: 1px solid #555;
+  border: 1px solid var(--bg-lighter);
   padding: 0.4rem 0.8rem;
   border-radius: 6px;
   cursor: pointer;
@@ -307,15 +307,15 @@ function clearTags() {
 .search-bar {
   display: flex;
   align-items: center;
-  background: #252525;
-  border: 1px solid #555;
+  background: var(--bg-panel);
+  border: 1px solid var(--bg-lighter);
   border-radius: 10px;
   padding: 0.5rem 1rem;
   gap: 0.6rem;
   transition: border-color 0.2s;
 }
 .search-bar:focus-within {
-  border-color: #aaaaff;
+  border-color: var(--accent-light);
   box-shadow: 0 0 0 3px rgba(170,170,255,0.12);
 }
 
@@ -357,9 +357,9 @@ function clearTags() {
 }
 
 .tag-chip {
-  background: #2a2a2a;
-  color: #aaa;
-  border: 1px solid #444;
+  background: var(--bg-panel);
+  color: var(--accent-light);
+  border: 1px solid var(--accent-base);
   border-radius: 20px;
   padding: 0.28rem 0.75rem;
   font-size: 0.82rem;
@@ -368,13 +368,13 @@ function clearTags() {
   white-space: nowrap;
 }
 .tag-chip:hover {
-  background: #333;
+  background: var(--bg-lighter);
   color: #fff;
   border-color: #666;
 }
 .tag-chip.active {
   background: #3a3a6a;
-  color: #aaaaff;
+  color: var(--accent-light);
   border-color: #6666cc;
   font-weight: bold;
 }
@@ -425,9 +425,9 @@ function clearTags() {
   cursor: pointer;
   transition: color 0.15s;
 }
-.clickable-tag:hover { color: #aaaaff; }
+.clickable-tag:hover { color: var(--accent-light); }
 .clickable-tag.tag-active {
-  color: #aaaaff;
+  color: var(--accent-light);
   font-weight: bold;
 }
 

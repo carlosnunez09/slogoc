@@ -41,8 +41,21 @@ const emit = defineEmits(['update:activeTab', 'openLinks']);
           class="nav-btn" 
           :class="{ active: activeTab === 'contact' }"
           @click="emit('update:activeTab', 'contact')">Contact</button>
-        <button class="nav-btn links-btn" @click="emit('openLinks')">Links</button>
       </nav>
+      <div class="social-icons">
+        <a href="https://instagram.com/slogoc" target="_blank" title="Instagram">
+          <img src="../assets/icons/instagram.svg" alt="Instagram" />
+        </a>
+        <a href="https://toyhou.se/slogoc" target="_blank" title="Toyhouse">
+          <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" />
+        </a>
+        <a href="https://artfight.net/~Slogoc" target="_blank" title="Artfight">
+          <img src="../assets/icons/artfight.png" alt="Artfight" />
+        </a>
+        <a href="mailto:slogoc@slogoc.com" title="Email">
+          <img src="../assets/icons/email.png" alt="Email" />
+        </a>
+      </div>
     </div>
   </div>
 </template>
@@ -71,8 +84,8 @@ const emit = defineEmits(['update:activeTab', 'openLinks']);
   align-items: center;
   padding: 0 4rem;
   box-sizing: border-box;
-  background: rgba(30, 30, 30, 0.95);
-  border-bottom: 1px solid #444;
+  background: rgb(13 10 29 / 95%);
+  border-bottom: 1px solid var(--accent-base);
   z-index: 10;
 }
 
@@ -88,8 +101,8 @@ const emit = defineEmits(['update:activeTab', 'openLinks']);
   flex-shrink: 0;
   margin-left: 20px;
   margin-top: -60px; /* Overlaps the banner */
-  border: 4px solid #242424; /* Match site background to create a cutout effect */
-  background: #242424;
+  border: 4px solid var(--bg-dark); /* Match site background to create a cutout effect */
+  background: var(--bg-dark);
 }
 
 .profile-pic {
@@ -113,7 +126,7 @@ const emit = defineEmits(['update:activeTab', 'openLinks']);
 }
 
 .nav-btn {
-  background: rgba(30, 30, 30, 0.7);
+  background: rgba(49, 33, 113, 0.7); /* var(--bg-lighter) */
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.1);
   padding: 0.5rem 1.2rem;
@@ -124,27 +137,46 @@ const emit = defineEmits(['update:activeTab', 'openLinks']);
 }
 
 .nav-btn:hover {
-  background: rgba(60, 60, 60, 0.8);
+  background: rgba(94, 64, 156, 0.8); /* var(--accent-base) */
 }
 
 .nav-btn.active {
-  background: rgba(200, 100, 100, 0.8);
+  background: rgba(140, 99, 197, 0.8); /* var(--accent-light) */
 }
 
-.links-btn {
+.social-icons {
   position: absolute;
-  top: -100px;
-  right: 0;
-  width: 100px;
-  height: 160px;
+  top: -75px;
+  right: 2rem;
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
   z-index: 20;
-  background: #1e1e3f;
-  border-radius: 0;
-  border: none;
-  font-size: 1.2rem;
+  flex-wrap: nowrap;
+}
+
+.social-icons a {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 36px;
+  height: 36px;
+  background: var(--bg-panel);
+  border: 2px solid var(--accent-base);
+  border-radius: 50%;
+  transition: all 0.2s;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+}
+
+.social-icons a:hover {
+  background: var(--accent-base);
+  border-color: var(--accent-light);
+  transform: scale(1.1);
+}
+
+.social-icons img {
+  width: 20px;
+  height: 20px;
 }
 
 @media (max-width: 900px) {
@@ -176,14 +208,13 @@ const emit = defineEmits(['update:activeTab', 'openLinks']);
     justify-content: center;
   }
 
-  .links-btn {
+  .social-icons {
     position: static;
-    width: auto;
-    height: auto;
-    border-radius: 20px;
-    padding: 0.5rem 1.2rem;
-    font-size: 1rem;
-    display: inline-block;
+    flex-direction: row;
+    margin-top: 1rem;
+    justify-content: center;
+    width: 100%;
+    gap: 1rem;
   }
 }
 </style>

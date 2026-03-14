@@ -35,7 +35,7 @@ const emit = defineEmits(['close']);
 
 .modal-content {
   position: relative;
-  background: #252525;
+  background: var(--bg-panel);
   border-radius: 8px;
   max-width: 90vw;
   max-height: 90vh;
@@ -72,7 +72,7 @@ const emit = defineEmits(['close']);
   padding: 2rem;
   width: 100%;
   max-width: 400px;
-  background: #252525;
+  background: var(--bg-panel);
   border-radius: 30px;
 }
 
@@ -84,13 +84,13 @@ const emit = defineEmits(['close']);
 }
 
 .link-item {
-  background: #333;
+  background: var(--bg-lighter);
   color: #fff;
   text-decoration: none;
   padding: 1rem;
   border-radius: 50px;
   font-weight: bold;
-  border: 1px solid #555;
+  border: 1px solid var(--bg-lighter);
   transition: background 0.2s, transform 0.2s;
   text-align: center;
   font-size: 1.1rem;

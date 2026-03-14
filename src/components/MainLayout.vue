@@ -94,14 +94,14 @@ function closeModal() {
 h2 {
   font-family: inherit;
   margin-bottom: 1.5rem;
-  border-bottom: 2px solid #555;
+  border-bottom: 2px solid var(--bg-lighter);
   padding-bottom: 0.5rem;
   text-align: left;
 }
 
 .blog-placeholder {
-  background: #2a2a2a;
-  border: 1px solid #444;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
   border-radius: 8px;
   padding: 1.5rem;
   margin-bottom: 1.5rem;
@@ -110,7 +110,7 @@ h2 {
 
 .skeleton-line {
   height: 12px;
-  background: #444;
+  background: var(--accent-base);
   border-radius: 6px;
   margin-bottom: 0.8rem;
 }
@@ -129,7 +129,7 @@ h2 {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #555;
+  background: var(--bg-lighter);
 }
 
 .art-grid {
@@ -140,8 +140,8 @@ h2 {
 }
 
 .art-card {
-  background: #2a2a2a;
-  border: 1px solid #444;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
   border-radius: 8px;
   overflow: hidden;
   display: flex;
@@ -180,8 +180,8 @@ h2 {
 
 .art-caption-area {
   padding: 1rem;
-  background: #252525;
-  border-top: 1px solid #444;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--accent-base);
   text-align: left;
   display: flex;
   flex-direction: column;
@@ -203,7 +203,7 @@ h2 {
 .art-tag {
   font-size: 0.75rem;
   background: rgba(100, 100, 255, 0.2);
-  color: #aaaaff;
+  color: var(--accent-light);
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
 }

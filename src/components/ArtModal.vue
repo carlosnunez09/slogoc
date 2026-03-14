@@ -42,7 +42,7 @@ const emit = defineEmits(['close']);
 
 .modal-content {
   position: relative;
-  background: #252525;
+  background: var(--bg-panel);
   border-radius: 8px;
   max-width: 90vw;
   max-height: 90vh;
@@ -84,7 +84,7 @@ const emit = defineEmits(['close']);
 .modal-info {
   padding: 1rem;
   background: #202020;
-  border-top: 1px solid #444;
+  border-top: 1px solid var(--accent-base);
 }
 
 .modal-caption {
@@ -102,7 +102,7 @@ const emit = defineEmits(['close']);
 .art-tag {
   font-size: 0.75rem;
   background: rgba(100, 100, 255, 0.2);
-  color: #aaaaff;
+  color: var(--accent-light);
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
 }

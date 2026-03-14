@@ -569,7 +569,7 @@ const deleteBlog = async (id) => {
           </div>
         </div>
 
-        <div v-if="loadingCommissions" style="color: #aaa; padding: 1rem;">Loading commissions...</div>
+        <div v-if="loadingCommissions" style="color: var(--accent-light); padding: 1rem;">Loading commissions...</div>
         <div v-else-if="commissionsError" class="error-msg">{{ commissionsError }}</div>
         <div v-else-if="commissionsList.length === 0" class="empty-msg">No commission requests found.</div>
         <div v-else class="commissions-list">
@@ -670,9 +670,9 @@ const deleteBlog = async (id) => {
 }
 
 .admin-header {
-  background: #252525;
+  background: var(--bg-panel);
   padding: 2rem;
-  border-bottom: 1px solid #444;
+  border-bottom: 1px solid var(--accent-base);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -682,23 +682,23 @@ const deleteBlog = async (id) => {
 
 .admin-tabs { display: flex; gap: 1rem; }
 .admin-tabs button {
-  background: transparent; color: #aaa;
+  background: transparent; color: var(--accent-light);
   border: none; border-bottom: 2px solid transparent;
   padding: 0.5rem 1rem; font-size: 1rem; font-weight: bold;
   cursor: pointer; transition: all 0.2s;
 }
-.admin-tabs button.active { color: #aaaaff; border-bottom-color: #aaaaff; }
+.admin-tabs button.active { color: var(--accent-light); border-bottom-color: var(--accent-light); }
 .admin-tabs button:hover:not(.active) { color: #fff; }
 
 .admin-content { padding: 2rem; }
 
 .passcode-bar {
   display: flex; align-items: center; gap: 1rem;
-  padding-bottom: 1.5rem; border-bottom: 1px solid #444; margin-bottom: 2rem;
+  padding-bottom: 1.5rem; border-bottom: 1px solid var(--accent-base); margin-bottom: 2rem;
 }
 .passcode-bar label { color: #bbb; font-weight: bold; white-space: nowrap; }
 .passcode-bar input {
-  background: #333; border: 1px solid #555; color: #fff;
+  background: var(--bg-lighter); border: 1px solid var(--bg-lighter); color: #fff;
   padding: 0.5rem 0.8rem; border-radius: 6px; width: 260px;
 }
 
@@ -709,11 +709,11 @@ const deleteBlog = async (id) => {
 .form-group label { color: #bbb; font-weight: bold; font-size: 0.9rem; }
 .form-group input[type="text"],
 .form-group textarea {
-  background: #333; border: 1px solid #555; color: #fff;
+  background: var(--bg-lighter); border: 1px solid var(--bg-lighter); color: #fff;
   padding: 0.7rem; border-radius: 6px; font-family: inherit;
 }
 .form-group input[type="file"] {
-  background: #333; padding: 0.8rem; border-radius: 6px;
+  background: var(--bg-lighter); padding: 0.8rem; border-radius: 6px;
   border: 1px dashed #666; color: #fff; cursor: pointer;
 }
 
@@ -722,33 +722,33 @@ const deleteBlog = async (id) => {
 }
 .preview-box img {
   max-height: 220px; max-width: 100%; border-radius: 6px;
-  object-fit: contain; border: 1px solid #444; background: #222;
+  object-fit: contain; border: 1px solid var(--accent-base); background: #222;
 }
 .preview-label { font-size: 0.8rem; color: #888; }
 
 .submit-btn {
-  background: #aaaaff; color: #111; border: none;
+  background: var(--accent-light); color: #111; border: none;
   padding: 0.8rem 1.5rem; border-radius: 6px;
   font-size: 1rem; font-weight: bold; cursor: pointer;
   align-self: flex-start; transition: background 0.2s;
 }
 .submit-btn:hover { background: #8888ff; }
-.submit-btn:disabled { background: #555; color: #888; cursor: not-allowed; }
+.submit-btn:disabled { background: var(--bg-lighter); color: #888; cursor: not-allowed; }
 
 /* ─── Lists ─────────────────────────────────────────────── */
-.list-section { border-top: 1px solid #444; padding-top: 2rem; }
+.list-section { border-top: 1px solid var(--accent-base); padding-top: 2rem; }
 .list-section h3 { margin: 0 0 1rem; color: #ddd; }
 
 .list-item {
   display: flex; align-items: center; gap: 1rem;
-  background: #2a2a2a; border: 1px solid #444; border-radius: 8px;
+  background: var(--bg-panel); border: 1px solid var(--accent-base); border-radius: 8px;
   padding: 0.8rem 1rem; margin-bottom: 0.8rem;
 }
 .art-list-item { align-items: flex-start; }
 
 .thumb {
   width: 70px; height: 70px; object-fit: cover;
-  border-radius: 4px; flex-shrink: 0; background: #333;
+  border-radius: 4px; flex-shrink: 0; background: var(--bg-lighter);
 }
 
 .list-item-info {
@@ -787,7 +787,7 @@ const deleteBlog = async (id) => {
 .edit-btn:hover { background: #3a3a7a; }
 
 .edit-input {
-  background: #2e2e2e;
+  background: var(--bg-panel);
   border: 1px solid #666;
   color: #fff;
   padding: 0.4rem 0.6rem;
@@ -809,8 +809,8 @@ const deleteBlog = async (id) => {
 .save-btn:hover { background: #3a7a3a; }
 
 .cancel-btn {
-  background: #3a3a3a; color: #aaa;
-  border: 1px solid #555;
+  background: #3a3a3a; color: var(--accent-light);
+  border: 1px solid var(--bg-lighter);
   padding: 0.35rem 0.8rem; border-radius: 5px;
   cursor: pointer; font-size: 0.85rem;
   transition: background 0.2s;
@@ -818,23 +818,23 @@ const deleteBlog = async (id) => {
 .upload-section { margin-bottom: 2.5rem; }
 .upload-section h3 { margin: 0 0 1.2rem; color: #ddd; }
 
-.staging-area { margin-top: 1.2rem; border: 1px solid #444; border-radius: 8px; overflow: hidden; }
+.staging-area { margin-top: 1.2rem; border: 1px solid var(--accent-base); border-radius: 8px; overflow: hidden; }
 
 .staging-header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0.8rem 1rem; background: #252525; border-bottom: 1px solid #444;
+  padding: 0.8rem 1rem; background: var(--bg-panel); border-bottom: 1px solid var(--accent-base);
 }
-.staging-count { color: #aaa; font-size: 0.9rem; }
+.staging-count { color: var(--accent-light); font-size: 0.9rem; }
 
 .staged-item {
   display: flex; align-items: flex-start; gap: 1rem;
-  padding: 0.8rem 1rem; border-bottom: 1px solid #333;
+  padding: 0.8rem 1rem; border-bottom: 1px solid var(--bg-lighter);
 }
 .staged-item:last-child { border-bottom: none; }
 
 .staged-thumb {
   width: 80px; height: 80px; object-fit: cover;
-  border-radius: 4px; flex-shrink: 0; background: #333;
+  border-radius: 4px; flex-shrink: 0; background: var(--bg-lighter);
 }
 
 .staged-info {
@@ -852,8 +852,8 @@ const deleteBlog = async (id) => {
   font-size: 0.78rem; padding: 0.2rem 0.5rem;
   border-radius: 4px; white-space: nowrap;
 }
-.status-pending   { background: #2a2a2a; color: #aaa; }
-.status-watermarking { background: #2a2a4a; color: #aaaaff; }
+.status-pending   { background: var(--bg-panel); color: var(--accent-light); }
+.status-watermarking { background: #2a2a4a; color: var(--accent-light); }
 .status-uploading { background: #2a3a2a; color: #88ff88; }
 .status-done      { background: #1a3a1a; color: #44ff44; }
 .status-error     { background: #3a1a1a; color: #ff8888; }
@@ -868,14 +868,14 @@ const deleteBlog = async (id) => {
 .filter-bar {
   display: flex; align-items: center; gap: 0.6rem;
 }
-.filter-bar label { color: #aaa; font-size: 0.9rem; }
+.filter-bar label { color: var(--accent-light); font-size: 0.9rem; }
 .filter-bar select {
-  background: #333; border: 1px solid #555; color: #fff;
+  background: var(--bg-lighter); border: 1px solid var(--bg-lighter); color: #fff;
   padding: 0.4rem 0.6rem; border-radius: 6px;
 }
 
 .refresh-btn {
-  background: #2a2a4a; border: 1px solid #44448a; color: #aaaaff;
+  background: #2a2a4a; border: 1px solid #44448a; color: var(--accent-light);
   padding: 0.4rem 0.8rem; border-radius: 6px; cursor: pointer;
   font-size: 0.85rem; transition: background 0.2s;
 }
@@ -885,7 +885,7 @@ const deleteBlog = async (id) => {
 .commissions-list { display: flex; flex-direction: column; gap: 0.6rem; }
 
 .commission-card {
-  background: #2a2a2a; border: 1px solid #444;
+  background: var(--bg-panel); border: 1px solid var(--accent-base);
   border-radius: 8px; overflow: hidden;
 }
 
@@ -893,7 +893,7 @@ const deleteBlog = async (id) => {
   display: flex; align-items: center; justify-content: space-between;
   padding: 0.8rem 1rem; cursor: pointer; transition: background 0.15s;
 }
-.commission-header:hover { background: #333; }
+.commission-header:hover { background: var(--bg-lighter); }
 
 .commission-summary {
   display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;
@@ -914,7 +914,7 @@ const deleteBlog = async (id) => {
 .expand-arrow.expanded { transform: rotate(90deg); }
 
 .commission-details {
-  border-top: 1px solid #444; padding: 1rem;
+  border-top: 1px solid var(--accent-base); padding: 1rem;
 }
 
 .detail-grid {
@@ -923,7 +923,7 @@ const deleteBlog = async (id) => {
 
 .detail-row {
   display: flex; gap: 1rem; padding: 0.4rem 0;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--bg-lighter);
 }
 .detail-row:last-child { border-bottom: none; }
 
@@ -933,7 +933,7 @@ const deleteBlog = async (id) => {
 .detail-value {
   color: #ddd; font-size: 0.9rem; word-break: break-word;
 }
-.email-value { color: #aaaaff; }
+.email-value { color: var(--accent-light); }
 .desc-value { white-space: pre-wrap; }
 
 .ref-link {
@@ -943,7 +943,7 @@ const deleteBlog = async (id) => {
 .ref-link:hover { text-decoration: underline; }
 
 .admin-controls {
-  background: #252525; border: 1px solid #444; border-radius: 6px;
+  background: var(--bg-panel); border: 1px solid var(--accent-base); border-radius: 6px;
   padding: 1rem; display: flex; flex-direction: column; gap: 0.8rem;
 }
 
@@ -953,7 +953,7 @@ const deleteBlog = async (id) => {
 .control-row label { color: #bbb; font-weight: bold; font-size: 0.85rem; }
 .control-row select,
 .control-row textarea {
-  background: #333; border: 1px solid #555; color: #fff;
+  background: var(--bg-lighter); border: 1px solid var(--bg-lighter); color: #fff;
   padding: 0.5rem; border-radius: 6px; font-family: inherit;
 }
 
@@ -969,14 +969,14 @@ const deleteBlog = async (id) => {
 
 .ref-thumb {
   width: 80px; height: 80px; object-fit: cover;
-  border-radius: 6px; border: 2px solid #555;
+  border-radius: 6px; border: 2px solid var(--bg-lighter);
   cursor: pointer; transition: border-color 0.15s, transform 0.15s;
-  background: #333;
+  background: var(--bg-lighter);
 }
-.ref-thumb:hover { border-color: #aaaaff; transform: scale(1.05); }
+.ref-thumb:hover { border-color: var(--accent-light); transform: scale(1.05); }
 
 .download-all-btn {
-  background: #2a2a4a; color: #aaaaff;
+  background: #2a2a4a; color: var(--accent-light);
   border: 1px solid #44448a; border-radius: 6px;
   padding: 0.4rem 0.8rem; font-size: 0.82rem;
   cursor: pointer; transition: background 0.2s; white-space: nowrap;
@@ -1003,18 +1003,18 @@ const deleteBlog = async (id) => {
 }
 
 .lightbox-counter {
-  color: #aaa; font-size: 0.85rem;
+  color: var(--accent-light); font-size: 0.85rem;
 }
 
 .lightbox-close {
   position: fixed; top: 1.2rem; right: 1.5rem;
-  background: #333; color: #fff; border: none;
+  background: var(--bg-lighter); color: #fff; border: none;
   border-radius: 50%; width: 40px; height: 40px;
   font-size: 1.2rem; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   transition: background 0.2s; z-index: 10000;
 }
-.lightbox-close:hover { background: #555; }
+.lightbox-close:hover { background: var(--bg-lighter); }
 
 .lightbox-nav {
   background: rgba(255,255,255,0.1); color: #fff; border: none;
@@ -1027,7 +1027,7 @@ const deleteBlog = async (id) => {
 .lightbox-nav:disabled { opacity: 0.2; cursor: default; }
 
 .lightbox-download-btn {
-  background: #2a2a4a; color: #aaaaff;
+  background: #2a2a4a; color: var(--accent-light);
   border: 1px solid #44448a; border-radius: 6px;
   padding: 0.5rem 1.2rem; font-size: 0.9rem;
   text-decoration: none; transition: background 0.2s;
@@ -1043,7 +1043,7 @@ const deleteBlog = async (id) => {
 }
 
 .edit-textarea {
-  background: #2e2e2e; border: 1px solid #666; color: #fff;
+  background: var(--bg-panel); border: 1px solid #666; color: #fff;
   padding: 0.5rem 0.7rem; border-radius: 4px;
   font-size: 0.88rem; font-family: inherit;
   width: 100%; box-sizing: border-box; resize: vertical;
