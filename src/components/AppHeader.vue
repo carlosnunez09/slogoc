@@ -1,5 +1,4 @@
 <script setup>
-import { defineProps, defineEmits } from 'vue';
 
 const props = defineProps({
   activeTab: {
@@ -8,7 +7,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['update:activeTab', 'openLinks']);
+const emit = defineEmits(['update:activeTab']);
 </script>
 
 <template>
@@ -109,7 +108,7 @@ const emit = defineEmits(['update:activeTab', 'openLinks']);
   height: 120%;
   width: 120%;
   object-fit: cover;
-  transform: scale(1.2) translate(-6px, 14px); /* Shift up (-8px) and right internally */
+  transform: scale(0.94) translate(6px, 2px);
 }
 
 .nav-actions {

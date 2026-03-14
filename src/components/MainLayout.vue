@@ -9,11 +9,9 @@ import QueueTab from './QueueTab.vue';
 import ContactTab from './ContactTab.vue';
 import AdminDashboard from './AdminDashboard.vue';
 import ArtModal from './ArtModal.vue';
-import LinksModal from './LinksModal.vue';
 
 const activeTab = ref('home');
 const selectedImage = ref(null);
-const showLinksModal = ref(false);
 
 function openModal(art) {
   selectedImage.value = art;
@@ -27,7 +25,6 @@ function closeModal() {
 <template>
   <AppHeader 
     v-model:activeTab="activeTab" 
-    @openLinks="showLinksModal = true" 
   />
 
   <HomeTab 
@@ -58,10 +55,6 @@ function closeModal() {
     @close="closeModal" 
   />
 
-  <LinksModal 
-    v-if="showLinksModal" 
-    @close="showLinksModal = false" 
-  />
 </template>
 
 <style>
