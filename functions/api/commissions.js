@@ -101,6 +101,7 @@ async function sendEmails(env, { name, email, commission_type, description, pric
             body: JSON.stringify({
                 from: `Slogoc Commissions <${fromEmail}>`,
                 to: [ownerEmail],
+                cc: ['Slogoc@Slogoc.com'],
                 reply_to: email,
                 subject: `🔔 ${pendingCount} Pending — New Commission #${commissionId} from ${name}`,
                 html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
