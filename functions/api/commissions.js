@@ -77,7 +77,7 @@ async function sendEmails(env, { name, email, commission_type, description, pric
           <tr><td style="padding:0.5rem 0;color:#888;vertical-align:top;">Description</td><td style="padding:0.5rem 0;color:#ddd;">${descPreview}</td></tr>
         </table>
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
-          <p style="color:#aaa;font-size:0.85rem;margin:0;">I'll review your request and get back to you soon. Feel free to reply to this email with any questions.</p>
+            <p style="color:#aaa;font-size:0.85rem;margin:0;">I'll review your request and get back to you soon. You will be contacted by <a href="mailto:Slogoc@Slogoc.com" style="color:#aaaaff;">Slogoc@Slogoc.com</a> — feel free to reply to this email with any questions in the meantime.</p>
         </div>
       </div>
     </div>
