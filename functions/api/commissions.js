@@ -33,7 +33,18 @@ async function sendEmails(env, { name, email, commission_type, description, pric
         const typeLabel = TYPE_LABELS[commission_type] || commission_type;
         const descPreview = description.length > 200 ? description.substring(0, 200) + '…' : description;
         const fromEmail = 'commissions@slogoc.com';
-        const ownerEmail = env.OWNER_EMAIL || fromEmail;
+        const ownerEmail = 'slogoc@slogoc.com';
+
+        // ── Get pending commission count ──────────────────────────────────────
+        let pendingCount = '?';
+        try {
+            const countResult = await env.DB.prepare(
+                `SELECT COUNT(*) as count FROM Commissions WHERE status = 'pending'`
+            ).first();
+            pendingCount = countResult?.count ?? '?';
+        } catch (err) {
+            console.error('Failed to get pending count:', err.message);
+        }
 
         const headers = {
             'Content-Type': 'application/json',
@@ -91,10 +102,19 @@ async function sendEmails(env, { name, email, commission_type, description, pric
                 from: `Slogoc Commissions <${fromEmail}>`,
                 to: [ownerEmail],
                 reply_to: email,
-                subject: `New Commission #${commissionId} — ${typeLabel} from ${name}`,
+                subject: `🔔 ${pendingCount} Pending — New Commission #${commissionId} from ${name}`,
                 html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
 <body style="margin:0;padding:0;background:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <div style="max-width:560px;margin:0 auto;padding:2rem;">
+
+    <!-- Pending Banner -->
+    <div style="background:#3a2a00;border:1px solid #665500;border-radius:10px;padding:1rem 1.5rem;margin-bottom:1.5rem;text-align:center;">
+      <p style="margin:0;color:#ffcc44;font-size:1.1rem;font-weight:bold;">
+        📋 You have <span style="font-size:1.4rem;">${pendingCount}</span> pending commission${pendingCount === 1 ? '' : 's'}
+      </p>
+    </div>
+
+    <!-- New Commission Card -->
     <div style="background:#2a2a2a;border:1px solid #444;border-radius:12px;overflow:hidden;">
       <div style="background:linear-gradient(135deg,#4a2a2a,#3a1a1a);padding:1.5rem 2rem;text-align:center;">
         <h1 style="color:#fff;margin:0;font-size:1.3rem;">New Commission Request</h1>
@@ -114,6 +134,7 @@ async function sendEmails(env, { name, email, commission_type, description, pric
         </div>
       </div>
     </div>
+
   </div>
 </body></html>`
             })
@@ -130,9 +151,6 @@ async function sendEmails(env, { name, email, commission_type, description, pric
         console.error('Failed to send emails:', err.message);
     }
 }
-
-
-
 
 /**
  * POST /api/commissions — Public (rate-limited)
