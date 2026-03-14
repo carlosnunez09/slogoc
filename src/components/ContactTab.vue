@@ -6,16 +6,20 @@
         <p style="color: #ccc; margin-bottom: 2rem;">Feel free to reach out for commissions, inquiries, or just to say hi!</p>
         <div class="contact-methods">
           <div class="contact-method">
-            <strong>Email:</strong>
-            <a href="mailto:your.email@example.com">your.email@example.com</a>
-          </div>
-          <div class="contact-method">
-            <strong>Twitter / X:</strong>
-            <a href="#" target="_blank">@YourHandle</a>
-          </div>
-          <div class="contact-method">
             <strong>Instagram:</strong>
-            <a href="#" target="_blank">@YourHandle</a>
+            <a href="https://instagram.com/slogoc" target="_blank">@slogoc</a>
+          </div>
+          <div class="contact-method">
+            <strong>Toyhouse:</strong>
+            <a href="https://toyhou.se/slogoc" target="_blank">slogoc</a>
+          </div>
+          <div class="contact-method">
+            <strong>Artfight:</strong>
+            <a href="https://artfight.net/~Slogoc" target="_blank">Slogoc</a>
+          </div>
+          <div class="contact-method">
+            <strong>Email:</strong>
+            <a href="mailto:slogoc@slogoc.com">slogoc@slogoc.com</a>
           </div>
         </div>
       </div>
