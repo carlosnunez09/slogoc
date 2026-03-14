@@ -7,7 +7,7 @@ import GalleryTab from './GalleryTab.vue';
 import CommissionsTab from './CommissionsTab.vue';
 import QueueTab from './QueueTab.vue';
 import ContactTab from './ContactTab.vue';
-import AdminDashboard from './AdminDashboard.vue';
+//import AdminDashboard from './AdminDashboard.vue';
 import ArtModal from './ArtModal.vue';
 
 const activeTab = ref('home');

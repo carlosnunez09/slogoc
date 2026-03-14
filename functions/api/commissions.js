@@ -21,12 +21,12 @@ const TYPE_LABELS = {
  * Send emails via MailChannels API.
  * - Receipt to the customer (from commissions@slogoc.com)
  * - Notification to the owner
- * Fails silently if MAILCHANNELS_API_KEY is not configured.
+ * Fails silently if resend is not configured.
  */
 async function sendEmails(env, { name, email, commission_type, description, price, commissionId, discord }) {
     try {
-        if (!env.MAILCHANNELS_API_KEY) {
-            console.log('MAILCHANNELS_API_KEY not set — skipping email.');
+        if (!env.RESEND_API_KEY) {
+            console.log('RESEND_API_KEY not set — skipping email.');
             return;
         }
 
@@ -37,23 +37,19 @@ async function sendEmails(env, { name, email, commission_type, description, pric
 
         const headers = {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${env.MAILCHANNELS_API_KEY}`
+            'Authorization': `Bearer ${env.RESEND_API_KEY}`
         };
 
         // ── Receipt to customer ───────────────────────────────────────────────
-        const customerRes = await fetch('https://api.mailchannels.net/tx/v1/send', {
+        const customerRes = await fetch('https://api.resend.com/emails', {
             method: 'POST',
             headers,
             body: JSON.stringify({
-                personalizations: [{
-                    to: [{ email, name }],
-                    reply_to: { email, name }
-                }],
-                from: { email: fromEmail, name: 'Slogoc Commissions' },
+                from: `Slogoc Commissions <${fromEmail}>`,
+                to: [email],
+                reply_to: email,
                 subject: `Commission Request Received — #${commissionId}`,
-                content: [{
-                    type: 'text/html',
-                    value: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+                html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
 <body style="margin:0;padding:0;background:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <div style="max-width:560px;margin:0 auto;padding:2rem;">
     <div style="background:#2a2a2a;border:1px solid #444;border-radius:12px;overflow:hidden;">
@@ -77,31 +73,26 @@ async function sendEmails(env, { name, email, commission_type, description, pric
     <p style="text-align:center;color:#666;font-size:0.75rem;margin-top:1rem;">Slogoc Commissions</p>
   </div>
 </body></html>`
-                }]
             })
         });
 
         if (!customerRes.ok) {
             const errText = await customerRes.text();
-            console.error(`MailChannels customer email failed [${customerRes.status}]:`, errText);
+            console.error(`Resend customer email failed [${customerRes.status}]:`, errText);
         } else {
-            console.log(`MailChannels: receipt sent to ${email}`);
+            console.log(`Resend: receipt sent to ${email}`);
         }
 
         // ── Notification to owner ─────────────────────────────────────────────
-        const ownerRes = await fetch('https://api.mailchannels.net/tx/v1/send', {
+        const ownerRes = await fetch('https://api.resend.com/emails', {
             method: 'POST',
             headers,
             body: JSON.stringify({
-                personalizations: [{
-                    to: [{ email: ownerEmail }],
-                    reply_to: { email, name }
-                }],
-                from: { email: fromEmail, name: 'Slogoc Commissions' },
+                from: `Slogoc Commissions <${fromEmail}>`,
+                to: [ownerEmail],
+                reply_to: email,
                 subject: `New Commission #${commissionId} — ${typeLabel} from ${name}`,
-                content: [{
-                    type: 'text/html',
-                    value: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+                html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
 <body style="margin:0;padding:0;background:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <div style="max-width:560px;margin:0 auto;padding:2rem;">
     <div style="background:#2a2a2a;border:1px solid #444;border-radius:12px;overflow:hidden;">
@@ -125,21 +116,23 @@ async function sendEmails(env, { name, email, commission_type, description, pric
     </div>
   </div>
 </body></html>`
-                }]
             })
         });
 
         if (!ownerRes.ok) {
             const errText = await ownerRes.text();
-            console.error(`MailChannels owner email failed [${ownerRes.status}]:`, errText);
+            console.error(`Resend owner email failed [${ownerRes.status}]:`, errText);
         } else {
-            console.log(`MailChannels: owner notification sent to ${ownerEmail}`);
+            console.log(`Resend: owner notification sent to ${ownerEmail}`);
         }
 
     } catch (err) {
         console.error('Failed to send emails:', err.message);
     }
 }
+
+
+
 
 /**
  * POST /api/commissions — Public (rate-limited)

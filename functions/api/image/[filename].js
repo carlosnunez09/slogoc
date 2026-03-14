@@ -1,6 +1,14 @@
 export async function onRequestGet(context) {
     const { env, params } = context;
-    const { filename } = params;
+
+
+    //const { filename } = params;
+
+    const filename = Array.isArray(params.filename)
+        ? params.filename.join('/')
+        : params.filename;
+
+
 
     if (!filename) {
         return new Response('Missing filename', { status: 400 });
