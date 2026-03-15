@@ -664,7 +664,7 @@ const deleteBlog = async (id) => {
 <style scoped>
 .admin-dashboard {
   max-width: 900px;
-  margin: 180px auto 4rem;
+  margin: 220px auto 4rem;
   background: #1e1e1e;
   border-radius: 12px;
   overflow: hidden;
@@ -701,7 +701,7 @@ const deleteBlog = async (id) => {
 .passcode-bar label { color: #bbb; font-weight: bold; white-space: nowrap; }
 .passcode-bar input {
   background: var(--bg-lighter); border: 1px solid var(--bg-lighter); color: #fff;
-  padding: 0.5rem 0.8rem; border-radius: 6px; width: 260px;
+  padding: 0.5rem 0.8rem; border-radius: 6px; width: min(260px, 100%);
 }
 
 .admin-form { display: flex; flex-direction: column; gap: 1.2rem; margin-bottom: 2.5rem; }
@@ -970,7 +970,9 @@ const deleteBlog = async (id) => {
 }
 
 .ref-thumb {
-  width: 80px; height: 80px; object-fit: cover;
+  width: clamp(60px, 15vw, 80px);
+  height: clamp(60px, 15vw, 80px);
+  object-fit: cover;
   border-radius: 6px; border: 2px solid var(--bg-lighter);
   cursor: pointer; transition: border-color 0.15s, transform 0.15s;
   background: var(--bg-lighter);
@@ -1049,5 +1051,72 @@ const deleteBlog = async (id) => {
   padding: 0.5rem 0.7rem; border-radius: 4px;
   font-size: 0.88rem; font-family: inherit;
   width: 100%; box-sizing: border-box; resize: vertical;
+}
+
+/* ─── Responsive ─────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .admin-dashboard {
+    margin-top: 230px;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .admin-dashboard {
+    margin-top: 200px;
+  }
+
+  .admin-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.2rem;
+  }
+
+  .admin-content {
+    padding: 1rem;
+  }
+
+  .passcode-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .list-item {
+    flex-wrap: wrap;
+  }
+
+  .item-btns {
+    flex-direction: row;
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .staged-item {
+    flex-wrap: wrap;
+  }
+
+  .staged-status {
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .staging-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+
+  .submit-btn {
+    align-self: stretch;
+    text-align: center;
+  }
+
+  .commissions-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 </style>

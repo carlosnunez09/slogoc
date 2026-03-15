@@ -62,4 +62,17 @@
 .contact-method a:hover {
   text-decoration: underline;
 }
+
+@media (max-width: 480px) {
+  .contact-card {
+    padding: 2rem 1rem;
+  }
+
+  .contact-method {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
+    text-align: left;
+  }
+}
 </style>
