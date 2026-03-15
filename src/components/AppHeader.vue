@@ -174,11 +174,11 @@ function navClick(tab) {
     height: auto;
     min-height: 60px;
     flex-wrap: wrap;
-    justify-content: center;
+    justify-content: flex-start;
   }
 
   .profile-pic-wrapper {
-    margin-left: 0;
+    margin-left: 1rem;
     margin-top: -50px;
     height: 90px;
     width: 90px;
@@ -227,6 +227,7 @@ function navClick(tab) {
     height: 72px;
     width: 72px;
     margin-top: -36px;
+    margin-left: 0.75rem;
   }
 
   .nav-btn {
