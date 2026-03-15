@@ -19,33 +19,8 @@ function navClick(tab) {
 </script>
 
 <template>
-  <div class="top-tab"></div>
-  <div class="nav-bar">
-    <div class="profile-pic-wrapper">
-      <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" />
-    </div>
-    <nav class="nav-links">
-      <button
-        class="nav-btn"
-        :class="{ active: activeTab === 'home' }"
-        @click="navClick('home')">Home</button>
-      <button
-        class="nav-btn"
-        :class="{ active: activeTab === 'gallery' }"
-        @click="navClick('gallery')">Gallery</button>
-      <button
-        class="nav-btn"
-        :class="{ active: activeTab === 'comics' }"
-        @click="navClick('comics')">Commissions</button>
-      <button
-        class="nav-btn"
-        :class="{ active: activeTab === 'queue' }"
-        @click="navClick('queue')">Queue</button>
-      <button
-        class="nav-btn"
-        :class="{ active: activeTab === 'contact' }"
-        @click="navClick('contact')">Contact</button>
-    </nav>
+  <!-- Banner with social icons anchored to it -->
+  <div class="top-tab">
     <div class="social-icons">
       <a href="https://instagram.com/slogoc" target="_blank" title="Instagram" @click="haptic()">
         <img src="../assets/icons/instagram.svg" alt="Instagram" />
@@ -61,9 +36,26 @@ function navClick(tab) {
       </a>
     </div>
   </div>
+
+  <!-- Nav bar: profile pic + nav links only -->
+  <div class="nav-bar">
+    <div class="profile-pic-wrapper">
+      <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" />
+    </div>
+    <div class="nav-actions">
+      <nav class="nav-links">
+        <button class="nav-btn" :class="{ active: activeTab === 'home' }"        @click="navClick('home')">Home</button>
+        <button class="nav-btn" :class="{ active: activeTab === 'gallery' }"     @click="navClick('gallery')">Gallery</button>
+        <button class="nav-btn" :class="{ active: activeTab === 'comics' }"      @click="navClick('comics')">Commissions</button>
+        <button class="nav-btn" :class="{ active: activeTab === 'queue' }"       @click="navClick('queue')">Queue</button>
+        <button class="nav-btn" :class="{ active: activeTab === 'contact' }"     @click="navClick('contact')">Contact</button>
+      </nav>
+    </div>
+  </div>
 </template>
 
 <style scoped>
+/* ── Banner ─────────────────────────────────────────────────── */
 .top-tab {
   position: absolute;
   top: 0;
@@ -77,77 +69,13 @@ function navClick(tab) {
   z-index: 1;
 }
 
-.nav-bar {
-  position: absolute;
-  top: 100px;
-  left: 0;
-  width: 100%;
-  height: 60px;
-  display: flex;
-  align-items: center;
-  padding: 0 4rem;
-  box-sizing: border-box;
-  background: rgb(13 10 29 / 95%);
-  border-bottom: 1px solid var(--accent-base);
-  z-index: 10;
-}
-
-.profile-pic-wrapper {
-  height: 110px;
-  width: 110px;
-  border-radius: 50%;
-  overflow: hidden;
-  box-shadow: 0 4px 8px rgba(0,0,0,0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  margin-left: 20px;
-  margin-top: -60px; /* Overlaps the banner */
-  border: 4px solid var(--bg-dark); /* Match site background to create a cutout effect */
-  background: var(--bg-dark);
-}
-
-.profile-pic {
-  height: 120%;
-  width: 120%;
-  object-fit: cover;
-  transform: scale(0.94) translate(6px, 2px);
-}
-
-.nav-links {
-  flex: 1;
-  display: flex;
-  gap: 1rem;
-  justify-content: center;
-  margin-left: 1.5rem;
-}
-
-.nav-btn {
-  background: rgba(49, 33, 113, 0.7); /* var(--bg-lighter) */
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 0.5rem 1.2rem;
-  border-radius: 20px;
-  cursor: pointer;
-  font-weight: bold;
-  backdrop-filter: blur(4px);
-}
-
-.nav-btn:hover {
-  background: rgba(94, 64, 156, 0.8); /* var(--accent-base) */
-}
-
-.nav-btn.active {
-  background: rgba(140, 99, 197, 0.8); /* var(--accent-light) */
-}
-
+/* Social icons live inside the banner */
 .social-icons {
+  position: absolute;
+  bottom: 12px;
+  right: 2rem;
   display: flex;
-  flex-direction: row;
   gap: 8px;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
 }
 
 .social-icons a {
@@ -174,13 +102,79 @@ function navClick(tab) {
   height: 20px;
 }
 
+/* ── Nav bar ────────────────────────────────────────────────── */
+.nav-bar {
+  position: absolute;
+  top: 100px;
+  left: 0;
+  width: 100%;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  padding: 0 4rem;
+  box-sizing: border-box;
+  background: rgb(13 10 29 / 95%);
+  border-bottom: 1px solid var(--accent-base);
+  z-index: 10;
+}
+
+.profile-pic-wrapper {
+  height: 110px;
+  width: 110px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 20px;
+  margin-top: -60px;
+  border: 4px solid var(--bg-dark);
+  background: var(--bg-dark);
+}
+
+.profile-pic {
+  height: 120%;
+  width: 120%;
+  object-fit: cover;
+  transform: scale(0.94) translate(6px, 2px);
+}
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  flex-grow: 1;
+  margin-left: 2rem;
+}
+
+.nav-links {
+  display: flex;
+  gap: 1rem;
+}
+
+.nav-btn {
+  background: rgba(49, 33, 113, 0.7);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0.5rem 1.2rem;
+  border-radius: 20px;
+  cursor: pointer;
+  font-weight: bold;
+  backdrop-filter: blur(4px);
+}
+
+.nav-btn:hover  { background: rgba(94, 64, 156, 0.8); }
+.nav-btn.active { background: rgba(140, 99, 197, 0.8); }
+
+/* ── 900px ──────────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .nav-bar {
     padding: 0.5rem 1rem 0.75rem;
     height: auto;
     min-height: 60px;
     flex-wrap: wrap;
-    align-items: center;
+    justify-content: center;
   }
 
   .profile-pic-wrapper {
@@ -188,27 +182,38 @@ function navClick(tab) {
     margin-top: -50px;
     height: 90px;
     width: 90px;
-    /* stays on the left, row 1 */
   }
 
-  .social-icons {
-    /* pushed to the right on the same row as profile pic */
-    margin-left: auto;
-    gap: 0.6rem;
+  .nav-actions {
+    margin-left: 0;
+    margin-top: 0.5rem;
+    width: 100%;
+    justify-content: center;
   }
 
   .nav-links {
-    /* drops to its own row below profile + social */
-    order: 3;
-    width: 100%;
     flex-wrap: wrap;
     justify-content: center;
-    margin-left: 0;
-    margin-top: 0.5rem;
-    gap: 0.5rem;
+  }
+
+  .social-icons {
+    bottom: 8px;
+    right: 1rem;
+    gap: 6px;
+  }
+
+  .social-icons a {
+    width: 30px;
+    height: 30px;
+  }
+
+  .social-icons img {
+    width: 16px;
+    height: 16px;
   }
 }
 
+/* ── 480px ──────────────────────────────────────────────────── */
 @media (max-width: 480px) {
   .top-tab {
     height: 70px;
@@ -231,27 +236,30 @@ function navClick(tab) {
     flex-shrink: 0;
   }
 
-  /* Scroll horizontally instead of wrapping — keeps header height fixed */
+  /* Scroll horizontally — keeps header height fixed at any narrow width */
   .nav-links {
     flex-wrap: nowrap;
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: none; /* Firefox */
-    padding-bottom: 2px;
+    scrollbar-width: none;
   }
-  .nav-links::-webkit-scrollbar {
-    display: none; /* Chrome/Safari */
+  .nav-links::-webkit-scrollbar { display: none; }
+
+  .social-icons {
+    bottom: 6px;
+    right: 0.75rem;
+    gap: 5px;
   }
 
   .social-icons a {
-    width: 32px;
-    height: 32px;
+    width: 26px;
+    height: 26px;
   }
 
   .social-icons img {
-    width: 17px;
-    height: 17px;
+    width: 14px;
+    height: 14px;
   }
 }
 </style>

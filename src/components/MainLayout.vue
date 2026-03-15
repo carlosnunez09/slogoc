@@ -204,7 +204,7 @@ h2 {
 /* --- Mobile Responsiveness --- */
 @media (max-width: 900px) {
   .main-content {
-    margin-top: 230px; /* profile+social row + nav-links row */
+    margin-top: 210px; /* banner(100) + profile overhang(40) + nav-links(~50) + padding */
     padding: 1rem 2rem;
     flex-direction: column;
   }
