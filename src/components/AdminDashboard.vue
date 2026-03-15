@@ -63,6 +63,7 @@ const commissionsError = ref('');
 const commissionsFilter = ref('all');
 const expandedCommission = ref(null);
 const savingCommission = ref(null);
+const pendingDecline = ref(null); // id of commission awaiting decline confirm
 
 // ─── Lightbox State ──────────────────────────────────────────────────────────
 const lightbox = ref({ open: false, images: [], index: 0 });
@@ -714,9 +715,17 @@ function renderMarkdown(text) {
                 <!-- Quick action buttons -->
                 <div class="commission-quick-actions" @click.stop>
                   <button v-if="c.status === 'pending'" class="qa-btn accept" @click.stop="quickStatus(c, 'accepted')" :disabled="savingCommission === c.id">Accept</button>
-                  <button v-if="c.status === 'pending'" class="qa-btn decline" @click.stop="quickStatus(c, 'declined')" :disabled="savingCommission === c.id">Decline</button>
+                  <template v-if="c.status === 'pending'">
+                    <span class="qa-divider">|</span>
+                    <button v-if="pendingDecline !== c.id" class="qa-btn decline" @click.stop="pendingDecline = c.id" :disabled="savingCommission === c.id">Decline</button>
+                    <template v-else>
+                      <button class="qa-btn decline-confirm" @click.stop="quickStatus(c, 'declined'); pendingDecline = null" :disabled="savingCommission === c.id">Sure?</button>
+                      <button class="qa-btn decline-cancel" @click.stop="pendingDecline = null">✕</button>
+                    </template>
+                  </template>
                   <button v-if="c.status === 'accepted'" class="qa-btn progress" @click.stop="quickStatus(c, 'in_progress')" :disabled="savingCommission === c.id">▶ Start</button>
                   <button v-if="c.status === 'in_progress'" class="qa-btn complete" @click.stop="quickStatus(c, 'completed')" :disabled="savingCommission === c.id">✓ Done</button>
+                  <button v-if="['accepted','declined','in_progress','completed'].includes(c.status)" class="qa-btn undo" @click.stop="quickStatus(c, 'pending')" :disabled="savingCommission === c.id" title="Revert to pending">↩ Undo</button>
                 </div>
                 <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
               </div>
@@ -1286,12 +1295,42 @@ function renderMarkdown(text) {
 }
 .qa-btn.accept:hover:not(:disabled) { background: rgba(40,160,40,0.3); }
 
-.qa-btn.decline {
-  background: rgba(200,40,40,0.18);
-  color: #ff7777;
-  border-color: rgba(200,40,40,0.4);
+.qa-divider {
+  color: #444;
+  margin: 0 0.15rem;
+  user-select: none;
 }
-.qa-btn.decline:hover:not(:disabled) { background: rgba(200,40,40,0.3); }
+
+.qa-btn.decline {
+  background: transparent;
+  color: #888;
+  border-color: #444;
+}
+.qa-btn.decline:hover:not(:disabled) { color: #ff7777; border-color: rgba(200,40,40,0.5); background: rgba(200,40,40,0.12); }
+
+.qa-btn.decline-confirm {
+  background: rgba(200,40,40,0.25);
+  color: #ff7777;
+  border-color: rgba(200,40,40,0.6);
+}
+.qa-btn.decline-confirm:hover:not(:disabled) { background: rgba(200,40,40,0.4); }
+
+.qa-btn.decline-cancel {
+  background: transparent;
+  color: #888;
+  border-color: #444;
+  padding: 0.25rem 0.4rem;
+}
+.qa-btn.decline-cancel:hover { color: #fff; border-color: #666; }
+
+.qa-btn.undo {
+  background: transparent;
+  color: #aaa;
+  border-color: #444;
+  margin-left: 0.3rem;
+  font-size: 0.7rem;
+}
+.qa-btn.undo:hover:not(:disabled) { color: #fff; border-color: #888; background: rgba(255,255,255,0.06); }
 
 .qa-btn.progress {
   background: rgba(40,100,220,0.18);
