@@ -17,6 +17,16 @@ const TYPE_LABELS = {
     other: 'Other'
 };
 
+/** Escape user-supplied strings before embedding them in HTML email bodies. */
+function escHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 /**
  * Send emails via MailChannels API.
  * - Receipt to the customer (from commissions@slogoc.com)
@@ -34,6 +44,13 @@ async function sendEmails(env, { name, email, commission_type, description, pric
         const descPreview = description.length > 200 ? description.substring(0, 200) + '…' : description;
         const fromEmail = 'commissions@slogoc.com';
         const ownerEmail = 'slogoc@slogoc.com';
+
+        // Safe (HTML-escaped) versions of all user-supplied fields
+        const safeName = escHtml(name);
+        const safeEmail = escHtml(email);
+        const safeDiscord = discord ? escHtml(discord) : null;
+        const safeDescPreview = escHtml(descPreview);
+        const safeDescription = escHtml(description);
 
         // ── Get pending commission count ──────────────────────────────────────
         let pendingCount = '?';
@@ -58,7 +75,7 @@ async function sendEmails(env, { name, email, commission_type, description, pric
             body: JSON.stringify({
                 from: `Slogoc Commissions <${fromEmail}>`,
                 to: [email],
-                reply_to: email,
+                reply_to: ownerEmail,
                 subject: `Commission Request Received — #${commissionId}`,
                 html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
 <body style="margin:0;padding:0;background:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
@@ -69,12 +86,12 @@ async function sendEmails(env, { name, email, commission_type, description, pric
         <p style="color:#aaaaff;margin:0.5rem 0 0;font-size:0.9rem;">Reference #${commissionId}</p>
       </div>
       <div style="padding:1.5rem 2rem;color:#ccc;">
-        <p style="margin:0 0 1rem;">Hi <strong style="color:#fff;">${name}</strong>,</p>
+        <p style="margin:0 0 1rem;">Hi <strong style="color:#fff;">${safeName}</strong>,</p>
         <p style="margin:0 0 1.5rem;">Thank you for your commission request! Here's a summary:</p>
         <table style="width:100%;border-collapse:collapse;">
           <tr><td style="padding:0.5rem 0;color:#888;width:110px;">Type</td><td style="padding:0.5rem 0;color:#fff;">${typeLabel}</td></tr>
           <tr><td style="padding:0.5rem 0;color:#888;">Price</td><td style="padding:0.5rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
-          <tr><td style="padding:0.5rem 0;color:#888;vertical-align:top;">Description</td><td style="padding:0.5rem 0;color:#ddd;">${descPreview}</td></tr>
+          <tr><td style="padding:0.5rem 0;color:#888;vertical-align:top;">Description</td><td style="padding:0.5rem 0;color:#ddd;">${safeDescPreview}</td></tr>
         </table>
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
             <p style="color:#aaa;font-size:0.85rem;margin:0;">I'll review your request and get back to you soon. You will be contacted by <a href="mailto:Slogoc@Slogoc.com" style="color:#aaaaff;">Slogoc@Slogoc.com</a> — feel free to reply to this email with any questions in the meantime.</p>
@@ -123,12 +140,12 @@ async function sendEmails(env, { name, email, commission_type, description, pric
       </div>
       <div style="padding:1.5rem 2rem;color:#ccc;">
         <table style="width:100%;border-collapse:collapse;">
-          <tr><td style="padding:0.4rem 0;color:#888;width:110px;">Name</td><td style="padding:0.4rem 0;color:#fff;">${name}</td></tr>
-          <tr><td style="padding:0.4rem 0;color:#888;">Reply-to</td><td style="padding:0.4rem 0;color:#aaaaff;">${email}</td></tr>
-          ${discord ? `<tr><td style="padding:0.4rem 0;color:#888;">Discord</td><td style="padding:0.4rem 0;color:#fff;">${discord}</td></tr>` : ''}
+          <tr><td style="padding:0.4rem 0;color:#888;width:110px;">Name</td><td style="padding:0.4rem 0;color:#fff;">${safeName}</td></tr>
+          <tr><td style="padding:0.4rem 0;color:#888;">Reply-to</td><td style="padding:0.4rem 0;color:#aaaaff;">${safeEmail}</td></tr>
+          ${safeDiscord ? `<tr><td style="padding:0.4rem 0;color:#888;">Discord</td><td style="padding:0.4rem 0;color:#fff;">${safeDiscord}</td></tr>` : ''}
           <tr><td style="padding:0.4rem 0;color:#888;">Type</td><td style="padding:0.4rem 0;color:#fff;">${typeLabel}</td></tr>
           <tr><td style="padding:0.4rem 0;color:#888;">Price</td><td style="padding:0.4rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
-          <tr><td style="padding:0.4rem 0;color:#888;vertical-align:top;">Description</td><td style="padding:0.4rem 0;color:#ddd;">${description}</td></tr>
+          <tr><td style="padding:0.4rem 0;color:#888;vertical-align:top;">Description</td><td style="padding:0.4rem 0;color:#ddd;">${safeDescription}</td></tr>
         </table>
         <div style="margin-top:1.5rem;text-align:center;">
           <a href="https://slogoc.com/#admin" style="background:#aaaaff;color:#111;padding:0.7rem 1.5rem;border-radius:6px;text-decoration:none;font-weight:bold;">View in Admin Dashboard</a>

@@ -90,7 +90,9 @@ async function downloadAll(commission) {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = filename;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       URL.revokeObjectURL(a.href);
       // small delay between downloads so browser doesn't block
       await new Promise(r => setTimeout(r, 300));
