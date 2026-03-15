@@ -22,47 +22,43 @@ function navClick(tab) {
   <div class="top-tab"></div>
   <div class="nav-bar">
     <div class="profile-pic-wrapper">
-      <!-- To use assets dynamically or as static imports, it's safer to use Vite's standard approach -->
-      <!-- But since we moved it to a component, the relative path to assets changes -->
       <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" />
     </div>
-    <div class="nav-actions">
-      <nav class="nav-links">
-        <button
-          class="nav-btn"
-          :class="{ active: activeTab === 'home' }"
-          @click="navClick('home')">Home</button>
-        <button
-          class="nav-btn"
-          :class="{ active: activeTab === 'gallery' }"
-          @click="navClick('gallery')">Gallery</button>
-        <button
-          class="nav-btn"
-          :class="{ active: activeTab === 'comics' }"
-          @click="navClick('comics')">Commissions</button>
-        <button
-          class="nav-btn"
-          :class="{ active: activeTab === 'queue' }"
-          @click="navClick('queue')">Queue</button>
-        <button
-          class="nav-btn"
-          :class="{ active: activeTab === 'contact' }"
-          @click="navClick('contact')">Contact</button>
-      </nav>
-      <div class="social-icons">
-        <a href="https://instagram.com/slogoc" target="_blank" title="Instagram" @click="haptic()">
-          <img src="../assets/icons/instagram.svg" alt="Instagram" />
-        </a>
-        <a href="https://toyhou.se/slogoc" target="_blank" title="Toyhouse" @click="haptic()">
-          <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" />
-        </a>
-        <a href="https://artfight.net/~Slogoc" target="_blank" title="Artfight" @click="haptic()">
-          <img src="../assets/icons/artfight.png" alt="Artfight" />
-        </a>
-        <a href="mailto:slogoc@slogoc.com" title="Email" @click="haptic()">
-          <img src="../assets/icons/email.png" alt="Email" />
-        </a>
-      </div>
+    <nav class="nav-links">
+      <button
+        class="nav-btn"
+        :class="{ active: activeTab === 'home' }"
+        @click="navClick('home')">Home</button>
+      <button
+        class="nav-btn"
+        :class="{ active: activeTab === 'gallery' }"
+        @click="navClick('gallery')">Gallery</button>
+      <button
+        class="nav-btn"
+        :class="{ active: activeTab === 'comics' }"
+        @click="navClick('comics')">Commissions</button>
+      <button
+        class="nav-btn"
+        :class="{ active: activeTab === 'queue' }"
+        @click="navClick('queue')">Queue</button>
+      <button
+        class="nav-btn"
+        :class="{ active: activeTab === 'contact' }"
+        @click="navClick('contact')">Contact</button>
+    </nav>
+    <div class="social-icons">
+      <a href="https://instagram.com/slogoc" target="_blank" title="Instagram" @click="haptic()">
+        <img src="../assets/icons/instagram.svg" alt="Instagram" />
+      </a>
+      <a href="https://toyhou.se/slogoc" target="_blank" title="Toyhouse" @click="haptic()">
+        <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" />
+      </a>
+      <a href="https://artfight.net/~Slogoc" target="_blank" title="Artfight" @click="haptic()">
+        <img src="../assets/icons/artfight.png" alt="Artfight" />
+      </a>
+      <a href="mailto:slogoc@slogoc.com" title="Email" @click="haptic()">
+        <img src="../assets/icons/email.png" alt="Email" />
+      </a>
     </div>
   </div>
 </template>
@@ -119,17 +115,12 @@ function navClick(tab) {
   transform: scale(0.94) translate(6px, 2px);
 }
 
-.nav-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  flex-grow: 1;
-  margin-left: 2rem;
-}
-
 .nav-links {
+  flex: 1;
   display: flex;
   gap: 1rem;
+  justify-content: center;
+  margin-left: 1.5rem;
 }
 
 .nav-btn {
@@ -152,14 +143,11 @@ function navClick(tab) {
 }
 
 .social-icons {
-  position: absolute;
-  top: -75px;
-  right: 2rem;
   display: flex;
   flex-direction: row;
   gap: 8px;
-  z-index: 20;
   flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .social-icons a {
@@ -188,12 +176,11 @@ function navClick(tab) {
 
 @media (max-width: 900px) {
   .nav-bar {
-    padding: 0 1rem;
+    padding: 0.5rem 1rem 0.75rem;
     height: auto;
     min-height: 60px;
     flex-wrap: wrap;
-    justify-content: center;
-    padding-bottom: 0.5rem;
+    align-items: center;
   }
 
   .profile-pic-wrapper {
@@ -201,27 +188,24 @@ function navClick(tab) {
     margin-top: -50px;
     height: 90px;
     width: 90px;
-  }
-
-  .nav-actions {
-    margin-left: 0;
-    margin-top: 0.5rem;
-    width: 100%;
-    justify-content: center;
-  }
-
-  .nav-links {
-    flex-wrap: wrap;
-    justify-content: center;
+    /* stays on the left, row 1 */
   }
 
   .social-icons {
-    position: static;
-    flex-direction: row;
-    margin-top: 1rem;
-    justify-content: center;
+    /* pushed to the right on the same row as profile pic */
+    margin-left: auto;
+    gap: 0.6rem;
+  }
+
+  .nav-links {
+    /* drops to its own row below profile + social */
+    order: 3;
     width: 100%;
-    gap: 1rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-left: 0;
+    margin-top: 0.5rem;
+    gap: 0.5rem;
   }
 }
 

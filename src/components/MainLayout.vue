@@ -204,7 +204,7 @@ h2 {
 /* --- Mobile Responsiveness --- */
 @media (max-width: 900px) {
   .main-content {
-    margin-top: 280px; /* Increased to prevent overlap with wrapped nav bar */
+    margin-top: 230px; /* profile+social row + nav-links row */
     padding: 1rem 2rem;
     flex-direction: column;
   }
@@ -230,8 +230,7 @@ h2 {
 
 @media (max-width: 480px) {
   .main-content {
-    /* top-tab shrinks to 70px + nav content (~200px) */
-    margin-top: 270px;
+    margin-top: 200px;
     padding: 1rem 0.75rem;
   }
 }
