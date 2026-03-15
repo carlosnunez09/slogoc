@@ -52,8 +52,9 @@ async function sendEmails(env, { name, email, commission_type, description, pric
         const safeDescPreview = escHtml(descPreview);
         const safeDescription = escHtml(description);
 
-        // ── Get pending commission count ──────────────────────────────────────
+        // ── Get pending commission count + total art count ───────────────────
         let pendingCount = '?';
+        let artCount = '?';
         try {
             const countResult = await env.DB.prepare(
                 `SELECT COUNT(*) as count FROM Commissions WHERE status = 'pending'`
@@ -61,6 +62,14 @@ async function sendEmails(env, { name, email, commission_type, description, pric
             pendingCount = countResult?.count ?? '?';
         } catch (err) {
             console.error('Failed to get pending count:', err.message);
+        }
+        try {
+            const artResult = await env.DB.prepare(
+                `SELECT COUNT(*) as count FROM Art`
+            ).first();
+            artCount = artResult?.count ?? '?';
+        } catch (err) {
+            console.error('Failed to get art count:', err.message);
         }
 
         const headers = {
@@ -94,7 +103,10 @@ async function sendEmails(env, { name, email, commission_type, description, pric
           <tr><td style="padding:0.5rem 0;color:#888;vertical-align:top;">Description</td><td style="padding:0.5rem 0;color:#ddd;">${safeDescPreview}</td></tr>
         </table>
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
-            <p style="color:#aaa;font-size:0.85rem;margin:0;">I'll review your request and get back to you soon. You will be contacted by <a href="mailto:Slogoc@Slogoc.com" style="color:#aaaaff;">Slogoc@Slogoc.com</a> — feel free to reply to this email with any questions in the meantime.</p>
+            <p style="color:#aaa;font-size:0.85rem;margin:0 0 0.6rem;">I'll review your request and get back to you soon.</p>
+            <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
+              💬 <strong style="color:#fff;">You can reply directly to this email</strong> with any questions — it goes straight to me.
+            </p>
         </div>
       </div>
     </div>
@@ -125,10 +137,19 @@ async function sendEmails(env, { name, email, commission_type, description, pric
 <body style="margin:0;padding:0;background:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <div style="max-width:560px;margin:0 auto;padding:2rem;">
 
-    <!-- Pending Banner -->
-    <div style="background:#3a2a00;border:1px solid #665500;border-radius:10px;padding:1rem 1.5rem;margin-bottom:1.5rem;text-align:center;">
+    <!-- Stats Banner -->
+    <div style="background:#3a2a00;border:1px solid #665500;border-radius:10px;padding:1rem 1.5rem;margin-bottom:1rem;text-align:center;">
       <p style="margin:0;color:#ffcc44;font-size:1.1rem;font-weight:bold;">
-        📋 You have <span style="font-size:1.4rem;">${pendingCount}</span> pending commission${pendingCount === 1 ? '' : 's'}
+        📋 <span style="font-size:1.4rem;">${pendingCount}</span> pending commission${pendingCount === 1 ? '' : 's'}
+        &nbsp;·&nbsp;
+        🖼️ <span style="font-size:1.4rem;">${artCount}</span> artwork${artCount === 1 ? '' : 's'} in gallery
+      </p>
+    </div>
+
+    <!-- Do-not-reply disclaimer -->
+    <div style="background:#2a1a1a;border:1px solid #5a3030;border-radius:8px;padding:0.7rem 1rem;margin-bottom:1.5rem;text-align:center;">
+      <p style="margin:0;color:#ff8888;font-size:0.8rem;">
+        ⚠️ <strong>Do not reply to this automated notification.</strong> To contact the customer, use the Reply button — it is addressed directly to them.
       </p>
     </div>
 
