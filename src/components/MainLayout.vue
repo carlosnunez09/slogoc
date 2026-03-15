@@ -60,7 +60,7 @@ function closeModal() {
 <style>
 /* Global styles or shared component styles that might be needed */
 .main-content {
-  margin-top: 220px;
+  margin-top: 0;
   padding: 1rem 4rem;
   display: flex;
   gap: 3rem;
@@ -204,7 +204,7 @@ h2 {
 /* --- Mobile Responsiveness --- */
 @media (max-width: 900px) {
   .main-content {
-    margin-top: 210px; /* banner(100) + profile overhang(40) + nav-links(~50) + padding */
+    margin-top: 0;
     padding: 1rem 2rem;
     flex-direction: column;
   }
@@ -230,8 +230,7 @@ h2 {
 
 @media (max-width: 480px) {
   .main-content {
-    /* nav links no longer wrap (horizontal scroll), so header is shorter */
-    margin-top: 175px;
+    margin-top: 0;
     padding: 1rem 0.75rem;
   }
 }

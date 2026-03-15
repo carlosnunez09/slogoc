@@ -59,9 +59,7 @@ function navClick(tab) {
 <style scoped>
 /* ── Banner ─────────────────────────────────────────────────── */
 .top-tab {
-  position: absolute;
-  top: 0;
-  left: 0;
+  position: relative;
   width: 100%;
   height: 100px;
   background-image: url('../assets/profileImages/Slogoc Background.jpeg');
@@ -106,9 +104,8 @@ function navClick(tab) {
 
 /* ── Nav bar ────────────────────────────────────────────────── */
 .nav-bar {
-  position: absolute;
-  top: 100px;
-  left: 0;
+  position: sticky;
+  top: 0;
   width: 100%;
   height: 60px;
   display: flex;
@@ -224,10 +221,6 @@ function navClick(tab) {
 @media (max-width: 480px) {
   .top-tab {
     height: 70px;
-  }
-
-  .nav-bar {
-    top: 70px;
   }
 
   .profile-pic-wrapper {
