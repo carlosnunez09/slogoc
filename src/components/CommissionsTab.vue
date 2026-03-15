@@ -260,17 +260,33 @@ const typePrice = computed(() => selectedType.value.price);
       <div class="tos-section">
         <h3 class="section-label">Terms of Service</h3>
         <div class="tos-content">
-          <p>By commissioning artwork from me, you agree to the following terms:</p>
-          <ol>
-            <li><strong>Payment:</strong> Full payment is required upfront before work begins. Prices are listed above per commission type.</li>
-            <li><strong>Revisions:</strong> Each commission includes up to 2 rounds of minor revisions. Major changes after approval of the sketch may incur additional fees.</li>
-            <li><strong>Usage Rights:</strong> You may use the finished piece for personal use (profile pictures, prints for yourself, etc.). Commercial use requires a separate agreement.</li>
-            <li><strong>Turnaround:</strong> Estimated completion time is 1–3 weeks depending on complexity and queue. Rush orders may have an additional fee.</li>
-            <li><strong>Refunds:</strong> Refunds are available before the sketch stage. Once sketching begins, a partial refund may be issued at the artist's discretion.</li>
-            <li><strong>Credit:</strong> Please credit me when posting the commissioned art publicly.</li>
-            <li><strong>Right to Decline:</strong> I reserve the right to decline any commission request for any reason.</li>
-            <li><strong>Portfolio Use:</strong> I reserve the right to display the completed commission in my portfolio and social media.</li>
-          </ol>
+          <div class="tos-group">
+            <h4 class="tos-group-title">Rights</h4>
+            <ul>
+              <li>Commissions are fully yours after purchase for personal and commercial use (including reposting), though you must credit me where applicable.</li>
+              <li>I still have permission to use your commission in posts/portfolios, unless you specifically request for me not to.</li>
+              <li><strong>Putting my work into any AI engine is prohibited.</strong></li>
+              <li>I maintain my right to decline a commission if I feel the request falls under subjects I do not feel good drawing.</li>
+            </ul>
+          </div>
+          <div class="tos-group">
+            <h4 class="tos-group-title">Process</h4>
+            <ul>
+              <li>Your commission should be finished within 2 weeks (assuming no issues occur). After 1 month you may ask for a full refund despite the progress of the commission.</li>
+              <li>Please provide visual references if possible. Non-visual references may result in additional fees. Providing visual references helps me guarantee that I can better fulfill your request and avoid unnecessary mistakes in the process.</li>
+              <li>I will send progress images of the sketch (and flat color if necessary) for your review to approve or make revisions before I proceed to finish the artwork. You can also ask for updates between these points at any time. All progress images will be watermarked.</li>
+              <li>Once the finalized artwork is accepted, I will email you full res .png files of the work and watermarked .pngs for social media posting. No physical product will be delivered.</li>
+            </ul>
+          </div>
+          <div class="tos-group">
+            <h4 class="tos-group-title">Payment</h4>
+            <ul>
+              <li>Listed prices are the base price, all are in USD.</li>
+              <li>Payment is via PayPal only. An invoice will be sent by me. A deposit of at least 50% the total cost must be paid before I start working. Once the sketch is approved, the remaining balance must be paid in full before I continue working and finish up your request.</li>
+              <li>If for reasons you need to cancel your commission after paying either deposit, I will only refund 75% of what you paid; the remaining 25% is an inconvenience fee.</li>
+              <li>Once I am finished, I will send one final check for your review. Three (3) minor revisions may be requested. More than three (3) will incur an additional fee that needs paid before I continue.</li>
+            </ul>
+          </div>
         </div>
       </div>
     </aside>
@@ -621,17 +637,32 @@ const typePrice = computed(() => selectedType.value.price);
   margin: 0 0 0.5rem;
 }
 
-.tos-content ol {
+.tos-group {
+  margin-bottom: 1rem;
+}
+.tos-group:last-child { margin-bottom: 0; }
+
+.tos-group-title {
+  margin: 0 0 0.4rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent-light);
+  border-bottom: 1px solid var(--bg-lighter);
+  padding-bottom: 0.2rem;
+}
+
+.tos-content ul {
   padding-left: 1.2rem;
   margin: 0;
 }
 
 .tos-content li {
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.45rem;
 }
 
 .tos-content strong {
-  color: rgba(255,255,255,0.85);
+  color: rgba(255,255,255,0.95);
 }
 
 /* ═══ Form ═══════════════════════════════════════════════════════════════════ */

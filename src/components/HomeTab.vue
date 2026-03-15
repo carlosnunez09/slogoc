@@ -29,13 +29,12 @@ onMounted(async () => {
   }
 });
 
-// Sort by largest ID first (newest), exclude items tagged with "Sketches", and keep only the latest 10
+// Only show items tagged "#Finished", sorted newest first, capped at 10
 const recentArt = computed(() => {
   return [...recentArtData.value]
     .filter(art => {
-      // API JSON parse sometimes returns a string inside the array for simple tags, handle both
       const tags = art.tags || [];
-      return !tags.some(t => typeof t === 'string' && t.toLowerCase() === 'sketches');
+      return tags.some(t => typeof t === 'string' && t.toLowerCase() === 'finished');
     })
     .sort((a, b) => b.id - a.id)
     .slice(0, 10);
