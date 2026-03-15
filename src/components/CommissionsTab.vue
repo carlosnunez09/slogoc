@@ -383,7 +383,7 @@ const typePrice = computed(() => selectedType.value.price);
           <div class="form-field tos-checkbox-field">
             <label class="tos-checkbox-label" :class="{ 'input-error-text': validationErrors.tos }">
               <input type="checkbox" v-model="tosAgreed" id="tos-agree" />
-              <span>I agree to the <a href="#" @click.prevent="document.querySelector('.tos-section')?.scrollIntoView({ behavior: 'smooth' })">Terms of Service</a></span>
+              <span>I agree to the <a href="/tos" target="_blank" rel="noopener">Terms of Service</a></span>
             </label>
             <span v-if="validationErrors.tos" class="field-error">{{ validationErrors.tos }}</span>
           </div>
