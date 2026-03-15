@@ -1,5 +1,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { useHaptics } from '../composables/useHaptics.js';
+
+const { haptic, hapticConfirm } = useHaptics();
 
 const emit = defineEmits(['openModal']);
 
@@ -369,7 +372,7 @@ const typePrice = computed(() => selectedType.value.price);
             <span v-if="validationErrors.tos" class="field-error">{{ validationErrors.tos }}</span>
           </div>
 
-          <button type="submit" class="form-btn primary-btn" id="commission-review-btn">Review Request →</button>
+          <button type="submit" class="form-btn primary-btn" id="commission-review-btn" @click="haptic()">Review Request →</button>
         </form>
       </div>
 
@@ -398,8 +401,8 @@ const typePrice = computed(() => selectedType.value.price);
         <div v-if="submitError" class="submit-error">⚠ {{ submitError }}</div>
 
         <div class="review-actions">
-          <button class="form-btn secondary-btn" @click="goBackToForm" :disabled="submitting" id="commission-back-btn">← Go Back</button>
-          <button class="form-btn primary-btn" @click="submitCommission" :disabled="submitting" id="commission-submit-btn">
+          <button class="form-btn secondary-btn" @click="haptic(); goBackToForm()" :disabled="submitting" id="commission-back-btn">← Go Back</button>
+          <button class="form-btn primary-btn" @click="hapticConfirm(); submitCommission()" :disabled="submitting" id="commission-submit-btn">
             {{ submitting ? 'Submitting...' : 'Submit Request' }}
           </button>
         </div>
@@ -420,7 +423,7 @@ const typePrice = computed(() => selectedType.value.price);
             <span>{{ typeLabel }} — {{ typePrice }}</span>
           </div>
         </div>
-        <button class="form-btn secondary-btn" @click="resetForm" id="commission-new-btn">Submit Another Request</button>
+        <button class="form-btn secondary-btn" @click="haptic(); resetForm()" id="commission-new-btn">Submit Another Request</button>
       </div>
 
     </main>
@@ -438,9 +441,9 @@ const typePrice = computed(() => selectedType.value.price);
 .commission-left-panel {
   flex: 1;
   max-width: 380px;
-  min-width: 280px;
+  min-width: 260px;
   position: sticky;
-  top: 180px;
+  top: 170px;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -771,8 +774,8 @@ const typePrice = computed(() => selectedType.value.price);
 
 .image-preview-item {
   position: relative;
-  width: 90px;
-  height: 90px;
+  width: clamp(70px, 18vw, 90px);
+  height: clamp(70px, 18vw, 90px);
   border-radius: 6px;
   overflow: hidden;
   border: 1px solid var(--bg-lighter);
@@ -807,8 +810,8 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .add-more-btn {
-  width: 90px;
-  height: 90px;
+  width: clamp(70px, 18vw, 90px);
+  height: clamp(70px, 18vw, 90px);
   border-radius: 6px;
   border: 2px dashed var(--bg-lighter);
   display: flex;
@@ -950,8 +953,8 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .review-image-thumb {
-  width: 100px;
-  height: 100px;
+  width: clamp(70px, 18vw, 100px);
+  height: clamp(70px, 18vw, 100px);
   border-radius: 6px;
   overflow: hidden;
   border: 1px solid var(--accent-base);
@@ -1046,6 +1049,7 @@ const typePrice = computed(() => selectedType.value.price);
 
   .commission-left-panel {
     max-width: 100%;
+    min-width: 0;
     position: static;
     order: 2;
   }
@@ -1053,6 +1057,21 @@ const typePrice = computed(() => selectedType.value.price);
   .commission-right-panel {
     order: 1;
     width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .review-actions {
+    flex-direction: column;
+  }
+
+  .form-btn {
+    width: 100%;
+    text-align: center;
+  }
+
+  .primary-btn {
+    align-self: stretch;
   }
 }
 </style>

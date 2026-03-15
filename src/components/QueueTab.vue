@@ -167,27 +167,44 @@ function typeLabel(type) {
   text-align: center;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 600px) {
   .queue-list-item {
     flex-wrap: wrap;
     align-items: flex-start;
+    gap: 0.5rem;
   }
-  
+
   .queue-id-col {
     width: 100%;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.25rem;
     border-bottom: 1px solid var(--accent-base);
     padding-bottom: 0.5rem;
   }
-  
+
   .queue-status-col {
     width: 100%;
+    min-width: 0;
     text-align: left;
-    margin-top: 0.5rem;
+    margin-top: 0.25rem;
   }
-  
+
   .queue-date-col {
     text-align: left;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .queue-list-item {
+    padding: 0.9rem 1rem;
+  }
+
+  .queue-id {
+    font-size: 1.1rem;
+  }
+
+  .queue-name {
+    font-size: 1rem;
   }
 }
 

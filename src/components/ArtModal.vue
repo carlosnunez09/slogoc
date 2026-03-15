@@ -1,4 +1,6 @@
 <script setup>
+import { useHaptics } from '../composables/useHaptics.js';
+
 defineProps({
   image: {
     type: Object,
@@ -7,12 +9,19 @@ defineProps({
 });
 
 const emit = defineEmits(['close']);
+
+const { haptic } = useHaptics();
+
+function close() {
+  haptic();
+  emit('close');
+}
 </script>
 
 <template>
-  <div class="modal-backdrop" @click="emit('close')">
+  <div class="modal-backdrop" @click="close">
     <div class="modal-content" @click.stop>
-      <button class="modal-close-btn" @click="emit('close')">&times;</button>
+      <button class="modal-close-btn" @click="close">&times;</button>
       <img :src="image.url" :alt="image.caption" class="modal-image" />
       <div v-if="image.caption || image.tags.length" class="modal-info">
         <p v-if="image.caption" class="modal-caption">{{ image.caption }}</p>
@@ -105,5 +114,23 @@ const emit = defineEmits(['close']);
   color: var(--accent-light);
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
+}
+
+@media (max-width: 480px) {
+  .modal-backdrop {
+    padding: 0.5rem;
+  }
+
+  .modal-close-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 1.6rem;
+    top: 6px;
+    right: 6px;
+  }
+
+  .modal-caption {
+    font-size: 0.95rem;
+  }
 }
 </style>

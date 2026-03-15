@@ -1,5 +1,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { useHaptics } from '../composables/useHaptics.js';
+
+const { haptic } = useHaptics();
 
 const emit = defineEmits(['openModal']);
 
@@ -213,7 +216,7 @@ function clearTags() {
         <button
           class="tag-chip"
           :class="{ active: selectedTags.length === 0 }"
-          @click="clearTags"
+          @click="haptic(); clearTags()"
         >All</button>
         <button
           v-for="tag in allTags"
@@ -221,7 +224,7 @@ function clearTags() {
           class="tag-chip"
           :class="{ active: selectedTags.includes(tag) }"
           :disabled="!availableTags.includes(tag)"
-          @click="selectTag(tag)"
+          @click="haptic(); selectTag(tag)"
         >#{{ tag }}</button>
       </div>
 
@@ -438,10 +441,21 @@ function clearTags() {
     align-items: flex-start;
     gap: 0.8rem;
   }
-  
+
   /* Hide disabled tags entirely on mobile */
   .tag-chip:disabled {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .tag-chip {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.78rem;
+  }
+
+  .search-bar {
+    padding: 0.4rem 0.7rem;
   }
 }
 </style>
