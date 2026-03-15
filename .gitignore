@@ -27,6 +27,9 @@ dist-ssr
 api-keys/
 .dev.vars
 
+# Wrangler build artifacts
+.wrangler/
+
 # Artworks
 # You can uncomment this if you don't want to commit the generated watermarked images
 src/assets/watermarked/
