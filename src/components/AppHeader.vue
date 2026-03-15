@@ -43,13 +43,15 @@ function navClick(tab) {
       <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" />
     </div>
     <div class="nav-actions">
-      <nav class="nav-links">
-        <button class="nav-btn" :class="{ active: activeTab === 'home' }"        @click="navClick('home')">Home</button>
-        <button class="nav-btn" :class="{ active: activeTab === 'gallery' }"     @click="navClick('gallery')">Gallery</button>
-        <button class="nav-btn" :class="{ active: activeTab === 'comics' }"      @click="navClick('comics')">Commissions</button>
-        <button class="nav-btn" :class="{ active: activeTab === 'queue' }"       @click="navClick('queue')">Queue</button>
-        <button class="nav-btn" :class="{ active: activeTab === 'contact' }"     @click="navClick('contact')">Contact</button>
-      </nav>
+      <div class="nav-scroll-wrap">
+        <nav class="nav-links">
+          <button class="nav-btn" :class="{ active: activeTab === 'home' }"        @click="navClick('home')">Home</button>
+          <button class="nav-btn" :class="{ active: activeTab === 'gallery' }"     @click="navClick('gallery')">Gallery</button>
+          <button class="nav-btn" :class="{ active: activeTab === 'comics' }"      @click="navClick('comics')">Commissions</button>
+          <button class="nav-btn" :class="{ active: activeTab === 'queue' }"       @click="navClick('queue')">Queue</button>
+          <button class="nav-btn" :class="{ active: activeTab === 'contact' }"     @click="navClick('contact')">Contact</button>
+        </nav>
+      </div>
     </div>
   </div>
 </template>
@@ -146,6 +148,11 @@ function navClick(tab) {
   align-items: center;
   flex-grow: 1;
   margin-left: 2rem;
+}
+
+.nav-scroll-wrap {
+  position: relative;
+  width: 100%;
 }
 
 .nav-links {
@@ -246,6 +253,30 @@ function navClick(tab) {
     scrollbar-width: none;
   }
   .nav-links::-webkit-scrollbar { display: none; }
+
+  /* Right-edge fade hinting there's more to scroll */
+  .nav-scroll-wrap::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 48px;
+    height: 100%;
+    background: linear-gradient(to right, transparent, rgb(13 10 29 / 95%));
+    pointer-events: none;
+  }
+
+  /* Swipe hint label */
+  .nav-scroll-wrap::before {
+    content: 'swipe ›';
+    position: absolute;
+    bottom: -16px;
+    right: 0;
+    font-size: 0.65rem;
+    color: rgba(255,255,255,0.3);
+    pointer-events: none;
+    letter-spacing: 0.05em;
+  }
 
   .social-icons {
     bottom: 6px;
