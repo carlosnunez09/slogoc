@@ -1,5 +1,7 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 
 const activeTab = ref('art'); // 'art', 'blog', or 'commissions'
 const apiPasscode = ref('');
@@ -395,16 +397,103 @@ const deleteBlog = async (id) => {
     alert('Delete failed: ' + e.message);
   }
 };
+
+// ─── Art search + view mode ───────────────────────────────────────────────────
+const artSearch = ref('');
+const artViewMode = ref('list'); // 'list' | 'grid'
+const filteredArtList = computed(() => {
+  if (!artSearch.value.trim()) return artList.value;
+  const q = artSearch.value.toLowerCase();
+  return artList.value.filter(a =>
+    a.caption?.toLowerCase().includes(q) ||
+    a.tags?.some(t => t.toLowerCase().includes(q))
+  );
+});
+
+// ─── Commission search ────────────────────────────────────────────────────────
+const commissionSearch = ref('');
+const filteredCommissions = computed(() => {
+  if (!commissionSearch.value.trim()) return commissionsList.value;
+  const q = commissionSearch.value.toLowerCase();
+  return commissionsList.value.filter(c =>
+    c.name?.toLowerCase().includes(q) ||
+    c.email?.toLowerCase().includes(q) ||
+    c.commission_type?.toLowerCase().includes(q)
+  );
+});
+
+// ─── Pending count for badge ──────────────────────────────────────────────────
+const pendingCount = computed(() =>
+  commissionsList.value.filter(c => c.status === 'pending').length
+);
+
+// ─── Type label helper ────────────────────────────────────────────────────────
+const TYPE_LABELS = {
+  headshot: 'Headshot / Bust',
+  halfbody: 'Half Body',
+  fullbody: 'Full Body',
+  reference_sheet: 'Reference Sheet',
+  other: 'Other'
+};
+function typeLabel(type) { return TYPE_LABELS[type] || type; }
+
+// ─── Quick status update ──────────────────────────────────────────────────────
+async function quickStatus(commission, status) {
+  const orig = commission.status;
+  commission.status = status;
+  savingCommission.value = commission.id;
+  try {
+    const res = await fetch(`/api/commissions?id=${commission.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({ status, admin_notes: commission.admin_notes || '' })
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    await loadCommissions();
+  } catch (e) {
+    commission.status = orig;
+    alert('Update failed: ' + e.message);
+  } finally {
+    savingCommission.value = null;
+  }
+}
+
+// ─── Copy email to clipboard ──────────────────────────────────────────────────
+const copiedEmail = ref(null);
+async function copyEmail(email) {
+  try {
+    await navigator.clipboard.writeText(email);
+    copiedEmail.value = email;
+    setTimeout(() => { copiedEmail.value = null; }, 2000);
+  } catch { /* ignore */ }
+}
+
+// ─── Blog preview ─────────────────────────────────────────────────────────────
+const blogPreview = ref(false);
+function renderMarkdown(text) {
+  return DOMPurify.sanitize(marked.parse(text || ''));
+}
 </script>
 
 <template>
   <div class="admin-dashboard">
+    <!-- Header with gradient -->
     <div class="admin-header">
-      <h2>Slogoc Admin Dashboard</h2>
+      <div class="admin-title">
+        <h2>Admin Dashboard</h2>
+        <span class="admin-subtitle">slogoc.com</span>
+      </div>
       <div class="admin-tabs">
-        <button :class="{ active: activeTab === 'art' }" @click="activeTab = 'art'">Art</button>
-        <button :class="{ active: activeTab === 'blog' }" @click="activeTab = 'blog'">Blog</button>
-        <button :class="{ active: activeTab === 'commissions' }" @click="activeTab = 'commissions'; loadCommissions()">Commissions</button>
+        <button :class="{ active: activeTab === 'art' }" @click="activeTab = 'art'">
+          🎨 Art <span class="tab-badge">{{ artList.length }}</span>
+        </button>
+        <button :class="{ active: activeTab === 'blog' }" @click="activeTab = 'blog'">
+          📝 Blog <span class="tab-badge">{{ blogList.length }}</span>
+        </button>
+        <button :class="{ active: activeTab === 'commissions' }" @click="activeTab = 'commissions'; loadCommissions()">
+          📬 Commissions
+          <span v-if="pendingCount > 0" class="tab-badge pending">{{ pendingCount }}</span>
+        </button>
       </div>
     </div>
 
@@ -460,36 +549,62 @@ const deleteBlog = async (id) => {
 
         <!-- Existing artworks -->
         <div class="list-section">
-          <h3>Existing Artworks ({{ artList.length }})</h3>
+          <div class="section-header">
+            <h3>Existing Artworks ({{ artList.length }})</h3>
+          </div>
+
+          <!-- Search + view toggle toolbar -->
+          <div class="list-toolbar">
+            <input v-model="artSearch" class="search-input" placeholder="Filter by caption or tag…" />
+            <div class="view-toggle">
+              <button :class="{ active: artViewMode === 'list' }" @click="artViewMode = 'list'">☰ List</button>
+              <button :class="{ active: artViewMode === 'grid' }" @click="artViewMode = 'grid'">⊞ Grid</button>
+            </div>
+          </div>
+
           <div v-if="loadingArt">Loading...</div>
           <div v-else-if="artError" class="error-msg">{{ artError }}</div>
           <div v-else-if="artList.length === 0" class="empty-msg">No artworks yet.</div>
-          <div v-else class="art-list">
-            <div v-for="art in artList" :key="art.id" class="list-item art-list-item">
-              <img :src="art.url" :alt="art.caption" class="thumb" />
-              <div class="list-item-info">
-                <!-- View mode -->
-                <template v-if="editingId !== art.id">
-                  <span class="list-item-title">{{ art.caption || '(no caption)' }}</span>
-                  <span class="list-item-meta">ID: {{ art.id }} · {{ art.tags?.join(', ') || 'no tags' }}</span>
-                  <span class="list-item-meta">{{ art.filename }}</span>
-                </template>
-                <!-- Edit mode -->
-                <template v-else>
-                  <input class="edit-input" v-model="editCaption" placeholder="Caption..." />
-                  <input class="edit-input" v-model="editTags" placeholder="Tags (comma separated)" />
-                  <div class="edit-actions">
-                    <button class="save-btn" @click="saveEdit(art)">Save</button>
-                    <button class="cancel-btn" @click="cancelEdit">Cancel</button>
-                  </div>
-                </template>
-              </div>
-              <div class="item-btns">
-                <button class="edit-btn" @click="startEdit(art)" title="Edit" v-if="editingId !== art.id">✏️</button>
-                <button class="delete-btn" @click="deleteArt(art.id)">Delete</button>
+          <template v-else>
+            <!-- Grid view -->
+            <div v-if="artViewMode === 'grid'" class="art-grid-admin">
+              <div v-for="art in filteredArtList" :key="art.id" class="art-grid-item" @click="startEdit(art)">
+                <img :src="art.url" :alt="art.caption" />
+                <div class="art-grid-overlay">
+                  <span>{{ art.caption || '(no caption)' }}</span>
+                  <button class="delete-btn-sm" @click.stop="deleteArt(art.id)">🗑</button>
+                </div>
               </div>
             </div>
-          </div>
+
+            <!-- List view -->
+            <div v-else class="art-list">
+              <div v-for="art in filteredArtList" :key="art.id" class="list-item art-list-item">
+                <img :src="art.url" :alt="art.caption" class="thumb" />
+                <div class="list-item-info">
+                  <!-- View mode -->
+                  <template v-if="editingId !== art.id">
+                    <span class="list-item-title">{{ art.caption || '(no caption)' }}</span>
+                    <span class="list-item-meta">ID: {{ art.id }} · {{ art.tags?.join(', ') || 'no tags' }}</span>
+                    <span class="list-item-meta">{{ art.filename }}</span>
+                  </template>
+                  <!-- Edit mode -->
+                  <template v-else>
+                    <input class="edit-input" v-model="editCaption" placeholder="Caption..." />
+                    <input class="edit-input" v-model="editTags" placeholder="Tags (comma separated)" />
+                    <div class="edit-actions">
+                      <button class="save-btn" @click="saveEdit(art)">Save</button>
+                      <button class="cancel-btn" @click="cancelEdit">Cancel</button>
+                    </div>
+                  </template>
+                </div>
+                <div class="item-btns">
+                  <button class="edit-btn" @click="startEdit(art)" title="Edit" v-if="editingId !== art.id">✏️</button>
+                  <button class="delete-btn" @click="deleteArt(art.id)">Delete</button>
+                </div>
+              </div>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -498,7 +613,12 @@ const deleteBlog = async (id) => {
 
         <!-- New post form -->
         <form class="admin-form" @submit.prevent="handleBlogSubmit">
-          <h3>New Blog Post</h3>
+          <div class="section-header-row">
+            <h3>New Blog Post</h3>
+            <button type="button" class="preview-toggle" @click="blogPreview = !blogPreview">
+              {{ blogPreview ? '✏️ Edit' : '👁 Preview' }}
+            </button>
+          </div>
 
           <div class="form-group">
             <label>Title *</label>
@@ -507,7 +627,8 @@ const deleteBlog = async (id) => {
 
           <div class="form-group">
             <label>Body Content * (Markdown supported)</label>
-            <textarea v-model="blogContent" rows="8" placeholder="Write your post here... Supports **bold**, *italic*, [links](url), lists, etc." required></textarea>
+            <div v-if="blogPreview" class="markdown-preview" v-html="renderMarkdown(blogContent)"></div>
+            <textarea v-else v-model="blogContent" rows="8" placeholder="Write your post here... Supports **bold**, *italic*, [links](url), lists, etc." required></textarea>
           </div>
 
           <button type="submit" class="submit-btn" :disabled="postingBlog">
@@ -554,7 +675,7 @@ const deleteBlog = async (id) => {
       <!-- ═══ COMMISSIONS TAB ═══════════════════════════════════════════════ -->
       <div v-if="activeTab === 'commissions'">
 
-        <!-- Filter -->
+        <!-- Filter + search toolbar -->
         <div class="commissions-toolbar">
           <h3>Commission Requests</h3>
           <div class="filter-bar">
@@ -571,11 +692,14 @@ const deleteBlog = async (id) => {
           </div>
         </div>
 
+        <!-- Commission search -->
+        <input v-model="commissionSearch" class="search-input commission-search" placeholder="Search by name or email…" />
+
         <div v-if="loadingCommissions" style="color: var(--accent-light); padding: 1rem;">Loading commissions...</div>
         <div v-else-if="commissionsError" class="error-msg">{{ commissionsError }}</div>
         <div v-else-if="commissionsList.length === 0" class="empty-msg">No commission requests found.</div>
         <div v-else class="commissions-list">
-          <div v-for="c in commissionsList" :key="c.id" class="commission-card">
+          <div v-for="c in filteredCommissions" :key="c.id" class="commission-card">
             <!-- Header row -->
             <div class="commission-header" @click="toggleExpand(c.id)">
               <div class="commission-summary">
@@ -583,18 +707,34 @@ const deleteBlog = async (id) => {
                   {{ statusLabel(c.status) }}
                 </span>
                 <span class="commission-name">{{ c.name }}</span>
-                <span class="commission-type-label">{{ c.commission_type }}</span>
+                <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
                 <span class="commission-date">{{ new Date(c.created_at).toLocaleDateString() }}</span>
               </div>
-              <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
+              <div class="commission-header-right">
+                <!-- Quick action buttons -->
+                <div class="commission-quick-actions" @click.stop>
+                  <button v-if="c.status === 'pending'" class="qa-btn accept" @click.stop="quickStatus(c, 'accepted')" :disabled="savingCommission === c.id">Accept</button>
+                  <button v-if="c.status === 'pending'" class="qa-btn decline" @click.stop="quickStatus(c, 'declined')" :disabled="savingCommission === c.id">Decline</button>
+                  <button v-if="c.status === 'accepted'" class="qa-btn progress" @click.stop="quickStatus(c, 'in_progress')" :disabled="savingCommission === c.id">▶ Start</button>
+                  <button v-if="c.status === 'in_progress'" class="qa-btn complete" @click.stop="quickStatus(c, 'completed')" :disabled="savingCommission === c.id">✓ Done</button>
+                </div>
+                <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
+              </div>
             </div>
 
             <!-- Expanded details -->
             <div v-if="expandedCommission === c.id" class="commission-details">
               <div class="detail-grid">
-                <div class="detail-row"><span class="detail-label">Email</span><span class="detail-value email-value">{{ c.email }}</span></div>
+                <div class="detail-row">
+                  <span class="detail-label">Email</span>
+                  <span class="detail-value email-value">{{ c.email }}</span>
+                  <div class="email-actions">
+                    <button class="copy-btn" @click="copyEmail(c.email)">{{ copiedEmail === c.email ? '✓ Copied' : 'Copy' }}</button>
+                    <a :href="'mailto:' + c.email" class="reply-btn">Reply ↗</a>
+                  </div>
+                </div>
                 <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
-                <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ c.commission_type }}</span></div>
+                <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
                 <div class="detail-row" v-if="c.budget"><span class="detail-label">Budget</span><span class="detail-value">{{ c.budget }}</span></div>
                 <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
                 <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
@@ -672,25 +812,67 @@ const deleteBlog = async (id) => {
 }
 
 .admin-header {
-  background: var(--bg-panel);
+  background: linear-gradient(135deg, var(--bg-panel), #1a1035);
   padding: 2rem;
   border-bottom: 1px solid var(--accent-base);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.admin-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
 }
 
 .admin-header h2 { margin: 0; color: #fff; }
 
-.admin-tabs { display: flex; gap: 1rem; }
-.admin-tabs button {
-  background: transparent; color: var(--accent-light);
-  border: none; border-bottom: 2px solid transparent;
-  padding: 0.5rem 1rem; font-size: 1rem; font-weight: bold;
-  cursor: pointer; transition: all 0.2s;
+.admin-subtitle {
+  font-size: 0.78rem;
+  color: #888;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
-.admin-tabs button.active { color: var(--accent-light); border-bottom-color: var(--accent-light); }
-.admin-tabs button:hover:not(.active) { color: #fff; }
+
+.admin-tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.admin-tabs button {
+  background: rgba(255,255,255,0.05);
+  color: #aaa;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  padding: 0.45rem 1rem;
+  font-size: 0.9rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.admin-tabs button.active {
+  background: rgba(140, 120, 255, 0.18);
+  color: var(--accent-light);
+  border-color: var(--accent-base);
+}
+.admin-tabs button:hover:not(.active) { background: rgba(255,255,255,0.08); color: #fff; }
+
+.tab-badge {
+  background: rgba(255,255,255,0.12);
+  color: #bbb;
+  font-size: 0.72rem;
+  font-weight: bold;
+  padding: 0.1rem 0.45rem;
+  border-radius: 10px;
+  min-width: 18px;
+  text-align: center;
+}
+.tab-badge.pending {
+  background: rgba(212,115,23,0.25);
+  color: #f0a040;
+}
 
 .admin-content { padding: 2rem; }
 
@@ -736,6 +918,166 @@ const deleteBlog = async (id) => {
 }
 .submit-btn:hover { background: #8888ff; }
 .submit-btn:disabled { background: var(--bg-lighter); color: #888; cursor: not-allowed; }
+
+/* ─── Section headers ────────────────────────────────────── */
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+.section-header h3 { margin: 0; color: #ddd; }
+
+.section-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.section-header-row h3 { margin: 0; color: #ddd; }
+
+/* ─── Preview toggle ─────────────────────────────────────── */
+.preview-toggle {
+  background: rgba(140,120,255,0.12);
+  color: var(--accent-light);
+  border: 1px solid var(--accent-base);
+  padding: 0.35rem 0.9rem;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.2s;
+  white-space: nowrap;
+}
+.preview-toggle:hover { background: rgba(140,120,255,0.22); }
+
+.markdown-preview {
+  background: var(--bg-lighter);
+  border: 1px solid var(--bg-lighter);
+  color: #ddd;
+  padding: 0.7rem;
+  border-radius: 6px;
+  font-family: inherit;
+  min-height: 160px;
+  line-height: 1.6;
+}
+.markdown-preview :deep(h1),
+.markdown-preview :deep(h2),
+.markdown-preview :deep(h3) { color: var(--accent-light); }
+.markdown-preview :deep(a) { color: var(--accent-light); }
+.markdown-preview :deep(code) { background: #2a2a3a; padding: 0.1rem 0.3rem; border-radius: 3px; }
+
+/* ─── List toolbar ───────────────────────────────────────── */
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 160px;
+  background: var(--bg-lighter);
+  border: 1px solid var(--bg-lighter);
+  color: #fff;
+  padding: 0.5rem 0.8rem;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.search-input:focus { border-color: var(--accent-base); }
+.search-input::placeholder { color: #666; }
+
+.commission-search {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 1rem;
+}
+
+.view-toggle {
+  display: flex;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+.view-toggle button {
+  background: rgba(255,255,255,0.05);
+  color: #888;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.view-toggle button.active {
+  background: rgba(140,120,255,0.18);
+  color: var(--accent-light);
+  border-color: var(--accent-base);
+}
+.view-toggle button:hover:not(.active) { background: rgba(255,255,255,0.1); color: #ccc; }
+
+/* ─── Art grid ───────────────────────────────────────────── */
+.art-grid-admin {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.7rem;
+  margin-bottom: 1rem;
+}
+
+.art-grid-item {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+  aspect-ratio: 1;
+  background: var(--bg-lighter);
+}
+.art-grid-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.2s;
+}
+.art-grid-item:hover img { transform: scale(1.04); }
+
+.art-grid-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.65);
+  opacity: 0;
+  transition: opacity 0.2s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  text-align: center;
+}
+.art-grid-item:hover .art-grid-overlay { opacity: 1; }
+
+.art-grid-overlay span {
+  color: #fff;
+  font-size: 0.75rem;
+  word-break: break-word;
+  line-height: 1.3;
+}
+
+.delete-btn-sm {
+  background: rgba(180,30,30,0.8);
+  border: none;
+  border-radius: 5px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.delete-btn-sm:hover { background: rgba(220,40,40,0.9); }
 
 /* ─── Lists ─────────────────────────────────────────────── */
 .list-section { border-top: 1px solid var(--accent-base); padding-top: 2rem; }
@@ -863,7 +1205,7 @@ const deleteBlog = async (id) => {
 /* ─── Commissions Tab ───────────────────────────────── */
 .commissions-toolbar {
   display: flex; justify-content: space-between; align-items: center;
-  margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;
+  margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;
 }
 .commissions-toolbar h3 { margin: 0; color: #ddd; }
 
@@ -899,6 +1241,14 @@ const deleteBlog = async (id) => {
 
 .commission-summary {
   display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;
+  flex: 1; min-width: 0;
+}
+
+.commission-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
 }
 
 .commission-badge {
@@ -909,6 +1259,53 @@ const deleteBlog = async (id) => {
 .commission-name { color: #ddd; font-weight: bold; font-size: 0.95rem; }
 .commission-type-label { color: #888; font-size: 0.85rem; }
 .commission-date { color: #666; font-size: 0.8rem; }
+
+/* ─── Quick action buttons ───────────────────────────── */
+.commission-quick-actions {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.qa-btn {
+  font-size: 0.75rem;
+  font-weight: bold;
+  padding: 0.25rem 0.55rem;
+  border-radius: 12px;
+  border: 1px solid;
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+  white-space: nowrap;
+}
+.qa-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.qa-btn.accept {
+  background: rgba(40,160,40,0.18);
+  color: #5ddd5d;
+  border-color: rgba(40,160,40,0.4);
+}
+.qa-btn.accept:hover:not(:disabled) { background: rgba(40,160,40,0.3); }
+
+.qa-btn.decline {
+  background: rgba(200,40,40,0.18);
+  color: #ff7777;
+  border-color: rgba(200,40,40,0.4);
+}
+.qa-btn.decline:hover:not(:disabled) { background: rgba(200,40,40,0.3); }
+
+.qa-btn.progress {
+  background: rgba(40,100,220,0.18);
+  color: #6699ff;
+  border-color: rgba(40,100,220,0.4);
+}
+.qa-btn.progress:hover:not(:disabled) { background: rgba(40,100,220,0.3); }
+
+.qa-btn.complete {
+  background: rgba(140,80,240,0.18);
+  color: #cc88ff;
+  border-color: rgba(140,80,240,0.4);
+}
+.qa-btn.complete:hover:not(:disabled) { background: rgba(140,80,240,0.3); }
 
 .expand-arrow {
   color: #666; font-size: 1rem; transition: transform 0.2s;
@@ -926,6 +1323,8 @@ const deleteBlog = async (id) => {
 .detail-row {
   display: flex; gap: 1rem; padding: 0.4rem 0;
   border-bottom: 1px solid var(--bg-lighter);
+  align-items: center;
+  flex-wrap: wrap;
 }
 .detail-row:last-child { border-bottom: none; }
 
@@ -933,10 +1332,45 @@ const deleteBlog = async (id) => {
   color: #888; font-size: 0.82rem; min-width: 90px; flex-shrink: 0;
 }
 .detail-value {
-  color: #ddd; font-size: 0.9rem; word-break: break-word;
+  color: #ddd; font-size: 0.9rem; word-break: break-word; flex: 1;
 }
 .email-value { color: var(--accent-light); }
 .desc-value { white-space: pre-wrap; }
+
+/* ─── Email copy + reply ─────────────────────────────── */
+.email-actions {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.copy-btn {
+  background: rgba(140,120,255,0.12);
+  color: var(--accent-light);
+  border: 1px solid var(--accent-base);
+  padding: 0.2rem 0.55rem;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.copy-btn:hover { background: rgba(140,120,255,0.22); }
+
+.reply-btn {
+  background: rgba(40,100,220,0.12);
+  color: #6699ff;
+  border: 1px solid rgba(40,100,220,0.35);
+  padding: 0.2rem 0.55rem;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.reply-btn:hover { background: rgba(40,100,220,0.22); }
 
 .ref-link {
   display: block; color: #88aaff; font-size: 0.85rem;
@@ -1117,6 +1551,23 @@ const deleteBlog = async (id) => {
   .commissions-toolbar {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .commission-quick-actions {
+    flex-wrap: wrap;
+  }
+
+  .art-grid-admin {
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  }
+
+  .list-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .view-toggle {
+    align-self: flex-end;
   }
 }
 </style>
