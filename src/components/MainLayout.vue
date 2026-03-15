@@ -230,7 +230,8 @@ h2 {
 
 @media (max-width: 480px) {
   .main-content {
-    margin-top: 200px;
+    /* nav links no longer wrap (horizontal scroll), so header is shorter */
+    margin-top: 175px;
     padding: 1rem 0.75rem;
   }
 }

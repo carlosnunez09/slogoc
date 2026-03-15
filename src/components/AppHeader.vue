@@ -227,6 +227,21 @@ function navClick(tab) {
   .nav-btn {
     padding: 0.4rem 0.85rem;
     font-size: 0.85rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Scroll horizontally instead of wrapping — keeps header height fixed */
+  .nav-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; /* Firefox */
+    padding-bottom: 2px;
+  }
+  .nav-links::-webkit-scrollbar {
+    display: none; /* Chrome/Safari */
   }
 
   .social-icons a {
