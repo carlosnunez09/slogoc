@@ -227,4 +227,12 @@ h2 {
     column-count: 1; /* 1 column on small screens */
   }
 }
+
+@media (max-width: 480px) {
+  .main-content {
+    /* top-tab shrinks to 70px + nav content (~200px) */
+    margin-top: 270px;
+    padding: 1rem 0.75rem;
+  }
+}
 </style>

@@ -1,4 +1,5 @@
 <script setup>
+import { useHaptics } from '../composables/useHaptics.js';
 
 const props = defineProps({
   activeTab: {
@@ -8,6 +9,13 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:activeTab']);
+
+const { haptic } = useHaptics();
+
+function navClick(tab) {
+  haptic();
+  emit('update:activeTab', tab);
+}
 </script>
 
 <template>
@@ -20,38 +28,38 @@ const emit = defineEmits(['update:activeTab']);
     </div>
     <div class="nav-actions">
       <nav class="nav-links">
-        <button 
-          class="nav-btn" 
+        <button
+          class="nav-btn"
           :class="{ active: activeTab === 'home' }"
-          @click="emit('update:activeTab', 'home')">Home</button>
-        <button 
-          class="nav-btn" 
+          @click="navClick('home')">Home</button>
+        <button
+          class="nav-btn"
           :class="{ active: activeTab === 'gallery' }"
-          @click="emit('update:activeTab', 'gallery')">Gallery</button>
-        <button 
-          class="nav-btn" 
+          @click="navClick('gallery')">Gallery</button>
+        <button
+          class="nav-btn"
           :class="{ active: activeTab === 'comics' }"
-          @click="emit('update:activeTab', 'comics')">Commissions</button>
-        <button 
-          class="nav-btn" 
+          @click="navClick('comics')">Commissions</button>
+        <button
+          class="nav-btn"
           :class="{ active: activeTab === 'queue' }"
-          @click="emit('update:activeTab', 'queue')">Queue</button>
-        <button 
-          class="nav-btn" 
+          @click="navClick('queue')">Queue</button>
+        <button
+          class="nav-btn"
           :class="{ active: activeTab === 'contact' }"
-          @click="emit('update:activeTab', 'contact')">Contact</button>
+          @click="navClick('contact')">Contact</button>
       </nav>
       <div class="social-icons">
-        <a href="https://instagram.com/slogoc" target="_blank" title="Instagram">
+        <a href="https://instagram.com/slogoc" target="_blank" title="Instagram" @click="haptic()">
           <img src="../assets/icons/instagram.svg" alt="Instagram" />
         </a>
-        <a href="https://toyhou.se/slogoc" target="_blank" title="Toyhouse">
+        <a href="https://toyhou.se/slogoc" target="_blank" title="Toyhouse" @click="haptic()">
           <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" />
         </a>
-        <a href="https://artfight.net/~Slogoc" target="_blank" title="Artfight">
+        <a href="https://artfight.net/~Slogoc" target="_blank" title="Artfight" @click="haptic()">
           <img src="../assets/icons/artfight.png" alt="Artfight" />
         </a>
-        <a href="mailto:slogoc@slogoc.com" title="Email">
+        <a href="mailto:slogoc@slogoc.com" title="Email" @click="haptic()">
           <img src="../assets/icons/email.png" alt="Email" />
         </a>
       </div>
@@ -214,6 +222,37 @@ const emit = defineEmits(['update:activeTab']);
     justify-content: center;
     width: 100%;
     gap: 1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .top-tab {
+    height: 70px;
+  }
+
+  .nav-bar {
+    top: 70px;
+  }
+
+  .profile-pic-wrapper {
+    height: 72px;
+    width: 72px;
+    margin-top: -36px;
+  }
+
+  .nav-btn {
+    padding: 0.4rem 0.85rem;
+    font-size: 0.85rem;
+  }
+
+  .social-icons a {
+    width: 32px;
+    height: 32px;
+  }
+
+  .social-icons img {
+    width: 17px;
+    height: 17px;
   }
 }
 </style>

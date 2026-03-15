@@ -40,7 +40,7 @@ body {
 }
 
 h1 {
-  font-size: 3.2em;
+  font-size: clamp(1.6rem, 6vw, 3.2em);
   line-height: 1.1;
 }
 
@@ -74,4 +74,14 @@ button:focus-visible {
   margin: 0 auto;
   padding: 2rem;
   text-align: center;
+}
+
+@media (max-width: 480px) {
+  .card {
+    padding: 1em;
+  }
+
+  #app {
+    padding: 0.5rem;
+  }
 }
