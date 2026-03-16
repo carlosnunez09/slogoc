@@ -30,6 +30,9 @@ api-keys/
 # Wrangler build artifacts
 .wrangler/
 
+# Claude Code worktrees (should never be committed)
+.claude/worktrees/
+
 # Artworks
 # You can uncomment this if you don't want to commit the generated watermarked images
 src/assets/watermarked/
