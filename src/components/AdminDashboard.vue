@@ -121,7 +121,7 @@ function cancelEdit() {
 
 async function saveEdit(art) {
   try {
-    const tagsArray = editTags.value.split(',').map(t => t.trim()).filter(t => t.length > 0);
+    const tagsArray = editTags.value.split(/[\n,]+/).map(t => t.trim()).filter(t => t.length > 0);
     const res = await fetch(`/api/art?id=${art.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
@@ -324,7 +324,7 @@ const publishAll = async () => {
       const formData = new FormData();
       formData.append('image', watermarkedBlob, item.file.name);
       formData.append('caption', item.caption);
-      const tagsArray = item.tags.split(',').map(t => t.trim()).filter(t => t.length > 0);
+      const tagsArray = item.tags.split(/[\n,]+/).map(t => t.trim()).filter(t => t.length > 0);
       formData.append('tags', JSON.stringify(tagsArray));
 
       const res = await fetch('/api/upload', {

@@ -41,13 +41,25 @@ onMounted(async () => {
   loading.value = false;
 });
 
+// Flatten tags — handles both clean arrays and legacy newline/comma-in-one-element entries
+function flattenTags(tags) {
+  if (!Array.isArray(tags)) return [];
+  const result = [];
+  for (const t of tags) {
+    if (typeof t === 'string') {
+      t.split(/[\n,]+/).forEach(seg => {
+        const clean = seg.trim().replace(/^#+/, '').trim();
+        if (clean) result.push(clean.toLowerCase());
+      });
+    }
+  }
+  return result;
+}
+
 // Only show items tagged "#Finished", sorted newest first, capped at 10
 const recentArt = computed(() => {
   return [...recentArtData.value]
-    .filter(art => {
-      const tags = art.tags || [];
-      return tags.some(t => typeof t === 'string' && t.replace(/^#/, '').toLowerCase() === 'finished');
-    })
+    .filter(art => flattenTags(art.tags).includes('finished'))
     .sort((a, b) => b.id - a.id)
     .slice(0, 10);
 });
