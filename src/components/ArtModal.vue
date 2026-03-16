@@ -23,7 +23,7 @@ function close() {
     <div class="modal-content" @click.stop>
       <button class="modal-close-btn" @click="close">&times;</button>
       <img :src="image.url" :alt="image.caption" class="modal-image" />
-      <div v-if="image.caption || image.tags.length" class="modal-info">
+      <div v-if="image.caption || image.tags?.length" class="modal-info">
         <p v-if="image.caption" class="modal-caption">{{ image.caption }}</p>
         <div class="art-tags">
           <span v-for="tag in image.tags" :key="tag" class="art-tag">#{{ tag }}</span>

@@ -252,7 +252,7 @@ function clearTags() {
                   :key="tag"
                   class="art-tag clickable-tag"
                   :class="{ 'tag-active': selectedTags.includes(tag) }"
-                  @click="selectTag(tag)"
+                  @click="haptic(); selectTag(tag)"
                 >#{{ tag }}</span>
               </div>
             </div>

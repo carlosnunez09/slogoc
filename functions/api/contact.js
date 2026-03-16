@@ -10,6 +10,18 @@ function escHtml(str) {
 
 export async function onRequestPost({ request, env }) {
     try {
+        // --- Rate limiting: max 5 contact messages per IP per hour ---
+        const ip = request.headers.get('cf-connecting-ip') || 'unknown-ip';
+        const rateLimitKey = `contact_ratelimit:${ip}`;
+        let submissions = await env.RATE_LIMITS.get(rateLimitKey);
+        submissions = submissions ? parseInt(submissions, 10) : 0;
+
+        if (submissions >= 5) {
+            return Response.json({
+                error: 'Too many messages sent. Please try again later.'
+            }, { status: 429 });
+        }
+
         let body;
         try {
             body = await request.json();
@@ -30,6 +42,17 @@ export async function onRequestPost({ request, env }) {
 
         if (!email.includes('@') || !email.includes('.')) {
             return Response.json({ error: 'Please enter a valid email address.' }, { status: 400 });
+        }
+
+        // --- Length limits ---
+        if (name.trim().length > 100) {
+            return Response.json({ error: 'Name must be 100 characters or fewer.' }, { status: 400 });
+        }
+        if (email.trim().length > 254) {
+            return Response.json({ error: 'Email must be 254 characters or fewer.' }, { status: 400 });
+        }
+        if (message.trim().length > 2000) {
+            return Response.json({ error: 'Message must be 2000 characters or fewer.' }, { status: 400 });
         }
 
         if (!env.RESEND_API_KEY) {
@@ -123,6 +146,9 @@ export async function onRequestPost({ request, env }) {
             // Non-fatal — owner was notified, just log the failure
             console.warn(`Resend confirmation to sender failed [${confirmRes.status}]`);
         }
+
+        // Increment rate limit counter (1 hour TTL)
+        await env.RATE_LIMITS.put(rateLimitKey, (submissions + 1).toString(), { expirationTtl: 3600 });
 
         return Response.json({ ok: true });
 

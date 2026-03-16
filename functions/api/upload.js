@@ -30,7 +30,12 @@ export async function onRequestPost({ request, env }) {
         }
 
         const arrayBuffer = await file.arrayBuffer();
-        const tagsArray = JSON.parse(tags);
+        let tagsArray;
+        try {
+            tagsArray = JSON.parse(tags);
+        } catch {
+            return new Response(JSON.stringify({ error: 'Invalid tags format. Expected a JSON array.' }), { status: 400 });
+        }
 
         // Find a year tag (e.g. "2024", "2025") to use as the folder path
         let yearFolder = new Date().getFullYear().toString(); // Default to current year

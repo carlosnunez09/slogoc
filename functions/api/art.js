@@ -62,15 +62,15 @@ export async function onRequestDelete({ request, env }) {
             return new Response(JSON.stringify({ error: 'Artwork not found' }), { status: 404 });
         }
 
-        // Delete from R2
+        // Delete from DB first — if this fails, R2 is still intact
+        await env.DB.prepare('DELETE FROM Artworks WHERE id = ?').bind(id).run();
+
+        // Delete from R2 after DB record is gone
         let r2Key = artwork.filename;
         if (r2Key.startsWith('/assets/watermarked/')) {
             r2Key = r2Key.replace('/assets/watermarked/', '');
         }
         await env.MEDIA_BUCKET.delete(r2Key);
-
-        // Delete from DB
-        await env.DB.prepare('DELETE FROM Artworks WHERE id = ?').bind(id).run();
 
         return new Response(JSON.stringify({ success: true }), {
             headers: { 'Content-Type': 'application/json' },

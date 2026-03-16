@@ -310,19 +310,19 @@ const typePrice = computed(() => selectedType.value.price);
 
           <div class="form-field">
             <label for="comm-name">Name <span class="required">*</span></label>
-            <input type="text" id="comm-name" v-model="form.name" placeholder="Your name" :class="{ 'input-error': validationErrors.name }" />
+            <input type="text" id="comm-name" v-model="form.name" placeholder="Your name" maxlength="100" :class="{ 'input-error': validationErrors.name }" />
             <span v-if="validationErrors.name" class="field-error">{{ validationErrors.name }}</span>
           </div>
 
           <div class="form-field">
             <label for="comm-email">Email <span class="required">*</span></label>
-            <input type="email" id="comm-email" v-model="form.email" placeholder="you@example.com" :class="{ 'input-error': validationErrors.email }" />
+            <input type="email" id="comm-email" v-model="form.email" placeholder="you@example.com" maxlength="254" :class="{ 'input-error': validationErrors.email }" />
             <span v-if="validationErrors.email" class="field-error">{{ validationErrors.email }}</span>
           </div>
 
           <div class="form-field">
             <label for="comm-discord">Discord <span class="optional">(optional)</span></label>
-            <input type="text" id="comm-discord" v-model="form.discord" placeholder="username#0000" />
+            <input type="text" id="comm-discord" v-model="form.discord" placeholder="username#0000" maxlength="100" />
           </div>
 
           <div class="form-field">
@@ -334,7 +334,7 @@ const typePrice = computed(() => selectedType.value.price);
 
           <div class="form-field">
             <label for="comm-desc">Description <span class="required">*</span></label>
-            <textarea id="comm-desc" v-model="form.description" rows="5" placeholder="Describe what you'd like commissioned — characters, pose, colors, mood, etc." :class="{ 'input-error': validationErrors.description }"></textarea>
+            <textarea id="comm-desc" v-model="form.description" rows="5" maxlength="2000" placeholder="Describe what you'd like commissioned — characters, pose, colors, mood, etc." :class="{ 'input-error': validationErrors.description }"></textarea>
             <span v-if="validationErrors.description" class="field-error">{{ validationErrors.description }}</span>
           </div>
 

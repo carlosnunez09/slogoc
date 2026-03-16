@@ -76,7 +76,16 @@ export async function onRequestDelete({ request, env }) {
             return new Response(JSON.stringify({ error: 'ID is required' }), { status: 400 });
         }
 
-        await env.DB.prepare('DELETE FROM BlogPosts WHERE id = ?').bind(id).run();
+        const result = await env.DB.prepare(
+            'DELETE FROM BlogPosts WHERE id = ? RETURNING id'
+        ).bind(id).first();
+
+        if (!result) {
+            return new Response(JSON.stringify({ error: 'Post not found' }), {
+                headers: { 'Content-Type': 'application/json' },
+                status: 404
+            });
+        }
 
         return new Response(JSON.stringify({ success: true }), {
             headers: { 'Content-Type': 'application/json' },

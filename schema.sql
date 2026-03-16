@@ -31,3 +31,11 @@ CREATE TABLE IF NOT EXISTS Commissions (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Trigger to auto-update updated_at on row change
+CREATE TRIGGER IF NOT EXISTS commissions_updated_at
+    AFTER UPDATE ON Commissions
+    FOR EACH ROW
+BEGIN
+    UPDATE Commissions SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
+END;

@@ -26,7 +26,7 @@ export async function onRequestGet(context) {
         }
 
         if (object === null) {
-            return new Response('Image Not Found: ' + decodedKey, { status: 404 });
+            return new Response('Not Found', { status: 404 });
         }
 
         const headers = new Headers();
@@ -37,7 +37,8 @@ export async function onRequestGet(context) {
 
         return new Response(object.body, { headers });
     } catch (e) {
-        return new Response(e.message, { status: 500 });
+        console.error('Image serve error:', e.message);
+        return new Response('Internal Server Error', { status: 500 });
     }
 }
 

@@ -65,7 +65,7 @@ async function sendEmails(env, { name, email, commission_type, description, pric
         }
         try {
             const artResult = await env.DB.prepare(
-                `SELECT COUNT(*) as count FROM Art`
+                `SELECT COUNT(*) as count FROM Artworks`
             ).first();
             artCount = artResult?.count ?? '?';
         } catch (err) {
@@ -238,6 +238,20 @@ export async function onRequestPost({ request, env }) {
             return new Response(JSON.stringify({
                 error: 'Please provide a valid email address.'
             }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+
+        // --- Length limits ---
+        if (name.length > 100) {
+            return new Response(JSON.stringify({ error: 'Name must be 100 characters or fewer.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (email.length > 254) {
+            return new Response(JSON.stringify({ error: 'Email must be 254 characters or fewer.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (discord && discord.length > 100) {
+            return new Response(JSON.stringify({ error: 'Discord username must be 100 characters or fewer.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (description.length > 2000) {
+            return new Response(JSON.stringify({ error: 'Description must be 2000 characters or fewer.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
         }
 
         // --- Derive price from commission type ---

@@ -47,7 +47,7 @@ function navClick(tab) {
         <nav class="nav-links">
           <button class="nav-btn" :class="{ active: activeTab === 'home' }"        @click="navClick('home')">Home</button>
           <button class="nav-btn" :class="{ active: activeTab === 'gallery' }"     @click="navClick('gallery')">Gallery</button>
-          <button class="nav-btn" :class="{ active: activeTab === 'comics' }"      @click="navClick('comics')">Commissions</button>
+          <button class="nav-btn" :class="{ active: activeTab === 'commissions' }"  @click="navClick('commissions')">Commissions</button>
           <button class="nav-btn" :class="{ active: activeTab === 'queue' }"       @click="navClick('queue')">Queue</button>
           <button class="nav-btn" :class="{ active: activeTab === 'contact' }"     @click="navClick('contact')">Contact</button>
         </nav>

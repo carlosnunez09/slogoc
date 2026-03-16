@@ -91,6 +91,7 @@ function reset() {
                 type="text"
                 v-model="form.name"
                 placeholder="Your name"
+                maxlength="100"
                 :class="{ 'input-error': errors.name }"
               />
               <span v-if="errors.name" class="field-error">{{ errors.name }}</span>
@@ -103,6 +104,7 @@ function reset() {
                 type="email"
                 v-model="form.email"
                 placeholder="you@example.com"
+                maxlength="254"
                 :class="{ 'input-error': errors.email }"
               />
               <span v-if="errors.email" class="field-error">{{ errors.email }}</span>
@@ -114,6 +116,7 @@ function reset() {
                 id="contact-message"
                 v-model="form.message"
                 rows="5"
+                maxlength="2000"
                 placeholder="What's on your mind?"
                 :class="{ 'input-error': errors.message }"
               ></textarea>

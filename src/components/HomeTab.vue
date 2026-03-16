@@ -10,23 +10,35 @@ const emit = defineEmits(['openModal']);
 const recentArtData = ref([]);
 const blogPosts = ref([]);
 const loading = ref(true);
+const artError = ref('');
+const blogError = ref('');
 
 onMounted(async () => {
   try {
     const artRes = await fetch('/api/art');
     if (artRes.ok) {
       recentArtData.value = await artRes.json();
+    } else {
+      artError.value = 'Failed to load recent art.';
     }
-    
+  } catch (e) {
+    artError.value = 'Failed to load recent art.';
+    console.error('Failed to load art:', e);
+  }
+
+  try {
     const blogRes = await fetch('/api/blog');
     if (blogRes.ok) {
       blogPosts.value = await blogRes.json();
+    } else {
+      blogError.value = 'Failed to load announcements.';
     }
   } catch (e) {
-    console.error('Failed to load data:', e);
-  } finally {
-    loading.value = false;
+    blogError.value = 'Failed to load announcements.';
+    console.error('Failed to load blog:', e);
   }
+
+  loading.value = false;
 });
 
 // Only show items tagged "#Finished", sorted newest first, capped at 10
@@ -34,7 +46,7 @@ const recentArt = computed(() => {
   return [...recentArtData.value]
     .filter(art => {
       const tags = art.tags || [];
-      return tags.some(t => typeof t === 'string' && t.toLowerCase() === 'finished');
+      return tags.some(t => typeof t === 'string' && t.replace(/^#/, '').toLowerCase() === 'finished');
     })
     .sort((a, b) => b.id - a.id)
     .slice(0, 10);
@@ -54,7 +66,11 @@ const recentArt = computed(() => {
           <div class="skeleton-author">Loading...</div>
         </div>
       </div>
-      
+
+      <div v-else-if="blogError" class="blog-placeholder">
+        <p style="color: #ff8888; margin: 0;">{{ blogError }}</p>
+      </div>
+
       <div v-else-if="blogPosts.length === 0" class="blog-placeholder">
         <p style="color: var(--accent-light); margin: 0;">No announcements right now.</p>
       </div>
@@ -69,6 +85,7 @@ const recentArt = computed(() => {
     <main class="content-area">
       <h2>Recent Art</h2>
       <div v-if="loading" style="color: rgba(255,255,255,0.85);">Loading artwork...</div>
+      <div v-else-if="artError" style="color: #ff8888;">{{ artError }}</div>
       <div v-else class="art-grid">
         <div v-for="art in recentArt" :key="art.id" class="art-card">
           <div class="art-img-container" @click="emit('openModal', art)">
