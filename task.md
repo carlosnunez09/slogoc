@@ -59,8 +59,8 @@ Issues pulled from GitHub. Grouped by area.
 ## Emails / Receipts
 
 ### [#19] Send status update email when commission status changes
-- [ ] When a commission's status is updated by the admin, automatically send an email to the client notifying them
-  - This update should attach to / continue their existing receipt email chain
+- [x] Status update email sent to client on every PATCH (accepted, in_progress, completed, declined)
+- [x] Threaded to original receipt via deterministic `Message-ID` / `In-Reply-To` headers — no DB changes needed
 
 ### [#14] Update receipt email copy
 - [x] Updated email copy to: "You can reply to this EMail — any questions/additions/cancellations etc. will come straight to me!"

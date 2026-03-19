@@ -86,6 +86,9 @@ async function sendEmails(env, { name, email, commission_type, description, pric
                 to: [email],
                 reply_to: ownerEmail,
                 subject: `Commission Request Received — #${commissionId}`,
+                headers: {
+                    'Message-ID': `<commission-${commissionId}@slogoc.com>`
+                },
                 html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
 <body style="margin:0;padding:0;background:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <div style="max-width:560px;margin:0 auto;padding:2rem;">
@@ -188,6 +191,82 @@ async function sendEmails(env, { name, email, commission_type, description, pric
 
     } catch (err) {
         console.error('Failed to send emails:', err.message);
+    }
+}
+
+const STATUS_SUBJECT = {
+    accepted:    'Your commission has been accepted!',
+    in_progress: 'Work has started on your commission!',
+    completed:   'Your commission is complete!',
+    declined:    'An update on your commission request',
+};
+
+const STATUS_MESSAGE = {
+    accepted:    'Great news — your commission request has been <strong style="color:#5ddd5d;">accepted</strong>! I\'ll be in touch as work progresses.',
+    in_progress: 'Work has officially <strong style="color:#6699ff;">started</strong> on your commission! I\'ll send you progress updates along the way.',
+    completed:   'Your commission is <strong style="color:#aaaaff;">complete</strong>! Check your inbox — the final files will follow in a separate email.',
+    declined:    'Unfortunately I\'m unable to take on your commission request at this time. Feel free to reach out if you\'d like to discuss further.',
+};
+
+/**
+ * Send a status update email to the client, threaded to the original receipt.
+ */
+async function sendStatusUpdateEmail(env, { name, email, commissionId, status, commission_type }) {
+    try {
+        if (!env.RESEND_API_KEY) return;
+
+        const subject = STATUS_SUBJECT[status];
+        const message = STATUS_MESSAGE[status];
+        if (!subject || !message) return; // don't email on internal-only statuses
+
+        const typeLabel = TYPE_LABELS[commission_type] || commission_type;
+        const threadId = `<commission-${commissionId}@slogoc.com>`;
+        const safeName = escHtml(name);
+
+        await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${env.RESEND_API_KEY}`
+            },
+            body: JSON.stringify({
+                from: 'Slogoc Commissions <commissions@slogoc.com>',
+                to: [email],
+                reply_to: 'slogoc@slogoc.com',
+                subject: `Re: Commission Request Received — #${commissionId}`,
+                headers: {
+                    'In-Reply-To': threadId,
+                    'References':  threadId,
+                },
+                html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+<body style="margin:0;padding:0;background:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="max-width:560px;margin:0 auto;padding:2rem;">
+    <div style="background:#2a2a2a;border:1px solid #444;border-radius:12px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#3a3a6a,#2a2a4a);padding:1.5rem 2rem;text-align:center;">
+        <h1 style="color:#fff;margin:0;font-size:1.3rem;">${subject}</h1>
+        <p style="color:#aaaaff;margin:0.5rem 0 0;font-size:0.9rem;">Reference #${commissionId}</p>
+      </div>
+      <div style="padding:1.5rem 2rem;color:#ccc;">
+        <p style="margin:0 0 1rem;">Hi <strong style="color:#fff;">${safeName}</strong>,</p>
+        <p style="margin:0 0 1.5rem;">${message}</p>
+        <table style="width:100%;border-collapse:collapse;">
+          <tr><td style="padding:0.5rem 0;color:#888;width:110px;">Type</td><td style="padding:0.5rem 0;color:#fff;">${typeLabel}</td></tr>
+          <tr><td style="padding:0.5rem 0;color:#888;">Status</td><td style="padding:0.5rem 0;color:#aaaaff;font-weight:bold;">${status.replace('_', ' ')}</td></tr>
+        </table>
+        <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
+          <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
+            💬 <strong style="color:#fff;">You can reply to this EMail</strong> — any questions/additions/cancellations etc. will come straight to me!
+          </p>
+        </div>
+      </div>
+    </div>
+    <p style="text-align:center;color:#666;font-size:0.75rem;margin-top:1rem;">Slogoc Commissions</p>
+  </div>
+</body></html>`
+            })
+        });
+    } catch (err) {
+        console.error('Failed to send status update email:', err.message);
     }
 }
 
@@ -427,6 +506,17 @@ export async function onRequestPatch({ request, env }) {
             return new Response(JSON.stringify({ error: 'Commission not found' }), {
                 status: 404,
                 headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        // Send threaded status update email to client if status changed
+        if (status !== undefined) {
+            await sendStatusUpdateEmail(env, {
+                name:            result.name,
+                email:           result.email,
+                commissionId:    result.id,
+                status:          result.status,
+                commission_type: result.commission_type,
             });
         }
 
