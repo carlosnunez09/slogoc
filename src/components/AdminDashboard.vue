@@ -107,11 +107,13 @@ async function downloadAll(commission) {
 // ─── Edit State ─────────────────────────────────────────────────────────────
 const editingId = ref(null);
 const editCaption = ref('');
+const editDisplayCaption = ref('');
 const editTags = ref('');
 
 function startEdit(art) {
   editingId.value = art.id;
   editCaption.value = art.caption || '';
+  editDisplayCaption.value = art.display_caption || '';
   editTags.value = Array.isArray(art.tags) ? art.tags.join(', ') : '';
 }
 
@@ -125,11 +127,12 @@ async function saveEdit(art) {
     const res = await fetch(`/api/art?id=${art.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
-      body: JSON.stringify({ caption: editCaption.value, tags: tagsArray })
+      body: JSON.stringify({ caption: editCaption.value, display_caption: editDisplayCaption.value, tags: tagsArray })
     });
     if (!res.ok) throw new Error((await res.json()).error);
     // Update in place
     art.caption = editCaption.value;
+    art.display_caption = editDisplayCaption.value;
     art.tags = tagsArray;
     editingId.value = null;
   } catch (e) {
@@ -244,6 +247,7 @@ const handleArtFileChange = (e) => {
       file,
       previewUrl: URL.createObjectURL(file),
       caption: '',
+      display_caption: '',
       tags: '',
       status: 'pending', // pending | watermarking | uploading | done | error
       error: ''
@@ -324,6 +328,7 @@ const publishAll = async () => {
       const formData = new FormData();
       formData.append('image', watermarkedBlob, item.file.name);
       formData.append('caption', item.caption);
+      formData.append('display_caption', item.display_caption || '');
       const tagsArray = item.tags.split(/[\n,]+/).map(t => t.trim()).filter(t => t.length > 0);
       formData.append('tags', JSON.stringify(tagsArray));
 
@@ -407,6 +412,7 @@ const filteredArtList = computed(() => {
   const q = artSearch.value.toLowerCase();
   return artList.value.filter(a =>
     a.caption?.toLowerCase().includes(q) ||
+    a.display_caption?.toLowerCase().includes(q) ||
     a.tags?.some(t => t.toLowerCase().includes(q))
   );
 });
@@ -534,7 +540,8 @@ function renderMarkdown(text) {
               <img :src="item.previewUrl" :alt="item.file.name" class="staged-thumb" />
               <div class="staged-info">
                 <span class="staged-filename">{{ item.file.name }}</span>
-                <input class="edit-input" v-model="item.caption" placeholder="Caption (optional)" :disabled="item.status !== 'pending' && item.status !== 'error'" />
+                <input class="edit-input" v-model="item.caption" placeholder="Title (admin only, optional)" :disabled="item.status !== 'pending' && item.status !== 'error'" />
+                <input class="edit-input" v-model="item.display_caption" placeholder="Caption (shown to visitors, optional)" :disabled="item.status !== 'pending' && item.status !== 'error'" />
                 <input class="edit-input" v-model="item.tags" placeholder="Tags: e.g. 2026, Comics" :disabled="item.status !== 'pending' && item.status !== 'error'" />
                 <span v-if="item.status === 'error'" class="staged-error">⚠ {{ item.error }}</span>
               </div>
@@ -556,7 +563,7 @@ function renderMarkdown(text) {
 
           <!-- Search + view toggle toolbar -->
           <div class="list-toolbar">
-            <input v-model="artSearch" class="search-input" placeholder="Filter by caption or tag…" />
+            <input v-model="artSearch" class="search-input" placeholder="Filter by title, caption, or tag…" />
             <div class="view-toggle">
               <button :class="{ active: artViewMode === 'list' }" @click="artViewMode = 'list'">☰ List</button>
               <button :class="{ active: artViewMode === 'grid' }" @click="artViewMode = 'grid'">⊞ Grid</button>
@@ -572,7 +579,7 @@ function renderMarkdown(text) {
               <div v-for="art in filteredArtList" :key="art.id" class="art-grid-item" @click="startEdit(art)">
                 <img :src="art.url" :alt="art.caption" />
                 <div class="art-grid-overlay">
-                  <span>{{ art.caption || '(no caption)' }}</span>
+                  <span>{{ art.caption || '(no title)' }}</span>
                   <button class="delete-btn-sm" @click.stop="deleteArt(art.id)">🗑</button>
                 </div>
               </div>
@@ -585,13 +592,15 @@ function renderMarkdown(text) {
                 <div class="list-item-info">
                   <!-- View mode -->
                   <template v-if="editingId !== art.id">
-                    <span class="list-item-title">{{ art.caption || '(no caption)' }}</span>
+                    <span class="list-item-title">{{ art.caption || '(no title)' }}</span>
+                    <span v-if="art.display_caption" class="list-item-meta">Caption: {{ art.display_caption }}</span>
                     <span class="list-item-meta">ID: {{ art.id }} · {{ art.tags?.join(', ') || 'no tags' }}</span>
                     <span class="list-item-meta">{{ art.filename }}</span>
                   </template>
                   <!-- Edit mode -->
                   <template v-else>
-                    <input class="edit-input" v-model="editCaption" placeholder="Caption..." />
+                    <input class="edit-input" v-model="editCaption" placeholder="Title (admin only)..." />
+                    <input class="edit-input" v-model="editDisplayCaption" placeholder="Caption (shown to visitors)..." />
                     <input class="edit-input" v-model="editTags" placeholder="Tags (comma separated)" />
                     <div class="edit-actions">
                       <button class="save-btn" @click="saveEdit(art)">Save</button>
@@ -811,7 +820,7 @@ function renderMarkdown(text) {
       <button class="lightbox-close" @click="closeLightbox">✕</button>
       <button class="lightbox-nav lightbox-prev" @click="lightboxPrev" :disabled="lightbox.index === 0">‹</button>
       <div class="lightbox-img-wrap">
-        <img :src="imageUrl(lightbox.images[lightbox.index])" class="lightbox-img" />
+        <img :src="imageUrl(lightbox.images[lightbox.index])" class="lightbox-img" alt="Reference image" />
         <div class="lightbox-counter">{{ lightbox.index + 1 }} / {{ lightbox.images.length }}</div>
         <a :href="imageUrl(lightbox.images[lightbox.index])" :download="lightbox.images[lightbox.index].split('/').pop()" class="lightbox-download-btn">⬇ Download</a>
       </div>

@@ -7,13 +7,15 @@ Issues pulled from GitHub. Grouped by area.
 ## Gallery / Images
 
 ### [#9 + #11] Rename captions → titles; add new caption field
-- [ ] The existing DB `captions` field becomes **Title** — for admin reference only, never displayed on the frontend
-  - Do not rename the DB column — map it to `title` on the frontend only
-- [ ] Add a **new `caption` field** per image
-  - Either add a new `caption` DB column via migration, OR handle it another way — decide which is safer before touching the DB
-- [ ] **Titles never display** anywhere on the site (not home, not gallery) — admin eyes only
-- [ ] **Captions display on the frontend** — show only if one exists for that image (conditional render)
-- [ ] Admin panel should show **two text boxes per image**: `Title` (maps to DB `captions`, reference only) and `Caption` (new field, shown to visitors)
+- [x] DB `caption` column = **Title** (admin reference only, never shown to visitors)
+- [x] New `display_caption` DB column added via `add_display_caption.sql` migration
+- [x] **Titles never display** on home, gallery, or modal — admin eyes only
+- [x] **`display_caption` shown to visitors** conditionally (only if set) in gallery, home, and modal
+- [x] Admin panel: two inputs per image — "Title (admin only)" and "Caption (shown to visitors)"
+- [x] Upload, PATCH API, and staging queue all updated to handle both fields
+- ⚠️ **Action required**: run migration on local + remote D1:
+  - Local: `wrangler d1 execute slogoc-db --local --file=add_display_caption.sql`
+  - Remote: `wrangler d1 execute slogoc-db --remote --file=add_display_caption.sql`
 
 ---
 

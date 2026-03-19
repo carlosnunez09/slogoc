@@ -19,6 +19,7 @@ export async function onRequestPost({ request, env }) {
         const formData = await request.formData();
         const file = formData.get('image');
         const caption = formData.get('caption') || '';
+        const display_caption = formData.get('display_caption') || '';
         const tags = formData.get('tags') || '[]'; // JSON array string
 
         if (!file) {
@@ -57,8 +58,8 @@ export async function onRequestPost({ request, env }) {
 
         // 2. Insert into D1 Database
         const result = await env.DB.prepare(
-            'INSERT INTO Artworks (filename, caption, tags) VALUES (?, ?, ?) RETURNING *'
-        ).bind(filename, caption, tags).first();
+            'INSERT INTO Artworks (filename, caption, display_caption, tags) VALUES (?, ?, ?, ?) RETURNING *'
+        ).bind(filename, caption, display_caption, tags).first();
 
         return new Response(JSON.stringify(result), {
             headers: { 'Content-Type': 'application/json' },

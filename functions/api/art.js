@@ -102,11 +102,11 @@ export async function onRequestPatch({ request, env }) {
             return new Response(JSON.stringify({ error: 'ID is required' }), { status: 400 });
         }
 
-        const { caption, tags } = await request.json();
+        const { caption, display_caption, tags } = await request.json();
 
         const result = await env.DB.prepare(
-            'UPDATE Artworks SET caption = ?, tags = ? WHERE id = ? RETURNING *'
-        ).bind(caption ?? '', JSON.stringify(tags ?? []), id).first();
+            'UPDATE Artworks SET caption = ?, display_caption = ?, tags = ? WHERE id = ? RETURNING *'
+        ).bind(caption ?? '', display_caption ?? '', JSON.stringify(tags ?? []), id).first();
 
         if (!result) {
             return new Response(JSON.stringify({ error: 'Artwork not found' }), { status: 404 });

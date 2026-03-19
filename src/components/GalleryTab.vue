@@ -52,7 +52,7 @@ const allArt = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
   if (q) {
     filtered = filtered.filter(art => {
-      const inCaption = art.caption?.toLowerCase().includes(q);
+      const inCaption = art.display_caption?.toLowerCase().includes(q);
       const inTags = art.tags?.some(t => t.toLowerCase().includes(q));
       return inCaption || inTags;
     });
@@ -94,7 +94,7 @@ const availableTags = computed(() => {
       
       // Must match search
       if (q) {
-        const inCaption = art.caption?.toLowerCase().includes(q);
+        const inCaption = art.display_caption?.toLowerCase().includes(q);
         const inTags = art.tags?.some(t => t.toLowerCase().includes(q));
         if (!inCaption && !inTags) return false;
       }
@@ -245,7 +245,7 @@ function clearTags() {
               <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" />
             </div>
             <div class="art-caption-area">
-              <p v-if="art.caption" class="art-caption">{{ art.caption }}</p>
+              <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>
               <div class="art-tags">
                 <span
                   v-for="tag in art.tags"

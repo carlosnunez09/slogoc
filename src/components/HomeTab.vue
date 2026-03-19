@@ -104,7 +104,7 @@ const recentArt = computed(() => {
             <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" />
           </div>
           <div class="art-caption-area">
-            <p v-if="art.caption" class="art-caption">{{ art.caption }}</p>
+            <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>
             <div class="art-tags">
               <span v-for="tag in art.tags" :key="tag" class="art-tag">#{{ tag }}</span>
             </div>
