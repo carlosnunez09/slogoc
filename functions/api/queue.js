@@ -11,7 +11,7 @@ export async function onRequestGet({ request, env }) {
             SELECT id, name, commission_type, status, created_at 
             FROM Commissions 
             WHERE status IN ('pending', 'accepted', 'in_progress')
-            ORDER BY created_at DESC
+            ORDER BY created_at ASC
         `;
 
         const stmt = env.DB.prepare(query);

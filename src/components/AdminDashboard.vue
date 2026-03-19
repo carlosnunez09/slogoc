@@ -63,7 +63,6 @@ const commissionsError = ref('');
 const commissionsFilter = ref('all');
 const expandedCommission = ref(null);
 const savingCommission = ref(null);
-const pendingDecline = ref(null); // id of commission awaiting decline confirm
 
 // ─── Lightbox State ──────────────────────────────────────────────────────────
 const lightbox = ref({ open: false, images: [], index: 0 });
@@ -714,14 +713,10 @@ function renderMarkdown(text) {
               <div class="commission-header-right">
                 <!-- Quick action buttons -->
                 <div class="commission-quick-actions" @click.stop>
-                  <button v-if="c.status === 'pending'" class="qa-btn accept" @click.stop="quickStatus(c, 'accepted')" :disabled="savingCommission === c.id">Accept</button>
                   <template v-if="c.status === 'pending'">
+                    <button class="qa-btn accept" @click.stop="quickStatus(c, 'accepted')" :disabled="savingCommission === c.id">Accept</button>
                     <span class="qa-divider">|</span>
-                    <button v-if="pendingDecline !== c.id" class="qa-btn decline" @click.stop="pendingDecline = c.id" :disabled="savingCommission === c.id">Decline</button>
-                    <template v-else>
-                      <button class="qa-btn decline-confirm" @click.stop="quickStatus(c, 'declined'); pendingDecline = null" :disabled="savingCommission === c.id">Sure?</button>
-                      <button class="qa-btn decline-cancel" @click.stop="pendingDecline = null">✕</button>
-                    </template>
+                    <button class="qa-btn decline" @click.stop="quickStatus(c, 'declined')" :disabled="savingCommission === c.id">Deny</button>
                   </template>
                   <button v-if="c.status === 'accepted'" class="qa-btn progress" @click.stop="quickStatus(c, 'in_progress')" :disabled="savingCommission === c.id">▶ Start</button>
                   <button v-if="c.status === 'in_progress'" class="qa-btn complete" @click.stop="quickStatus(c, 'completed')" :disabled="savingCommission === c.id">✓ Done</button>
@@ -1308,20 +1303,6 @@ function renderMarkdown(text) {
 }
 .qa-btn.decline:hover:not(:disabled) { color: #ff7777; border-color: rgba(200,40,40,0.5); background: rgba(200,40,40,0.12); }
 
-.qa-btn.decline-confirm {
-  background: rgba(200,40,40,0.25);
-  color: #ff7777;
-  border-color: rgba(200,40,40,0.6);
-}
-.qa-btn.decline-confirm:hover:not(:disabled) { background: rgba(200,40,40,0.4); }
-
-.qa-btn.decline-cancel {
-  background: transparent;
-  color: #888;
-  border-color: #444;
-  padding: 0.25rem 0.4rem;
-}
-.qa-btn.decline-cancel:hover { color: #fff; border-color: #666; }
 
 .qa-btn.undo {
   background: transparent;

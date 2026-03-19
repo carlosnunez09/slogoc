@@ -48,13 +48,11 @@ Issues pulled from GitHub. Grouped by area.
 ## Commission Queue (Admin)
 
 ### [#18] Flip queue order — oldest first
-- [ ] Change the commission queue sort order so **oldest submissions appear at the top** (first to be completed)
-  - Currently newest-first; reverse to oldest-first
+- [x] Changed `ORDER BY created_at ASC` in both `queue.js` and `commissions.js`
 
 ### [#22] Remove double-confirmation on decline
-- [ ] Remove the second authorization step when declining a commission
-- [ ] Keep only **Accept** and **Deny** buttons — no "are you sure?" secondary confirm
-  - The undo button covers any accidental denials
+- [x] Replaced two-step decline flow with single Accept / Deny buttons
+- [x] Undo button remains for reversals
 
 ---
 
@@ -65,8 +63,7 @@ Issues pulled from GitHub. Grouped by area.
   - This update should attach to / continue their existing receipt email chain
 
 ### [#14] Update receipt email copy
-- [ ] Change the text after `"You can reply to this EMail."` to:
-  > `"you can reply to this EMail ,any questions/additions/cancellations etc. will come straight to me!"`
+- [x] Updated email copy to: "You can reply to this EMail — any questions/additions/cancellations etc. will come straight to me!"
 
 ### [#15] Fix receipt mobile formatting
 - [ ] On **both** the admin receipt and the client receipt, fix the `"Description"` tag and its content being too close together on mobile

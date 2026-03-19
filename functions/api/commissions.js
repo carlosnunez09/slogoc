@@ -105,7 +105,7 @@ async function sendEmails(env, { name, email, commission_type, description, pric
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
             <p style="color:#aaa;font-size:0.85rem;margin:0 0 0.6rem;">I'll review your request and get back to you soon.</p>
             <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
-              💬 <strong style="color:#fff;">You can reply directly to this email</strong> with any questions — it goes straight to me.
+              💬 <strong style="color:#fff;">You can reply to this EMail</strong> — any questions/additions/cancellations etc. will come straight to me!
             </p>
         </div>
       </div>
@@ -339,10 +339,10 @@ export async function onRequestGet({ request, env }) {
         let params = [];
 
         if (statusFilter) {
-            query = 'SELECT * FROM Commissions WHERE status = ? ORDER BY created_at DESC';
+            query = 'SELECT * FROM Commissions WHERE status = ? ORDER BY created_at ASC';
             params = [statusFilter];
         } else {
-            query = 'SELECT * FROM Commissions ORDER BY created_at DESC';
+            query = 'SELECT * FROM Commissions ORDER BY created_at ASC';
         }
 
         const stmt = env.DB.prepare(query);
