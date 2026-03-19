@@ -63,6 +63,7 @@ const commissionsError = ref('');
 const commissionsFilter = ref('all');
 const expandedCommission = ref(null);
 const savingCommission = ref(null);
+const pendingAction = ref(null); // { id, type: 'accept' | 'deny' }
 
 // ─── Lightbox State ──────────────────────────────────────────────────────────
 const lightbox = ref({ open: false, images: [], index: 0 });
@@ -714,9 +715,23 @@ function renderMarkdown(text) {
                 <!-- Quick action buttons -->
                 <div class="commission-quick-actions" @click.stop>
                   <template v-if="c.status === 'pending'">
-                    <button class="qa-btn accept" @click.stop="quickStatus(c, 'accepted')" :disabled="savingCommission === c.id">Accept</button>
-                    <span class="qa-divider">|</span>
-                    <button class="qa-btn decline" @click.stop="quickStatus(c, 'declined')" :disabled="savingCommission === c.id">Deny</button>
+                    <!-- Initial buttons -->
+                    <template v-if="pendingAction?.id !== c.id">
+                      <button class="qa-btn accept" @click.stop="pendingAction = { id: c.id, type: 'accept' }" :disabled="savingCommission === c.id">Accept</button>
+                      <span class="qa-divider">|</span>
+                      <button class="qa-btn decline" @click.stop="pendingAction = { id: c.id, type: 'deny' }" :disabled="savingCommission === c.id">Deny</button>
+                    </template>
+                    <!-- Confirmation row -->
+                    <template v-else>
+                      <span class="qa-confirm-label" :class="pendingAction.type">{{ pendingAction.type === 'accept' ? 'Accept?' : 'Deny?' }}</span>
+                      <button
+                        class="qa-btn"
+                        :class="pendingAction.type === 'accept' ? 'confirm-accept' : 'confirm-deny'"
+                        @click.stop="quickStatus(c, pendingAction.type === 'accept' ? 'accepted' : 'declined'); pendingAction = null"
+                        :disabled="savingCommission === c.id"
+                      >Yes</button>
+                      <button class="qa-btn confirm-cancel" @click.stop="pendingAction = null">No</button>
+                    </template>
                   </template>
                   <button v-if="c.status === 'accepted'" class="qa-btn progress" @click.stop="quickStatus(c, 'in_progress')" :disabled="savingCommission === c.id">▶ Start</button>
                   <button v-if="c.status === 'in_progress'" class="qa-btn complete" @click.stop="quickStatus(c, 'completed')" :disabled="savingCommission === c.id">✓ Done</button>
@@ -1289,6 +1304,36 @@ function renderMarkdown(text) {
   border-color: rgba(40,160,40,0.4);
 }
 .qa-btn.accept:hover:not(:disabled) { background: rgba(40,160,40,0.3); }
+
+/* Confirmation buttons */
+.qa-confirm-label {
+  font-size: 0.75rem;
+  font-weight: bold;
+  white-space: nowrap;
+}
+.qa-confirm-label.accept { color: #5ddd5d; }
+.qa-confirm-label.deny   { color: #ff7777; }
+
+.qa-btn.confirm-accept {
+  background: rgba(40,160,40,0.25);
+  color: #5ddd5d;
+  border-color: rgba(40,160,40,0.6);
+}
+.qa-btn.confirm-accept:hover:not(:disabled) { background: rgba(40,160,40,0.4); }
+
+.qa-btn.confirm-deny {
+  background: rgba(200,40,40,0.25);
+  color: #ff7777;
+  border-color: rgba(200,40,40,0.6);
+}
+.qa-btn.confirm-deny:hover:not(:disabled) { background: rgba(200,40,40,0.4); }
+
+.qa-btn.confirm-cancel {
+  background: transparent;
+  color: #888;
+  border-color: #444;
+}
+.qa-btn.confirm-cancel:hover { color: #ccc; border-color: #666; }
 
 .qa-divider {
   color: #444;
