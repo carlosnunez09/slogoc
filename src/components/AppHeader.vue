@@ -62,10 +62,10 @@ function navClick(tab) {
   position: relative;
   width: 100%;
   height: 100px;
-  background-image: url('../assets/profileImages/Slogoc Background.jpeg');
+  background-image: url('../assets/profileImages/slogoc Background.png');
   background-size: cover;
-  background-position: center;
-  background-attachment: fixed;
+  background-position: top center;
+  background-repeat: no-repeat;
   z-index: 1;
 }
 
