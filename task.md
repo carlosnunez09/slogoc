@@ -35,8 +35,9 @@ Issues pulled from GitHub. Grouped by area.
 - [x] When no type is selected, show `$-` for all prices
 
 ### [#17] Rename name field
-- [ ] Change label `"Your Name"` → `"Nickname/Username"` on the commission form
-- [ ] add frop box taht asks the user what what the username is for under the username tab under it
+- [x] Change label `"Your Name"` → `"Nickname/Username"` on the commission form
+- [x] Added platform dropdown below username input (Instagram, Twitter/X, Toyhouse, DeviantArt, Furaffinity, Bluesky, Tumblr, Discord, Other)
+- [x] Platform shown in review step and both receipt emails
 
 ### [#16] Remove optional contact field
 - [x] Removed Discord field from commission form
@@ -68,8 +69,9 @@ Issues pulled from GitHub. Grouped by area.
 - [x] Updated email copy to: "You can reply to this EMail — any questions/additions/cancellations etc. will come straight to me!"
 
 ### [#15] Fix receipt mobile formatting
-- [ ] On **both** the admin receipt and the client receipt, fix the `"Description"` tag and its content being too close together on mobile
-  - Start category results on a **new line** below the label
+- [x] Client receipt: Description uses `colspan="2"` block layout (label on top, content below)
+- [x] Owner notification: Description uses same `colspan="2"` block layout
+- [x] Both emails: removed two-column side-by-side for Description
 
 ---
 
@@ -96,16 +98,16 @@ Issues pulled from GitHub. Grouped by area.
   - Fixed via `scrollbar-gutter: stable` on `html` in `style.css`
 
 ### [#20] Fix page refresh resetting to home
-- [x] Refreshing the page always navigates back to the home section regardless of which tab/section the user was on
-  - Fixed via URL hash persistence in `MainLayout.vue`
+- [x] Refreshing the page always navigates back to the home section regardless of which tab/section the user was on {cm:2026-03-18}
+  - Fixed via URL hash persistence in `MainLayout.vue` {cm:2026-03-18}
 
----
+--- {cm:2026-03-18}
 
-## Blocked / Waiting
+## Blocked / Waiting {cm:2026-03-18}
 
-### [#23] Replace top background image
-- **Blocked — waiting on user to provide new image**
-- When ready, the `div.top-tab` area dimensions are approximately:
-  - **Desktop:** full viewport width × ~40–60vh height; target a **16:9** or **3:1** wide banner ratio (e.g. `1920×640px`) — content is centered so safe zone is the middle ~60%
-  - **Mobile:** same div collapses to ~100vw × ~30–40vh; use a **4:3** or **1:1** crop-safe center for the focal point so nothing important is cut off at narrow widths
-  - Recommended deliverable: single image `1920×640px` with the main subject centered in the middle third (safe for both desktop and mobile cropping)
+### [#23] Replace top background image {cm:2026-03-18}
+- **Blocked — waiting on user to provide new image** {cm:2026-03-18}
+- When ready, the `div.top-tab` area dimensions are approximately: {cm:2026-03-18}
+  - **Desktop:** full viewport width × ~40–60vh height; target a **16:9** or **3:1** wide banner ratio (e.g. `1920×640px`) — content is centered so safe zone is the middle ~60% {cm:2026-03-18}
+  - **Mobile:** same div collapses to ~100vw × ~30–40vh; use a **4:3** or **1:1** crop-safe center for the focal point so nothing important is cut off at narrow widths {cm:2026-03-18}
+  - Recommended deliverable: single image `1920×640px` with the main subject centered in the middle third (safe for both desktop and mobile cropping) {cm:2026-03-18}

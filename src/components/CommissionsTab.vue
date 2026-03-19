@@ -60,8 +60,14 @@ const submitError = ref('');
 const commissionId = ref(null);
 const tosAgreed = ref(false);
 
+const usernamePlatforms = [
+  'Instagram', 'Twitter / X', 'Toyhouse', 'DeviantArt', 'Furaffinity',
+  'Bluesky', 'Tumblr', 'Discord', 'Other',
+];
+
 const form = ref({
   name: '',
+  name_platform: '',
   email: '',
   commission_style: '',
   commission_size: '',
@@ -167,6 +173,7 @@ async function submitCommission() {
   try {
     const formData = new FormData();
     formData.append('name', form.value.name.trim());
+    if (form.value.name_platform) formData.append('name_platform', form.value.name_platform);
     formData.append('email', form.value.email.trim());
     formData.append('commission_type', `${selectedStyleLabel.value} - ${selectedSizeLabel.value}`);
     formData.append('description', form.value.description.trim());
@@ -201,6 +208,7 @@ function resetForm() {
   referenceImages.value.forEach(img => URL.revokeObjectURL(img.preview));
   form.value = {
     name: '',
+    name_platform: '',
     email: '',
     commission_style: '',
     commission_size: '',
@@ -348,9 +356,13 @@ watch(() => form.value.commission_style, () => {
           </div>
 
           <div class="form-field">
-            <label for="comm-name">Name <span class="required">*</span></label>
-            <input type="text" id="comm-name" v-model="form.name" placeholder="Your name" maxlength="100" :class="{ 'input-error': validationErrors.name }" />
+            <label for="comm-name">Nickname / Username <span class="required">*</span></label>
+            <input type="text" id="comm-name" v-model="form.name" placeholder="Your username or nickname" maxlength="100" :class="{ 'input-error': validationErrors.name }" />
             <span v-if="validationErrors.name" class="field-error">{{ validationErrors.name }}</span>
+            <select id="comm-name-platform" v-model="form.name_platform" class="platform-select">
+              <option value="" disabled>Where is this username from? (optional)</option>
+              <option v-for="p in usernamePlatforms" :key="p" :value="p">{{ p }}</option>
+            </select>
           </div>
 
           <div class="form-field">
@@ -442,7 +454,7 @@ watch(() => form.value.commission_style, () => {
         <h2 class="panel-title">Review Your Request</h2>
 
         <div class="review-card">
-          <div class="review-row"><span class="review-label">Name</span><span class="review-value">{{ form.name }}</span></div>
+          <div class="review-row"><span class="review-label">Username</span><span class="review-value">{{ form.name }}{{ form.name_platform ? ` (${form.name_platform})` : '' }}</span></div>
           <div class="review-row"><span class="review-label">Email</span><span class="review-value">{{ form.email }}</span></div>
           <div class="review-row"><span class="review-label">Type</span><span class="review-value">{{ selectedStyleLabel }}</span></div>
           <div class="review-row"><span class="review-label">Size</span><span class="review-value">{{ selectedSizeLabel }}</span></div>
@@ -802,6 +814,12 @@ watch(() => form.value.commission_style, () => {
 
 .form-field select {
   cursor: pointer;
+}
+
+.platform-select {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.6);
 }
 
 .input-error {

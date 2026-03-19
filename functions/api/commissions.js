@@ -33,7 +33,7 @@ function escHtml(str) {
  * - Notification to the owner
  * Fails silently if resend is not configured.
  */
-async function sendEmails(env, { name, email, commission_type, description, price, commissionId, discord }) {
+async function sendEmails(env, { name, name_platform, email, commission_type, description, price, commissionId, discord }) {
     try {
         if (!env.RESEND_API_KEY) {
             console.log('RESEND_API_KEY not set — skipping email.');
@@ -47,6 +47,7 @@ async function sendEmails(env, { name, email, commission_type, description, pric
 
         // Safe (HTML-escaped) versions of all user-supplied fields
         const safeName = escHtml(name);
+        const safePlatform = name_platform ? escHtml(name_platform) : null;
         const safeEmail = escHtml(email);
         const safeDiscord = discord ? escHtml(discord) : null;
         const safeDescPreview = escHtml(descPreview);
@@ -101,9 +102,13 @@ async function sendEmails(env, { name, email, commission_type, description, pric
         <p style="margin:0 0 1rem;">Hi <strong style="color:#fff;">${safeName}</strong>,</p>
         <p style="margin:0 0 1.5rem;">Thank you for your commission request! Here's a summary:</p>
         <table style="width:100%;border-collapse:collapse;">
-          <tr><td style="padding:0.5rem 0;color:#888;width:110px;">Type</td><td style="padding:0.5rem 0;color:#fff;">${typeLabel}</td></tr>
+          <tr><td style="padding:0.5rem 0;color:#888;width:110px;">Username</td><td style="padding:0.5rem 0;color:#fff;">${safeName}${safePlatform ? ` <span style="color:#888;font-size:0.85em;">(${safePlatform})</span>` : ''}</td></tr>
+          <tr><td style="padding:0.5rem 0;color:#888;">Type</td><td style="padding:0.5rem 0;color:#fff;">${typeLabel}</td></tr>
           <tr><td style="padding:0.5rem 0;color:#888;">Price</td><td style="padding:0.5rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
-          <tr><td style="padding:0.5rem 0;color:#888;vertical-align:top;">Description</td><td style="padding:0.5rem 0;color:#ddd;">${safeDescPreview}</td></tr>
+          <tr><td colspan="2" style="padding:0.5rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Description</div>
+            <div style="color:#ddd;">${safeDescPreview}</div>
+          </td></tr>
         </table>
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
             <p style="color:#aaa;font-size:0.85rem;margin:0 0 0.6rem;">I'll review your request and get back to you soon.</p>
@@ -164,12 +169,14 @@ async function sendEmails(env, { name, email, commission_type, description, pric
       </div>
       <div style="padding:1.5rem 2rem;color:#ccc;">
         <table style="width:100%;border-collapse:collapse;">
-          <tr><td style="padding:0.4rem 0;color:#888;width:110px;">Name</td><td style="padding:0.4rem 0;color:#fff;">${safeName}</td></tr>
+          <tr><td style="padding:0.4rem 0;color:#888;width:110px;">Username</td><td style="padding:0.4rem 0;color:#fff;">${safeName}${safePlatform ? ` <span style="color:#888;font-size:0.85em;">(${safePlatform})</span>` : ''}</td></tr>
           <tr><td style="padding:0.4rem 0;color:#888;">Reply-to</td><td style="padding:0.4rem 0;color:#aaaaff;">${safeEmail}</td></tr>
-          ${safeDiscord ? `<tr><td style="padding:0.4rem 0;color:#888;">Discord</td><td style="padding:0.4rem 0;color:#fff;">${safeDiscord}</td></tr>` : ''}
           <tr><td style="padding:0.4rem 0;color:#888;">Type</td><td style="padding:0.4rem 0;color:#fff;">${typeLabel}</td></tr>
           <tr><td style="padding:0.4rem 0;color:#888;">Price</td><td style="padding:0.4rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
-          <tr><td style="padding:0.4rem 0;color:#888;vertical-align:top;">Description</td><td style="padding:0.4rem 0;color:#ddd;">${safeDescription}</td></tr>
+          <tr><td colspan="2" style="padding:0.4rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Description</div>
+            <div style="color:#ddd;">${safeDescription}</div>
+          </td></tr>
         </table>
         <div style="margin-top:1.5rem;text-align:center;">
           <a href="https://slogoc.com/#admin" style="background:#aaaaff;color:#111;padding:0.7rem 1.5rem;border-radius:6px;text-decoration:none;font-weight:bold;">View in Admin Dashboard</a>
@@ -292,6 +299,7 @@ export async function onRequestPost({ request, env }) {
         const formData = await request.formData();
 
         const name = formData.get('name');
+        const name_platform = formData.get('name_platform') || '';
         const email = formData.get('email');
         const discord = formData.get('discord');
         const commission_type = formData.get('commission_type');
@@ -386,7 +394,7 @@ export async function onRequestPost({ request, env }) {
 
         // --- Send emails (receipt to user + notification to owner) ---
         await sendEmails(env, {
-            name, email, discord, commission_type, description, price, commissionId
+            name, name_platform, email, discord, commission_type, description, price, commissionId
         });
 
         return new Response(JSON.stringify({
