@@ -642,11 +642,19 @@ function renderMarkdown(text) {
           <template v-else>
             <!-- Grid view -->
             <div v-if="artViewMode === 'grid'" class="art-grid-admin">
-              <div v-for="art in filteredArtList" :key="art.id" class="art-grid-item" @click="startEdit(art)">
-                <img :src="art.url" :alt="art.caption" />
-                <div class="art-grid-overlay">
-                  <span>{{ art.caption || '(no title)' }}</span>
-                  <button class="delete-btn-sm" @click.stop="deleteArt(art.id)">🗑</button>
+              <div v-for="art in filteredArtList" :key="art.id" class="art-grid-card">
+                <div class="art-grid-img-wrap" @click="startEdit(art)">
+                  <img :src="art.url" :alt="art.caption" />
+                  <div class="art-grid-overlay">
+                    <span class="grid-overlay-title">{{ art.caption || '(no title)' }}</span>
+                    <span v-if="art.display_caption" class="grid-overlay-caption">{{ art.display_caption }}</span>
+                    <span class="grid-overlay-meta">ID #{{ art.id }}</span>
+                    <span v-if="art.tags?.length" class="grid-overlay-tags">{{ art.tags.join(', ') }}</span>
+                  </div>
+                </div>
+                <div class="art-grid-card-footer">
+                  <span class="grid-card-title">{{ art.caption || '(no title)' }}</span>
+                  <button class="delete-btn-sm" @click="deleteArt(art.id)" title="Delete">🗑</button>
                 </div>
               </div>
             </div>
@@ -1134,49 +1142,90 @@ function renderMarkdown(text) {
 /* ─── Art grid ───────────────────────────────────────────── */
 .art-grid-admin {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 0.7rem;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.8rem;
   margin-bottom: 1rem;
 }
 
-.art-grid-item {
-  position: relative;
+.art-grid-card {
   border-radius: 8px;
   overflow: hidden;
-  cursor: pointer;
+  background: var(--bg-panel);
+  border: 1px solid #444;
+  display: flex;
+  flex-direction: column;
+}
+
+.art-grid-img-wrap {
+  position: relative;
   aspect-ratio: 1;
+  cursor: pointer;
+  overflow: hidden;
   background: var(--bg-lighter);
 }
-.art-grid-item img {
+.art-grid-img-wrap img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
   transition: transform 0.2s;
 }
-.art-grid-item:hover img { transform: scale(1.04); }
+.art-grid-img-wrap:hover img { transform: scale(1.04); }
 
 .art-grid-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(0,0,0,0.65);
+  background: rgba(0,0,0,0.72);
   opacity: 0;
   transition: opacity 0.2s;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.5rem;
-  text-align: center;
+  justify-content: flex-end;
+  gap: 0.2rem;
+  padding: 0.6rem;
+  text-align: left;
 }
-.art-grid-item:hover .art-grid-overlay { opacity: 1; }
+.art-grid-img-wrap:hover .art-grid-overlay { opacity: 1; }
 
-.art-grid-overlay span {
+.grid-overlay-title {
   color: #fff;
-  font-size: 0.75rem;
+  font-size: 0.78rem;
+  font-weight: bold;
   word-break: break-word;
   line-height: 1.3;
+}
+.grid-overlay-caption {
+  color: #ccc;
+  font-size: 0.72rem;
+  word-break: break-word;
+  line-height: 1.2;
+}
+.grid-overlay-meta {
+  color: #aaaaff;
+  font-size: 0.68rem;
+}
+.grid-overlay-tags {
+  color: #888;
+  font-size: 0.68rem;
+  word-break: break-word;
+}
+
+.art-grid-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.5rem;
+  gap: 0.4rem;
+  border-top: 1px solid #333;
+  min-height: 32px;
+}
+.grid-card-title {
+  color: #aaa;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
 }
 
 .delete-btn-sm {
@@ -1746,7 +1795,7 @@ function renderMarkdown(text) {
   }
 
   .art-grid-admin {
-    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
   }
 
   .list-toolbar {
