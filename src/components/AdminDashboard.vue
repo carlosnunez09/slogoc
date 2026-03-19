@@ -404,6 +404,54 @@ const deleteBlog = async (id) => {
   }
 };
 
+// ─── Tag Autocomplete ─────────────────────────────────────────────────────────
+const tagAC = ref({ show: false, context: null, suggestions: [] });
+
+const allKnownTags = computed(() => {
+  const tags = new Set();
+  artList.value.forEach(art => {
+    if (Array.isArray(art.tags)) art.tags.forEach(t => tags.add(t));
+  });
+  return Array.from(tags).sort();
+});
+
+function getPartialTag(value) {
+  const parts = (value || '').split(',');
+  return parts[parts.length - 1].trim().toLowerCase();
+}
+
+function computeTagSuggestions(value) {
+  const partial = getPartialTag(value);
+  if (!partial) return [];
+  const existing = (value || '').split(',').map(t => t.trim().toLowerCase()).slice(0, -1);
+  return allKnownTags.value
+    .filter(t => t.toLowerCase().startsWith(partial) && !existing.includes(t.toLowerCase()))
+    .slice(0, 8);
+}
+
+function onTagInput(value, context) {
+  const suggestions = computeTagSuggestions(value);
+  tagAC.value = { show: suggestions.length > 0, context, suggestions };
+}
+
+function hideTagAC() {
+  tagAC.value.show = false;
+}
+
+function selectStagingTag(tag, item) {
+  const parts = (item.tags || '').split(',');
+  parts[parts.length - 1] = ' ' + tag;
+  item.tags = parts.join(',') + ', ';
+  tagAC.value = { show: false, context: null, suggestions: [] };
+}
+
+function selectEditTag(tag) {
+  const parts = (editTags.value || '').split(',');
+  parts[parts.length - 1] = ' ' + tag;
+  editTags.value = parts.join(',') + ', ';
+  tagAC.value = { show: false, context: null, suggestions: [] };
+}
+
 // ─── Art search + view mode ───────────────────────────────────────────────────
 const artSearch = ref('');
 const artViewMode = ref('list'); // 'list' | 'grid'
@@ -542,7 +590,25 @@ function renderMarkdown(text) {
                 <span class="staged-filename">{{ item.file.name }}</span>
                 <input class="edit-input" v-model="item.caption" placeholder="Title (admin only, optional)" :disabled="item.status !== 'pending' && item.status !== 'error'" />
                 <input class="edit-input" v-model="item.display_caption" placeholder="Caption (shown to visitors, optional)" :disabled="item.status !== 'pending' && item.status !== 'error'" />
-                <input class="edit-input" v-model="item.tags" placeholder="Tags: e.g. 2026, Comics" :disabled="item.status !== 'pending' && item.status !== 'error'" />
+                <div class="tag-ac-wrap">
+                  <input
+                    class="edit-input"
+                    v-model="item.tags"
+                    placeholder="Tags: e.g. 2026, Comics"
+                    :disabled="item.status !== 'pending' && item.status !== 'error'"
+                    @input="onTagInput(item.tags, item.id)"
+                    @focus="onTagInput(item.tags, item.id)"
+                    @blur="hideTagAC"
+                  />
+                  <div v-if="tagAC.show && tagAC.context === item.id" class="tag-ac-dropdown">
+                    <div
+                      v-for="s in tagAC.suggestions"
+                      :key="s"
+                      class="tag-ac-item"
+                      @mousedown.prevent="selectStagingTag(s, item)"
+                    >#{{ s }}</div>
+                  </div>
+                </div>
                 <span v-if="item.status === 'error'" class="staged-error">⚠ {{ item.error }}</span>
               </div>
               <div class="staged-status">
@@ -601,7 +667,24 @@ function renderMarkdown(text) {
                   <template v-else>
                     <input class="edit-input" v-model="editCaption" placeholder="Title (admin only)..." />
                     <input class="edit-input" v-model="editDisplayCaption" placeholder="Caption (shown to visitors)..." />
-                    <input class="edit-input" v-model="editTags" placeholder="Tags (comma separated)" />
+                    <div class="tag-ac-wrap">
+                      <input
+                        class="edit-input"
+                        v-model="editTags"
+                        placeholder="Tags (comma separated)"
+                        @input="onTagInput(editTags, 'edit')"
+                        @focus="onTagInput(editTags, 'edit')"
+                        @blur="hideTagAC"
+                      />
+                      <div v-if="tagAC.show && tagAC.context === 'edit'" class="tag-ac-dropdown">
+                        <div
+                          v-for="s in tagAC.suggestions"
+                          :key="s"
+                          class="tag-ac-item"
+                          @mousedown.prevent="selectEditTag(s)"
+                        >#{{ s }}</div>
+                      </div>
+                    </div>
                     <div class="edit-actions">
                       <button class="save-btn" @click="saveEdit(art)">Save</button>
                       <button class="cancel-btn" @click="cancelEdit">Cancel</button>
@@ -1167,6 +1250,37 @@ function renderMarkdown(text) {
   font-size: 0.85rem;
   width: 100%;
   box-sizing: border-box;
+}
+
+.tag-ac-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.tag-ac-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: #2a2a3a;
+  border: 1px solid var(--accent-base);
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+  z-index: 200;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.tag-ac-item {
+  padding: 0.38rem 0.75rem;
+  color: var(--accent-light);
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.tag-ac-item:hover {
+  background: #3a3a5a;
+  color: #fff;
 }
 
 .edit-actions { display: flex; gap: 0.5rem; margin-top: 0.2rem; }
