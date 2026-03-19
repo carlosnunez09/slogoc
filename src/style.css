@@ -32,6 +32,10 @@ a:hover {
   color: #fff;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   min-width: 320px;

@@ -51,7 +51,7 @@ function typeLabel(type) {
   <div class="main-content queue-page">
     <div class="content-area full-width">
       <h2>Open Commissions Queue</h2>
-      <p class="queue-subtitle">Check the status of your commission using your Order #ID</p>
+      <p class="queue-subtitle">Not sure where you are on the waitlist or the status of your commission? Check here!</p>
       
       <div v-if="loading" style="color: rgba(255,255,255,0.85);">Loading queue...</div>
       <div v-else-if="error" class="error-msg">{{ error }}</div>

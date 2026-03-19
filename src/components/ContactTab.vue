@@ -131,29 +131,6 @@ function reset() {
           </form>
         </div>
 
-        <!-- Social Links -->
-        <div class="social-card">
-          <h3>Find me elsewhere</h3>
-          <div class="contact-methods">
-            <a href="https://instagram.com/slogoc" target="_blank" class="contact-method" @click="haptic()">
-              <strong>Instagram</strong>
-              <span>@slogoc</span>
-            </a>
-            <a href="https://toyhou.se/slogoc" target="_blank" class="contact-method" @click="haptic()">
-              <strong>Toyhouse</strong>
-              <span>slogoc</span>
-            </a>
-            <a href="https://artfight.net/~Slogoc" target="_blank" class="contact-method" @click="haptic()">
-              <strong>Artfight</strong>
-              <span>Slogoc</span>
-            </a>
-            <a href="mailto:slogoc@slogoc.com" class="contact-method" @click="haptic()">
-              <strong>Email</strong>
-              <span>slogoc@slogoc.com</span>
-            </a>
-          </div>
-        </div>
-
       </div>
     </main>
   </div>
@@ -161,16 +138,12 @@ function reset() {
 
 <style scoped>
 .contact-wrap {
-  display: flex;
-  gap: 2rem;
-  align-items: flex-start;
-  max-width: 860px;
+  max-width: 600px;
   margin: 0 auto;
 }
 
 /* ── Contact Form Card ───────────────────────────────────── */
 .contact-card {
-  flex: 1.5;
   background: var(--bg-panel);
   border: 1px solid var(--accent-base);
   border-radius: 10px;
@@ -182,6 +155,7 @@ function reset() {
   color: #fff;
   border-bottom: none;
   padding-bottom: 0;
+  text-align: center;
 }
 
 .contact-subtitle {
@@ -301,68 +275,7 @@ function reset() {
 
 .success-state strong { color: var(--accent-light); }
 
-/* ── Social Card ─────────────────────────────────────────── */
-.social-card {
-  flex: 1;
-  background: var(--bg-panel);
-  border: 1px solid var(--accent-base);
-  border-radius: 10px;
-  padding: 1.5rem;
-}
-
-.social-card h3 {
-  margin: 0 0 1rem;
-  color: #fff;
-  font-size: 1rem;
-  border-bottom: 1px solid var(--bg-lighter);
-  padding-bottom: 0.5rem;
-}
-
-.contact-methods {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-.contact-method {
-  background: var(--bg-lighter);
-  padding: 0.9rem 1rem;
-  border-radius: 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  text-decoration: none;
-  color: inherit;
-  transition: background 0.15s, border-color 0.15s;
-  border: 1px solid transparent;
-}
-
-.contact-method:hover {
-  background: var(--accent-base);
-  border-color: var(--accent-light);
-}
-
-.contact-method strong {
-  color: rgba(255,255,255,0.85);
-  font-size: 0.9rem;
-}
-
-.contact-method span {
-  color: var(--accent-light);
-  font-size: 0.88rem;
-}
-
 /* ── Responsive ──────────────────────────────────────────── */
-@media (max-width: 700px) {
-  .contact-wrap {
-    flex-direction: column;
-  }
-
-  .contact-card,
-  .social-card {
-    width: 100%;
-  }
-}
 
 @media (max-width: 480px) {
   .contact-card {
@@ -372,12 +285,6 @@ function reset() {
   .contact-btn {
     align-self: stretch;
     text-align: center;
-  }
-
-  .contact-method {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.2rem;
   }
 }
 </style>

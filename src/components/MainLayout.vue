@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, watch, onMounted, onUnmounted } from 'vue';
 
 import AppHeader from './AppHeader.vue';
 import HomeTab from './HomeTab.vue';
@@ -10,7 +10,32 @@ import ContactTab from './ContactTab.vue';
 import AdminDashboard from './AdminDashboard.vue';
 import ArtModal from './ArtModal.vue';
 
-const activeTab = ref('home');
+const VALID_TABS = ['home', 'gallery', 'commissions', 'queue', 'contact', 'admin'];
+
+function tabFromHash() {
+  const hash = window.location.hash.replace('#', '');
+  return VALID_TABS.includes(hash) ? hash : 'home';
+}
+
+const activeTab = ref(tabFromHash());
+
+watch(activeTab, (tab) => {
+  if (tab === 'home') {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  } else {
+    window.location.hash = tab;
+  }
+});
+
+const onHashChange = () => { activeTab.value = tabFromHash(); };
+
+onMounted(() => {
+  window.addEventListener('hashchange', onHashChange);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('hashchange', onHashChange);
+});
 const selectedImage = ref(null);
 
 function openModal(art) {

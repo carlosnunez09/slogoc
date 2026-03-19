@@ -35,13 +35,23 @@ const commissionsArt = computed(() => {
 });
 
 // ─── Commission Types & Pricing ─────────────────────────────────────────────
-const commissionTypes = [
-  { value: 'headshot', label: 'Headshot / Bust', price: '$25' },
-  { value: 'halfbody', label: 'Half Body', price: '$40' },
-  { value: 'fullbody', label: 'Full Body', price: '$60' },
-  { value: 'reference_sheet', label: 'Reference Sheet', price: '$80' },
-  { value: 'other', label: 'Other', price: 'Custom' }
+const commissionStyles = [
+  { value: 'lineart',     label: 'Lineart'     },
+  { value: 'flat_color',  label: 'Flat Color'  },
+  { value: 'full_render', label: 'Full Render' },
 ];
+
+const commissionSizes = [
+  { value: 'bust',     label: 'Bust'     },
+  { value: 'halfbody', label: 'Halfbody' },
+  { value: 'fullbody', label: 'Fullbody' },
+];
+
+const pricingMatrix = {
+  lineart:     { bust: '$3',  halfbody: '$5',  fullbody: '$8'  },
+  flat_color:  { bust: '$5',  halfbody: '$8',  fullbody: '$10' },
+  full_render: { bust: '$8',  halfbody: '$10', fullbody: '$15' },
+};
 
 // ─── Commission Form State ──────────────────────────────────────────────────
 const formStep = ref(1); // 1 = fill, 2 = review, 3 = success
@@ -53,8 +63,8 @@ const tosAgreed = ref(false);
 const form = ref({
   name: '',
   email: '',
-  discord: '',
-  commission_type: 'headshot',
+  commission_style: '',
+  commission_size: '',
   description: '',
   website: ''  // honeypot
 });
@@ -129,6 +139,8 @@ function validateForm() {
   if (!form.value.name.trim()) errors.name = 'Name is required';
   if (!form.value.email.trim()) errors.email = 'Email is required';
   else if (!form.value.email.includes('@') || !form.value.email.includes('.')) errors.email = 'Please enter a valid email';
+  if (!form.value.commission_style) errors.commission_style = 'Please select a commission type';
+  if (!form.value.commission_size) errors.commission_size = 'Please select a size';
   if (!form.value.description.trim()) errors.description = 'Please describe what you want';
   if (!tosAgreed.value) errors.tos = 'You must agree to the Terms of Service';
   validationErrors.value = errors;
@@ -156,8 +168,7 @@ async function submitCommission() {
     const formData = new FormData();
     formData.append('name', form.value.name.trim());
     formData.append('email', form.value.email.trim());
-    if (form.value.discord.trim()) formData.append('discord', form.value.discord.trim());
-    formData.append('commission_type', form.value.commission_type);
+    formData.append('commission_type', `${selectedStyleLabel.value} - ${selectedSizeLabel.value}`);
     formData.append('description', form.value.description.trim());
     formData.append('website', form.value.website); // honeypot
 
@@ -191,8 +202,8 @@ function resetForm() {
   form.value = {
     name: '',
     email: '',
-    discord: '',
-    commission_type: 'headshot',
+    commission_style: '',
+    commission_size: '',
     description: '',
     website: ''
   };
@@ -205,12 +216,22 @@ function resetForm() {
 }
 
 // ─── Computed Helpers ───────────────────────────────────────────────────────
-const selectedType = computed(() => {
-  return commissionTypes.find(ct => ct.value === form.value.commission_type) || commissionTypes[0];
+const selectedStyleLabel = computed(() => {
+  return commissionStyles.find(s => s.value === form.value.commission_style)?.label || '';
 });
 
-const typeLabel = computed(() => selectedType.value.label);
-const typePrice = computed(() => selectedType.value.price);
+const selectedSizeLabel = computed(() => {
+  return commissionSizes.find(s => s.value === form.value.commission_size)?.label || '';
+});
+
+const selectedPrice = computed(() => {
+  if (!form.value.commission_style || !form.value.commission_size) return '$-';
+  return pricingMatrix[form.value.commission_style]?.[form.value.commission_size] || '$-';
+});
+
+watch(() => form.value.commission_style, () => {
+  form.value.commission_size = '';
+});
 </script>
 
 <template>
@@ -220,24 +241,42 @@ const typePrice = computed(() => selectedType.value.price);
     <aside class="commission-left-panel" v-if="formStep !== 3">
       <!-- Pricing Summary Card -->
       <div class="pricing-card">
-        <h2 class="panel-title">Commission Info</h2>
-        <div class="pricing-table">
+        <h2 class="panel-title">Commission Prices</h2>
+        <div
+          class="pricing-table"
+          :style="`grid-template-columns: auto repeat(${commissionStyles.length}, 1fr)`"
+        >
+          <!-- Header row -->
+          <div class="pricing-corner"></div>
           <div
-            v-for="ct in commissionTypes"
-            :key="ct.value"
-            class="pricing-row"
-            :class="{ 'pricing-active': form.commission_type === ct.value }"
-          >
-            <span class="pricing-type">{{ ct.label }}</span>
-            <span class="pricing-price">{{ ct.price }}</span>
-          </div>
+            v-for="style in commissionStyles"
+            :key="style.value"
+            class="pricing-style-header"
+            :class="{ 'header-active': form.commission_style === style.value }"
+          >{{ style.label }}</div>
+          <!-- Size rows -->
+          <template v-for="size in commissionSizes" :key="size.value">
+            <div class="pricing-size-label" :class="{ 'size-active': form.commission_size === size.value }">{{ size.label }}</div>
+            <div
+              v-for="style in commissionStyles"
+              :key="style.value"
+              class="pricing-cell"
+              :class="{
+                'col-active': form.commission_style === style.value,
+                'cell-active': form.commission_style === style.value && form.commission_size === size.value
+              }"
+            >{{ form.commission_style ? pricingMatrix[style.value][size.value] : '$-' }}</div>
+          </template>
         </div>
 
         <!-- Current Selection Summary -->
-        <div class="selection-summary" v-if="formStep === 1">
+        <div class="selection-summary" v-if="formStep === 1 && selectedPrice !== '$-'">
           <div class="summary-label">Selected</div>
-          <div class="summary-value">{{ selectedType.label }}</div>
-          <div class="summary-price">{{ selectedType.price }}</div>
+          <div class="summary-value">{{ selectedStyleLabel }} · {{ selectedSizeLabel }}</div>
+          <div class="summary-price">{{ selectedPrice }}</div>
+        </div>
+        <div class="selection-placeholder" v-else-if="formStep === 1">
+          Select a type and size to see pricing
         </div>
       </div>
 
@@ -283,7 +322,7 @@ const typePrice = computed(() => selectedType.value.price);
             <ul>
               <li>Listed prices are the base price, all are in USD.</li>
               <li>Payment is via PayPal only. An invoice will be sent by me. A deposit of at least 50% the total cost must be paid before I start working. Once the sketch is approved, the remaining balance must be paid in full before I continue working and finish up your request.</li>
-              <li>If for reasons you need to cancel your commission after paying either deposit, I will only refund 75% of what you paid; the remaining 25% is an inconvenience fee.</li>
+              <li>If for any reason you need to cancel your commission after paying a deposit, I will only refund 75% of what you've already paid; the remaining 25% is an inconvenience fee.</li>
               <li>Once I am finished, I will send one final check for your review. Three (3) minor revisions may be requested. More than three (3) will incur an additional fee that needs paid before I continue.</li>
             </ul>
           </div>
@@ -321,15 +360,21 @@ const typePrice = computed(() => selectedType.value.price);
           </div>
 
           <div class="form-field">
-            <label for="comm-discord">Discord <span class="optional">(optional)</span></label>
-            <input type="text" id="comm-discord" v-model="form.discord" placeholder="username#0000" maxlength="100" />
+            <label for="comm-style">Commission Type <span class="required">*</span></label>
+            <select id="comm-style" v-model="form.commission_style" :class="{ 'input-error': validationErrors.commission_style }">
+              <option value="" disabled>Select a type…</option>
+              <option v-for="s in commissionStyles" :key="s.value" :value="s.value">{{ s.label }}</option>
+            </select>
+            <span v-if="validationErrors.commission_style" class="field-error">{{ validationErrors.commission_style }}</span>
           </div>
 
           <div class="form-field">
-            <label for="comm-type">Commission Type <span class="required">*</span></label>
-            <select id="comm-type" v-model="form.commission_type">
-              <option v-for="ct in commissionTypes" :key="ct.value" :value="ct.value">{{ ct.label }} — {{ ct.price }}</option>
+            <label for="comm-size">Size <span class="required">*</span></label>
+            <select id="comm-size" v-model="form.commission_size" :class="{ 'input-error': validationErrors.commission_size }">
+              <option value="" disabled>Select a size…</option>
+              <option v-for="s in commissionSizes" :key="s.value" :value="s.value">{{ s.label }}</option>
             </select>
+            <span v-if="validationErrors.commission_size" class="field-error">{{ validationErrors.commission_size }}</span>
           </div>
 
           <div class="form-field">
@@ -395,12 +440,13 @@ const typePrice = computed(() => selectedType.value.price);
       <!-- STEP 2: Review & Confirm -->
       <div v-else-if="formStep === 2" class="commission-review">
         <h2 class="panel-title">Review Your Request</h2>
+
         <div class="review-card">
           <div class="review-row"><span class="review-label">Name</span><span class="review-value">{{ form.name }}</span></div>
           <div class="review-row"><span class="review-label">Email</span><span class="review-value">{{ form.email }}</span></div>
-          <div class="review-row" v-if="form.discord"><span class="review-label">Discord</span><span class="review-value">{{ form.discord }}</span></div>
-          <div class="review-row"><span class="review-label">Type</span><span class="review-value">{{ typeLabel }}</span></div>
-          <div class="review-row"><span class="review-label">Price</span><span class="review-value review-price">{{ typePrice }}</span></div>
+          <div class="review-row"><span class="review-label">Type</span><span class="review-value">{{ selectedStyleLabel }}</span></div>
+          <div class="review-row"><span class="review-label">Size</span><span class="review-value">{{ selectedSizeLabel }}</span></div>
+          <div class="review-row"><span class="review-label">Price</span><span class="review-value review-price">{{ selectedPrice }}</span></div>
           <div class="review-row"><span class="review-label">Description</span><span class="review-value review-desc">{{ form.description }}</span></div>
         </div>
 
@@ -415,6 +461,8 @@ const typePrice = computed(() => selectedType.value.price);
         </div>
 
         <div v-if="submitError" class="submit-error">⚠ {{ submitError }}</div>
+
+        <p class="no-close-warning">Do not close or refresh this tab while your request is being submitted</p>
 
         <div class="review-actions">
           <button class="form-btn secondary-btn" @click="haptic(); goBackToForm()" :disabled="submitting" id="commission-back-btn">← Go Back</button>
@@ -436,7 +484,7 @@ const typePrice = computed(() => selectedType.value.price);
         <div class="success-details">
           <div class="success-detail-row">
             <span>Type:</span>
-            <span>{{ typeLabel }} — {{ typePrice }}</span>
+            <span>{{ selectedStyleLabel }} · {{ selectedSizeLabel }} — {{ selectedPrice }}</span>
           </div>
         </div>
         <button class="form-btn secondary-btn" @click="haptic(); resetForm()" id="commission-new-btn">Submit Another Request</button>
@@ -493,44 +541,65 @@ const typePrice = computed(() => selectedType.value.price);
 }
 
 .pricing-table {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.pricing-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.6rem 0.8rem;
+  display: grid;
+  border: 1px solid var(--bg-lighter);
   border-radius: 6px;
-  transition: all 0.25s ease;
-  border-left: 3px solid transparent;
+  overflow: hidden;
 }
 
-.pricing-row:not(:last-child) {
-  border-bottom: 1px solid var(--bg-lighter);
+.pricing-corner {
+  background: rgba(0,0,0,0.2);
+  padding: 0.4rem;
 }
 
-.pricing-active {
-  background: rgba(170, 170, 255, 0.08);
-  border-left-color: var(--accent-light);
+.pricing-style-header {
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: bold;
+  padding: 0.5rem 0.2rem;
+  background: rgba(0,0,0,0.2);
+  color: rgba(255,255,255,0.5);
+  border-left: 1px solid var(--bg-lighter);
+  transition: color 0.2s, background 0.2s;
 }
 
-.pricing-type {
-  color: rgba(255,255,255,0.85);
-  font-size: 0.9rem;
+.pricing-style-header.header-active {
+  color: var(--accent-light);
+  background: rgba(170, 170, 255, 0.1);
 }
 
-.pricing-active .pricing-type {
+.pricing-size-label {
+  font-size: 0.82rem;
+  padding: 0.5rem 0.6rem;
+  color: rgba(255,255,255,0.6);
+  border-top: 1px solid var(--bg-lighter);
+  transition: color 0.2s;
+}
+
+.pricing-size-label.size-active {
   color: #fff;
   font-weight: bold;
 }
 
-.pricing-price {
+.pricing-cell {
+  text-align: center;
+  font-size: 0.85rem;
+  padding: 0.5rem 0.2rem;
+  color: rgba(255,255,255,0.4);
+  border-top: 1px solid var(--bg-lighter);
+  border-left: 1px solid var(--bg-lighter);
+  transition: all 0.2s;
+}
+
+.pricing-cell.col-active {
   color: var(--accent-light);
+  background: rgba(170, 170, 255, 0.05);
+}
+
+.pricing-cell.cell-active {
+  color: #fff;
+  background: rgba(170, 170, 255, 0.18);
   font-weight: bold;
-  font-size: 0.95rem;
 }
 
 .selection-summary {
@@ -918,6 +987,29 @@ const typePrice = computed(() => selectedType.value.price);
   border: 1px solid var(--bg-lighter);
 }
 .secondary-btn:hover { background: #4a4a4a; }
+
+/* ═══ No-close Warning ═══════════════════════════════════════════════════════ */
+.no-close-warning {
+  text-align: center;
+  color: #ffcc66;
+  font-weight: bold;
+  font-size: 0.88rem;
+  margin: 0 0 1rem;
+  padding: 0.6rem 1rem;
+  background: rgba(255, 200, 80, 0.08);
+  border: 1px solid rgba(255, 200, 80, 0.35);
+  border-radius: 6px;
+}
+
+.selection-placeholder {
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--accent-base);
+  text-align: center;
+  color: #666;
+  font-size: 0.8rem;
+  font-style: italic;
+}
 
 /* ═══ Review Step ════════════════════════════════════════════════════════════ */
 .commission-review {

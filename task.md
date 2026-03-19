@@ -1,216 +1,112 @@
-# Commissions System Implementation
+# Open Issues — Task List
 
-## Phase 1: Planning & Design
-
-- [x] Research existing codebase architecture
-- [x] Write implementation plan
-- [x] Get user approval on plan
-
-## Phase 2: Database & Backend
-
-- [x] Create `Commissions` table in D1 (schema + migration SQL)
-- [x] Create `functions/api/commissions.js` API endpoint
-  - [x] `POST`: Submit commission request (public, rate-limited)
-  - [x] `GET`: List commissions (admin-only)
-  - [x] `PATCH`: Update commission status (admin-only)
-- [x] Implement spam protection (rate limiting via KV + honeypot field)
-
-## Phase 3: Frontend — Commission Request Form
-
-- [x] Redesign [`CommissionsTab.vue`](file:///Users/carlosnunez/Documents/slogoc/src/components/CommissionsTab.vue) with two sections:
-  - [x] Commission examples gallery (existing artwork display)
-  - [x] Commission request form with confirmation flow
-- [x] Multi-step form: Fill details → Review/Confirm → Submit
-- [x] Add **"You'll be mailed back"** confirmation message on success screen
-- [x] Client-side validation + honeypot spam trap
-
-## Phase 4: Admin Dashboard
-
-- [x] Add commissions management panel to [`AdminDashboard.vue`](file:///Users/carlosnunez/Documents/slogoc/src/components/AdminDashboard.vue)
-- [x] View/filter incoming commission requests
-- [x] Update status (`pending` → `accepted` → `in-progress` → `completed`)
-- [x] Reply to users manually via your iCloud email (shown in the request detail)
-
-## Phase 5: Verification & Testing
-
-- [x] Test form submission flow end-to-end
-- [x] Test rate limiting / spam protection
-- [x] Test admin commission management
-- [x] Verify DB is not publicly accessible
+Issues pulled from GitHub. Grouped by area.
 
 ---
 
-## Implementation Plan
+## Gallery / Images
 
-Build a complete commission request system for the slogoc portfolio site. Users submit a commission request via a form → the site owner gets notified in the admin dashboard → the owner replies to the user manually from their iCloud email. All data is stored securely in D1 with rate limiting and spam protection.
-
----
-
-### ⚠️ User Review Required
-
-> **IMPORTANT — Email Approach**
->
-> Email will use **Option B (Manual)** with a user-friendly notice:
->
-> - No programmatic email sending — the system stores requests in D1 and surfaces them in the admin dashboard.
-> - When a user submits a commission request, the success screen will clearly say:
->   > *"Your request has been received! You'll be mailed back at the email you provided."*
-> - You (the site owner) reply to users directly from your **iCloud email** using the address they submitted.
-> - This keeps things simple, reliable, and requires zero DNS/SMTP configuration.
-> - **Domain email note:** Replies will be sent from your domain address — e.g. `commissions@slogoc.com` (or whichever `@slogoc.com` address you configure in iCloud). This keeps the branding consistent and professional rather than replying from a personal address.
-
-> **WARNING — Database Security**
->
-> The D1 database is never exposed to the public. Users interact only through your API endpoints in `functions/api/`. Nobody can query, browse, or see the raw database — it's a Cloudflare-side resource only accessible via your Worker bindings.
-
-> **CAUTION — Spam Protection Strategy**
->
-> Three-layer defense, no CAPTCHA required:
->
-> 1. **IP rate limiting** (via existing KV pattern) — max 3 commission requests per IP per hour
-> 2. **Honeypot field** — a hidden form field that bots fill in but humans don't
-> 3. **Confirmation step** — users must review and explicitly confirm before submitting
+### [#9 + #11] Rename captions → titles; add new caption field
+- [ ] The existing DB `captions` field becomes **Title** — for admin reference only, never displayed on the frontend
+  - Do not rename the DB column — map it to `title` on the frontend only
+- [ ] Add a **new `caption` field** per image
+  - Either add a new `caption` DB column via migration, OR handle it another way — decide which is safer before touching the DB
+- [ ] **Titles never display** anywhere on the site (not home, not gallery) — admin eyes only
+- [ ] **Captions display on the frontend** — show only if one exists for that image (conditional render)
+- [ ] Admin panel should show **two text boxes per image**: `Title` (maps to DB `captions`, reference only) and `Caption` (new field, shown to visitors)
 
 ---
 
-### Proposed Changes
+## Commission Form
 
-#### Database Layer
+### [#13] Make Commission Info dynamic; rename to "Commission Prices"
+- [x] Rename "Commission Info" section heading → **"Commission Prices"**
+- [x] Replace current headshot/halfbody/etc options with: **Lineart**, **Flat Color**, **Full Render**
+- [x] Prices update dynamically based on selected commission type:
 
-**[NEW] `commissions_schema.sql`**
+  | Type        | Bust | Halfbody | Fullbody |
+  |-------------|------|----------|----------|
+  | Lineart     | $3   | $5       | $8       |
+  | Flat Color  | $5   | $8       | $10      |
+  | Full Render | $8   | $10      | $15      |
 
-New SQL migration to create the `Commissions` table:
+- [x] When no type is selected, show `$-` for all prices
 
-```sql
-CREATE TABLE IF NOT EXISTS Commissions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    -- Requester info
-    name TEXT NOT NULL,
-    email TEXT NOT NULL,
-    discord TEXT,
-    -- Commission details
-    commission_type TEXT NOT NULL,
-    description TEXT NOT NULL,
-    reference_urls TEXT,        -- JSON array of reference image URLs
-    budget TEXT,
-    -- Status tracking
-    status TEXT DEFAULT 'pending',  -- pending | accepted | in_progress | completed | declined
-    admin_notes TEXT,           -- internal only, never exposed to public API
-    -- Anti-spam
-    ip_address TEXT,
-    -- Timestamps
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-```
+### [#17] Rename name field
+- [ ] Change label `"Your Name"` → `"Nickname/Username"` on the commission form
+- [ ] add frop box taht asks the user what what the username is for under the username tab under it
 
-- `admin_notes` and `ip_address` are never returned by the public API
-- `status` is only modifiable via admin-authenticated endpoints
-- No user can read another user's commission data
+### [#16] Remove optional contact field
+- [x] Removed Discord field from commission form
+- [x] Removed `div.social-card` from contact page
+
+### [#12] Add browser warning on confirmation step
+- [x] Added "Do not close this browser" warning banner on the review/confirm step
 
 ---
 
-#### Backend API
+## Commission Queue (Admin)
 
-**[NEW] `commissions.js`**
+### [#18] Flip queue order — oldest first
+- [ ] Change the commission queue sort order so **oldest submissions appear at the top** (first to be completed)
+  - Currently newest-first; reverse to oldest-first
 
-Three handlers following the existing pattern in `art.js`:
-
-| Method  | Auth                  | Description                              |
-|---------|-----------------------|------------------------------------------|
-| `POST`  | Public (rate-limited) | Submit a new commission request          |
-| `GET`   | Admin passcode        | List all commissions with filters        |
-| `PATCH` | Admin passcode        | Update status / add admin notes          |
-
-**POST (public):**
-
-- Validates required fields (`name`, `email`, `type`, `description`)
-- Checks honeypot field (`website` — if filled, silently rejects)
-- Rate limits via KV: `commission_ratelimit:{ip}` — max 3/hour
-- Inserts into D1
-- Returns success with a commission reference ID
-
-**GET (admin):**
-
-- Returns all commissions, newest first
-- Supports `?status=pending` filter
-- Admin sees all fields
-
-**PATCH (admin):**
-
-- Updates `status` and/or `admin_notes`
-- Sets `updated_at` timestamp
-
-**[MODIFY] `auth.js`**
-
-Export a reusable `checkAdminPasscode` helper to avoid duplicating the rate-limit + passcode verification pattern across `art.js` and `commissions.js`.
+### [#22] Remove double-confirmation on decline
+- [ ] Remove the second authorization step when declining a commission
+- [ ] Keep only **Accept** and **Deny** buttons — no "are you sure?" secondary confirm
+  - The undo button covers any accidental denials
 
 ---
 
-#### Frontend — Commission Request Form
+## Emails / Receipts
 
-**[MODIFY] [`CommissionsTab.vue`](file:///Users/carlosnunez/Documents/slogoc/src/components/CommissionsTab.vue)**
+### [#19] Send status update email when commission status changes
+- [ ] When a commission's status is updated by the admin, automatically send an email to the client notifying them
+  - This update should attach to / continue their existing receipt email chain
 
-Complete redesign with two sections:
+### [#14] Update receipt email copy
+- [ ] Change the text after `"You can reply to this EMail."` to:
+  > `"you can reply to this EMail ,any questions/additions/cancellations etc. will come straight to me!"`
 
-1. **Commission Examples** (top) — existing masonry gallery of artwork tagged `"commissions"`
-2. **Request Form** (below) — multi-step flow:
-   - **Step 1: Fill Form** — name, email, Discord (optional), commission type, description, reference URLs, budget range
-   - **Step 2: Review & Confirm** — summary of entered info with "Go Back" and "Submit Request"
-   - **Step 3: Success** — confirmation message with reference ID and the notice:
-     > *"Your request has been received! You'll be mailed back at the email you provided."*
-
-Design details:
-
-- Hidden honeypot `<input name="website">` (CSS `display:none`)
-- Client-side validation with clear error messages
-- Loading spinner during submission
-- Matches existing dark theme (`bg #2a2a2a`, borders `#444`, accent `#aaaaff`)
+### [#15] Fix receipt mobile formatting
+- [ ] On **both** the admin receipt and the client receipt, fix the `"Description"` tag and its content being too close together on mobile
+  - Start category results on a **new line** below the label
 
 ---
 
-#### Admin Dashboard
+## Pages / Copy
 
-**[MODIFY] [`AdminDashboard.vue`](file:///Users/carlosnunez/Documents/slogoc/src/components/AdminDashboard.vue)**
+### [#21] Update queue page description
+- [x] Change the queue page description from:
+  > `"Check the status of your commission using your Order #ID"`
+- [x] To:
+  > `"Not sure where you are on the waitlist or the status of your commission? Check here!"`
 
-New "Commissions" management section (tab or collapsible panel):
-
-- Table/card list of all commission requests
-- Color-coded status badges: `pending`=yellow, `accepted`=green, `in_progress`=blue, `declined`=red, `completed`=purple
-- Click to expand full details (including submitter's email for manual reply)
-- Status dropdown to update
-- Admin notes textarea
-- Filter by status
+### [#10] Update TOS — Payment bullet #3
+- [x] Under the **Payment** section, change bullet 3 from:
+  > `"If for reasons you need to cancel your commission after paying either deposit, I will only refund 75% of what you paid; the remaining 25% is an inconvenience fee."`
+- [x] To:
+  > `"If for any reason you need to cancel your commission after paying a deposit, I will only refund 75% of what you've already paid; the remaining 25% is an inconvenience fee."`
 
 ---
 
-### Verification Plan
+## Bug Fixes
 
-> No existing test framework found. Verification is manual/browser-based using `npm run dev` + `wrangler`.
+### [#24] Fix background jiggle when switching tabs
+- [x] When switching between tabs, the background/header image jiggles
+  - Fixed via `scrollbar-gutter: stable` on `html` in `style.css`
 
-#### Form Submission Flow
+### [#20] Fix page refresh resetting to home
+- [x] Refreshing the page always navigates back to the home section regardless of which tab/section the user was on
+  - Fixed via URL hash persistence in `MainLayout.vue`
 
-1. Run `npm run dev` locally
-2. Navigate to the Commissions tab
-3. Fill out the commission form with test data
-4. Verify Step 2 shows a correct review summary
-5. Click "Submit Request" — verify Step 3 shows the **"you'll be mailed back"** message
-6. Verify the request appears in the admin dashboard
+---
 
-#### Spam Protection
+## Blocked / Waiting
 
-1. Submit 3+ requests rapidly from the same session → 4th should be rate-limited
-2. Fill the honeypot field via DevTools → should silently reject (no DB insert)
-
-#### Database Security
-
-1. `GET /api/commissions` without admin passcode → `401`
-2. `PATCH /api/commissions` without admin passcode → `401`
-3. Confirm no public endpoint can list other users' commissions
-
-#### Admin Panel
-
-1. Log into admin dashboard
-2. Verify commission requests appear with correct details and submitter email visible for manual reply
-3. Change a request's status from `pending` to `accepted`
-4. Verify the status update persists after page refresh
+### [#23] Replace top background image
+- **Blocked — waiting on user to provide new image**
+- When ready, the `div.top-tab` area dimensions are approximately:
+  - **Desktop:** full viewport width × ~40–60vh height; target a **16:9** or **3:1** wide banner ratio (e.g. `1920×640px`) — content is centered so safe zone is the middle ~60%
+  - **Mobile:** same div collapses to ~100vw × ~30–40vh; use a **4:3** or **1:1** crop-safe center for the focal point so nothing important is cut off at narrow widths
+  - Recommended deliverable: single image `1920×640px` with the main subject centered in the middle third (safe for both desktop and mobile cropping)
