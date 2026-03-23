@@ -47,6 +47,12 @@ const commissionSizes = [
   { value: 'fullbody', label: 'Fullbody' },
 ];
 
+const commissionBackgrounds = [
+  { value: 'transparent', label: 'Transparent/Simple/Photo Background', price: 0  },
+  { value: 'flat_color',  label: 'Flat Color/Blurred Detailed Background', price: 10 },
+  { value: 'detailed',    label: 'Detailed Background', price: 20 },
+];
+
 const pricingMatrix = {
   lineart:     { bust: '$3',  halfbody: '$5',  fullbody: '$8'  },
   flat_color:  { bust: '$5',  halfbody: '$8',  fullbody: '$10' },
@@ -72,6 +78,7 @@ const form = ref({
   email: '',
   commission_style: '',
   commission_size: '',
+  commission_background: '',
   description: '',
   website: ''  // honeypot
 });
@@ -148,6 +155,7 @@ function validateForm() {
   else if (!form.value.email.includes('@') || !form.value.email.includes('.')) errors.email = 'Please enter a valid email';
   if (!form.value.commission_style) errors.commission_style = 'Please select a commission type';
   if (!form.value.commission_size) errors.commission_size = 'Please select a size';
+  if (!form.value.commission_background) errors.commission_background = 'Please select a background';
   if (!form.value.description.trim()) errors.description = 'Please describe what you want';
   if (!tosAgreed.value) errors.tos = 'You must agree to the Terms of Service';
   validationErrors.value = errors;
@@ -176,7 +184,7 @@ async function submitCommission() {
     formData.append('name', form.value.name.trim());
     if (form.value.name_platform) formData.append('name_platform', form.value.name_platform);
     formData.append('email', form.value.email.trim());
-    formData.append('commission_type', `${selectedStyleLabel.value} - ${selectedSizeLabel.value}`);
+    formData.append('commission_type', `${selectedStyleLabel.value} - ${selectedSizeLabel.value} - ${selectedBackgroundLabel.value}`);
     formData.append('description', form.value.description.trim());
     formData.append('website', form.value.website); // honeypot
     formData.append('gallery_agreed', galleryAgreed.value ? 'yes' : 'no');
@@ -214,6 +222,7 @@ function resetForm() {
     email: '',
     commission_style: '',
     commission_size: '',
+    commission_background: '',
     description: '',
     website: ''
   };
@@ -235,9 +244,18 @@ const selectedSizeLabel = computed(() => {
   return commissionSizes.find(s => s.value === form.value.commission_size)?.label || '';
 });
 
+const selectedBackgroundLabel = computed(() => {
+  return commissionBackgrounds.find(b => b.value === form.value.commission_background)?.label || '';
+});
+
 const selectedPrice = computed(() => {
   if (!form.value.commission_style || !form.value.commission_size) return '$-';
-  return pricingMatrix[form.value.commission_style]?.[form.value.commission_size] || '$-';
+  const base = pricingMatrix[form.value.commission_style]?.[form.value.commission_size];
+  if (!base) return '$-';
+  const bg = commissionBackgrounds.find(b => b.value === form.value.commission_background);
+  const bgPrice = bg ? bg.price : 0;
+  const baseNum = parseInt(base.replace('$', ''));
+  return `$${baseNum + bgPrice}`;
 });
 
 // Issue #39 fix: do not reset commission_size when commission_style changes
@@ -281,7 +299,7 @@ const selectedPrice = computed(() => {
         <!-- Current Selection Summary -->
         <div class="selection-summary" v-if="formStep === 1 && selectedPrice !== '$-'">
           <div class="summary-label">Selected</div>
-          <div class="summary-value">{{ selectedStyleLabel }} · {{ selectedSizeLabel }}</div>
+          <div class="summary-value">{{ selectedStyleLabel }} · {{ selectedSizeLabel }}{{ selectedBackgroundLabel ? ` · ${selectedBackgroundLabel}` : '' }}</div>
           <div class="summary-price">{{ selectedPrice }}</div>
         </div>
         <div class="selection-placeholder" v-else-if="formStep === 1">
@@ -392,6 +410,15 @@ const selectedPrice = computed(() => {
           </div>
 
           <div class="form-field">
+            <label for="comm-background">Background <span class="required">*</span></label>
+            <select id="comm-background" v-model="form.commission_background" :class="{ 'input-error': validationErrors.commission_background }">
+              <option value="" disabled>Select a background…</option>
+              <option v-for="b in commissionBackgrounds" :key="b.value" :value="b.value">{{ b.label }}{{ b.price > 0 ? ` (+$${b.price})` : ' (+$0)' }}</option>
+            </select>
+            <span v-if="validationErrors.commission_background" class="field-error">{{ validationErrors.commission_background }}</span>
+          </div>
+
+          <div class="form-field">
             <label for="comm-desc">Description <span class="required">*</span></label>
             <textarea id="comm-desc" v-model="form.description" rows="5" maxlength="2000" placeholder="Describe what you'd like commissioned — characters, pose, colors, mood, etc." :class="{ 'input-error': validationErrors.description }"></textarea>
             <span v-if="validationErrors.description" class="field-error">{{ validationErrors.description }}</span>
@@ -468,6 +495,7 @@ const selectedPrice = computed(() => {
           <div class="review-row"><span class="review-label">Email</span><span class="review-value">{{ form.email }}</span></div>
           <div class="review-row"><span class="review-label">Type</span><span class="review-value">{{ selectedStyleLabel }}</span></div>
           <div class="review-row"><span class="review-label">Size</span><span class="review-value">{{ selectedSizeLabel }}</span></div>
+          <div class="review-row"><span class="review-label">Background</span><span class="review-value">{{ selectedBackgroundLabel }}</span></div>
           <div class="review-row"><span class="review-label">Price</span><span class="review-value review-price">{{ selectedPrice }}</span></div>
           <div class="review-row"><span class="review-label">Description</span><span class="review-value review-desc">{{ form.description }}</span></div>
         </div>
