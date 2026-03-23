@@ -104,7 +104,7 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
         <table style="width:100%;border-collapse:collapse;">
           <tr><td style="padding:0.5rem 0;color:#888;width:110px;">Username</td><td style="padding:0.5rem 0;color:#fff;">${safeName}${safePlatform ? ` <span style="color:#888;font-size:0.85em;">(${safePlatform})</span>` : ''}</td></tr>
           <tr><td style="padding:0.5rem 0;color:#888;">Type</td><td style="padding:0.5rem 0;color:#fff;">${typeLabel}</td></tr>
-          <tr><td style="padding:0.5rem 0;color:#888;">Price</td><td style="padding:0.5rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
+          <tr><td style="padding:0.5rem 0;color:#888;">Estimated Price</td><td style="padding:0.5rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
           <tr><td colspan="2" style="padding:0.5rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Description</div>
             <div style="color:#ddd;">${safeDescPreview}</div>
@@ -172,7 +172,7 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
           <tr><td style="padding:0.4rem 0;color:#888;width:110px;">Username</td><td style="padding:0.4rem 0;color:#fff;">${safeName}${safePlatform ? ` <span style="color:#888;font-size:0.85em;">(${safePlatform})</span>` : ''}</td></tr>
           <tr><td style="padding:0.4rem 0;color:#888;">Reply-to</td><td style="padding:0.4rem 0;color:#aaaaff;">${safeEmail}</td></tr>
           <tr><td style="padding:0.4rem 0;color:#888;">Type</td><td style="padding:0.4rem 0;color:#fff;">${typeLabel}</td></tr>
-          <tr><td style="padding:0.4rem 0;color:#888;">Price</td><td style="padding:0.4rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
+          <tr><td style="padding:0.4rem 0;color:#888;">Estimated Price</td><td style="padding:0.4rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
           <tr><td colspan="2" style="padding:0.4rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Description</div>
             <div style="color:#ddd;">${safeDescription}</div>
@@ -305,6 +305,7 @@ export async function onRequestPost({ request, env }) {
         const commission_type = formData.get('commission_type');
         const description = formData.get('description');
         const website = formData.get('website');
+        const estimated_price = formData.get('estimated_price') || null;
 
         // --- Honeypot check ---
         if (website) {
@@ -341,8 +342,8 @@ export async function onRequestPost({ request, env }) {
             return new Response(JSON.stringify({ error: 'Description must be 2000 characters or fewer.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
         }
 
-        // --- Derive price from commission type ---
-        const price = PRICING[commission_type] || 'Custom';
+        // --- Use price sent from the frontend ---
+        const price = estimated_price ? `Estimated ${estimated_price}` : 'Custom';
 
         // --- Insert into D1 first to get the commission ID ---
         const result = await env.DB.prepare(

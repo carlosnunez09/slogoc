@@ -185,6 +185,7 @@ async function submitCommission() {
     if (form.value.name_platform) formData.append('name_platform', form.value.name_platform);
     formData.append('email', form.value.email.trim());
     formData.append('commission_type', `${selectedStyleLabel.value} - ${selectedSizeLabel.value} - ${selectedBackgroundLabel.value}`);
+    formData.append('estimated_price', selectedPrice.value);
     formData.append('description', form.value.description.trim());
     formData.append('website', form.value.website); // honeypot
     formData.append('gallery_agreed', galleryAgreed.value ? 'yes' : 'no');
