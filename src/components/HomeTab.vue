@@ -111,7 +111,7 @@ const recentArt = computed(() => {
       <div v-else class="art-grid">
         <div v-for="art in recentArt" :key="art.id" class="art-card">
           <div class="art-img-container" @click="emit('openModal', art)">
-            <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" />
+            <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" width="336" height="336" />
           </div>
           <div class="art-caption-area">
             <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>

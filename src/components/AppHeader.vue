@@ -23,16 +23,16 @@ function navClick(tab) {
   <div class="top-tab">
     <div class="social-icons">
       <a href="https://instagram.com/slogoc" target="_blank" title="Instagram" @click="haptic()">
-        <img src="../assets/icons/instagram.svg" alt="Instagram" />
+        <img src="../assets/icons/instagram.svg" alt="Instagram" width="20" height="20" />
       </a>
       <a href="https://toyhou.se/slogoc" target="_blank" title="Toyhouse" @click="haptic()">
-        <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" />
+        <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" width="20" height="20" />
       </a>
       <a href="https://artfight.net/~Slogoc" target="_blank" title="Artfight" @click="haptic()">
-        <img src="../assets/icons/artfight.png" alt="Artfight" />
+        <img src="../assets/icons/artfight.png" alt="Artfight" width="20" height="20" style="object-fit: contain;" />
       </a>
       <a href="mailto:slogoc@slogoc.com" title="Email" @click="haptic()">
-        <img src="../assets/icons/email.png" alt="Email" />
+        <img src="../assets/icons/email.png" alt="Email" width="20" height="20" />
       </a>
     </div>
   </div>
@@ -40,7 +40,7 @@ function navClick(tab) {
   <!-- Nav bar: profile pic + nav links only -->
   <div class="nav-bar">
     <div class="profile-pic-wrapper">
-      <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" />
+      <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" width="110" height="110" />
     </div>
     <div class="nav-actions">
       <div class="nav-scroll-wrap">
