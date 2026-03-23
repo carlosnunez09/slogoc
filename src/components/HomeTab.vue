@@ -56,11 +56,21 @@ function flattenTags(tags) {
   return result;
 }
 
-// Only show items tagged "#Finished", sorted newest first, capped at 10
+// Extract year tag (e.g. "2026", "2025") from tags, defaulting to 0 if none
+function getYearTag(art) {
+  const year = flattenTags(art.tags).find(t => /^\d{4}$/.test(t));
+  return year ? parseInt(year) : 0;
+}
+
+// Only show items tagged "#Finished", sorted by year tag desc then id desc, capped at 10
 const recentArt = computed(() => {
   return [...recentArtData.value]
     .filter(art => flattenTags(art.tags).includes('finished'))
-    .sort((a, b) => b.id - a.id)
+    .sort((a, b) => {
+      const yearDiff = getYearTag(b) - getYearTag(a);
+      if (yearDiff !== 0) return yearDiff;
+      return b.id - a.id;
+    })
     .slice(0, 10);
 });
 </script>
