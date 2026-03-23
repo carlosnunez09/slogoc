@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find /c/Users/Carlo/Documents/slogoc/functions -type f \\\\\\(-name *.ts -o -name *.js \\\\\\))",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git clean:*)"
+    ]
+  }
+}

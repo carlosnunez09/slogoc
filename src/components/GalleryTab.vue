@@ -58,11 +58,23 @@ const allArt = computed(() => {
     });
   }
 
-  // Sort
+  // Sort — year tag takes priority, then id within same year
+  function getYearTag(art) {
+    const year = art.tags?.find(t => /^\d{4}$/.test(t));
+    return year ? parseInt(year) : 0;
+  }
   if (sortOrder.value === 'newest') {
-    filtered.sort((a, b) => b.id - a.id);
+    filtered.sort((a, b) => {
+      const yearDiff = getYearTag(b) - getYearTag(a);
+      if (yearDiff !== 0) return yearDiff;
+      return b.id - a.id;
+    });
   } else if (sortOrder.value === 'oldest') {
-    filtered.sort((a, b) => a.id - b.id);
+    filtered.sort((a, b) => {
+      const yearDiff = getYearTag(a) - getYearTag(b);
+      if (yearDiff !== 0) return yearDiff;
+      return a.id - b.id;
+    });
   }
   return filtered;
 });
