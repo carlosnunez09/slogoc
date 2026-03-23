@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useHaptics } from '../composables/useHaptics.js';
 
 const { haptic, hapticConfirm } = useHaptics();
@@ -59,6 +59,7 @@ const submitting = ref(false);
 const submitError = ref('');
 const commissionId = ref(null);
 const tosAgreed = ref(false);
+const galleryAgreed = ref(false);
 
 const usernamePlatforms = [
   'Instagram', 'Twitter / X', 'Toyhouse', 'DeviantArt', 'Furaffinity',
@@ -178,6 +179,7 @@ async function submitCommission() {
     formData.append('commission_type', `${selectedStyleLabel.value} - ${selectedSizeLabel.value}`);
     formData.append('description', form.value.description.trim());
     formData.append('website', form.value.website); // honeypot
+    formData.append('gallery_agreed', galleryAgreed.value ? 'yes' : 'no');
 
     // Attach reference images
     referenceImages.value.forEach((img, i) => {
@@ -217,6 +219,7 @@ function resetForm() {
   };
   referenceImages.value = [];
   tosAgreed.value = false;
+  galleryAgreed.value = false;
   validationErrors.value = {};
   submitError.value = '';
   commissionId.value = null;
@@ -237,9 +240,7 @@ const selectedPrice = computed(() => {
   return pricingMatrix[form.value.commission_style]?.[form.value.commission_size] || '$-';
 });
 
-watch(() => form.value.commission_style, () => {
-  form.value.commission_size = '';
-});
+// Issue #39 fix: do not reset commission_size when commission_style changes
 </script>
 
 <template>
@@ -273,7 +274,7 @@ watch(() => form.value.commission_style, () => {
                 'col-active': form.commission_style === style.value,
                 'cell-active': form.commission_style === style.value && form.commission_size === size.value
               }"
-            >{{ form.commission_style ? pricingMatrix[style.value][size.value] : '$-' }}</div>
+            >{{ pricingMatrix[style.value][size.value] }}</div>
           </template>
         </div>
 
@@ -331,6 +332,7 @@ watch(() => form.value.commission_style, () => {
               <li>Listed prices are the base price, all are in USD.</li>
               <li>Payment is via PayPal only. An invoice will be sent by me. A deposit of at least 50% the total cost must be paid before I start working. Once the sketch is approved, the remaining balance must be paid in full before I continue working and finish up your request.</li>
               <li>If for any reason you need to cancel your commission after paying a deposit, I will only refund 75% of what you've already paid; the remaining 25% is an inconvenience fee.</li>
+              <li>If I need to cancel the commission for any reason, you will get a full refund and the full resolution of any artwork I have completed to that point.</li>
               <li>Once I am finished, I will send one final check for your review. Three (3) minor revisions may be requested. More than three (3) will incur an additional fee that needs paid before I continue.</li>
             </ul>
           </div>
@@ -443,6 +445,14 @@ watch(() => form.value.commission_style, () => {
               <span>I agree to the <a href="/tos" target="_blank" rel="noopener">Terms of Service</a></span>
             </label>
             <span v-if="validationErrors.tos" class="field-error">{{ validationErrors.tos }}</span>
+          </div>
+
+          <!-- Gallery Agreement Checkbox -->
+          <div class="form-field tos-checkbox-field">
+            <label class="tos-checkbox-label">
+              <input type="checkbox" v-model="galleryAgreed" id="gallery-agree" />
+              <span>I agree to my commission being used in Slogoc's gallery and promotional work</span>
+            </label>
           </div>
 
           <button type="submit" class="form-btn primary-btn" id="commission-review-btn" @click="haptic()">Review Request →</button>
