@@ -33,7 +33,7 @@ function escHtml(str) {
  * - Notification to the owner
  * Fails silently if resend is not configured.
  */
-async function sendEmails(env, { name, name_platform, email, commission_type, description, price, commissionId, discord }) {
+async function sendEmails(env, { name, name_platform, email, commission_type, description, price, commissionId, discord, gallery_agreed }) {
     try {
         if (!env.RESEND_API_KEY) {
             console.log('RESEND_API_KEY not set — skipping email.');
@@ -173,6 +173,7 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
           <tr><td style="padding:0.4rem 0;color:#888;">Reply-to</td><td style="padding:0.4rem 0;color:#aaaaff;">${safeEmail}</td></tr>
           <tr><td style="padding:0.4rem 0;color:#888;">Type</td><td style="padding:0.4rem 0;color:#fff;">${typeLabel}</td></tr>
           <tr><td style="padding:0.4rem 0;color:#888;">Estimated Price</td><td style="padding:0.4rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
+          <tr><td style="padding:0.4rem 0;color:#888;">Gallery Consent</td><td style="padding:0.4rem 0;font-weight:bold;color:${gallery_agreed === 'yes' ? '#5ddd5d' : '#ff8888'};">${gallery_agreed === 'yes' ? '✅ Agreed' : '❌ Declined'}</td></tr>
           <tr><td colspan="2" style="padding:0.4rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Description</div>
             <div style="color:#ddd;">${safeDescription}</div>
@@ -306,6 +307,7 @@ export async function onRequestPost({ request, env }) {
         const description = formData.get('description');
         const website = formData.get('website');
         const estimated_price = formData.get('estimated_price') || null;
+        const gallery_agreed = formData.get('gallery_agreed') === 'yes' ? 'yes' : 'no';
 
         // --- Honeypot check ---
         if (website) {
@@ -347,8 +349,8 @@ export async function onRequestPost({ request, env }) {
 
         // --- Insert into D1 first to get the commission ID ---
         const result = await env.DB.prepare(
-            `INSERT INTO Commissions (name, email, discord, commission_type, description, reference_urls, budget, ip_address)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO Commissions (name, email, discord, commission_type, description, reference_urls, budget, gallery_agreed, ip_address)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
             name,
             email,
@@ -357,6 +359,7 @@ export async function onRequestPost({ request, env }) {
             description,
             null,   // images uploaded next, keyed by this ID
             price,  // store price in budget column
+            gallery_agreed,
             ip
         ).run();
 
@@ -395,7 +398,7 @@ export async function onRequestPost({ request, env }) {
 
         // --- Send emails (receipt to user + notification to owner) ---
         await sendEmails(env, {
-            name, name_platform, email, discord, commission_type, description, price, commissionId
+            name, name_platform, email, discord, commission_type, description, price, commissionId, gallery_agreed
         });
 
         return new Response(JSON.stringify({

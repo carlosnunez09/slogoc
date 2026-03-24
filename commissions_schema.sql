@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS Commissions (
     -- Status tracking
     status TEXT DEFAULT 'pending',
     admin_notes TEXT,
+    -- Gallery consent
+    gallery_agreed TEXT DEFAULT 'no',
     -- Anti-spam
     ip_address TEXT,
     -- Timestamps
