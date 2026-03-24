@@ -349,10 +349,11 @@ export async function onRequestPost({ request, env }) {
 
         // --- Insert into D1 first to get the commission ID ---
         const result = await env.DB.prepare(
-            `INSERT INTO Commissions (name, email, discord, commission_type, description, reference_urls, budget, gallery_agreed, ip_address)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO Commissions (name, name_platform, email, discord, commission_type, description, reference_urls, budget, gallery_agreed, ip_address)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
             name,
+            name_platform || null,
             email,
             discord || null,
             commission_type,

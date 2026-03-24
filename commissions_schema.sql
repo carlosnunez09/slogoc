@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS Commissions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     -- Requester info
     name TEXT NOT NULL,
+    name_platform TEXT,
     email TEXT NOT NULL,
     discord TEXT,
     -- Commission details
