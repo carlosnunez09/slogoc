@@ -323,6 +323,36 @@ const selectedPrice = computed(() => {
         </div>
       </div>
 
+      <!-- Will/Won't Draw Section -->
+      <div class="will-draw-section">
+        <h3 class="section-label">Will / Won't Draw</h3>
+        <div class="will-draw-content">
+          <div class="will-draw-group">
+            <h4 class="will-draw-title">WILL DRAW</h4>
+            <ul>
+              <li>Furry Characters, Digitigrade and Plantigrade</li>
+              <li>Animal/Feral Characters</li>
+              <li>All Furry/Animal Types (This includes reptiles, amphibians, birds etc)</li>
+              <li>Monster/Alien Characters</li>
+              <li>Protogens</li>
+              <li>OCs and Fanart</li>
+              <li>Suggestive content</li>
+              <li>Gore</li>
+              <li>Chibis/Icons (Same Price as Bust)</li>
+              <li>Multiple Characters</li>
+            </ul>
+          </div>
+          <div class="will-draw-group">
+            <h4 class="will-draw-title wont">WON'T DRAW</h4>
+            <ul>
+              <li>Mecha Characters (except Protogens)</li>
+              <li>Explicit NSFW</li>
+              <li>Hyper Realism</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
       <!-- TOS Section -->
       <div class="tos-section">
         <h3 class="section-label">Terms of Service</h3>
@@ -1013,6 +1043,73 @@ const selectedPrice = computed(() => {
 .tos-checkbox-label a {
   color: var(--accent-light);
   text-decoration: underline;
+}
+
+/* ═══ Will/Won't Draw Box ═════════════════════════════════════════════════════ */
+.will-draw-section {
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
+  border-radius: 10px;
+  padding: 1.3rem;
+  text-align: left;
+}
+
+.will-draw-content {
+  color: var(--accent-light);
+  font-size: 0.82rem;
+  line-height: 1.65;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 0.5rem;
+  text-align: left;
+}
+
+.will-draw-content::-webkit-scrollbar {
+  width: 4px;
+}
+
+.will-draw-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.will-draw-content::-webkit-scrollbar-thumb {
+  background: var(--bg-lighter);
+  border-radius: 2px;
+}
+
+.will-draw-group {
+  background: var(--bg-lighter, #2a2a3a);
+  border: 1px solid var(--accent-base, #7b5ea7);
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.will-draw-group:last-child {
+  margin-bottom: 0;
+}
+
+.will-draw-title {
+  margin: 0 0 0.4rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent-light);
+  border-bottom: 1px solid var(--bg-lighter);
+  padding-bottom: 0.2rem;
+}
+
+.will-draw-title.wont {
+  color: #e07070;
+}
+
+.will-draw-content ul {
+  padding-left: 1.2rem;
+  margin: 0;
+}
+
+.will-draw-content li {
+  margin-bottom: 0.45rem;
 }
 
 /* ═══ Buttons ════════════════════════════════════════════════════════════════ */

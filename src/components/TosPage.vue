@@ -23,6 +23,35 @@
       </ul>
     </section>
 
+    <section class="will-wont-box">
+      <h2 class="will-wont-title">Will / Won't Draw</h2>
+      <div class="will-wont-grid">
+        <div class="will-wont-col">
+          <h3 class="will-wont-col-title will">WILL DRAW</h3>
+          <ul>
+            <li>Furry Characters, Digitigrade and Plantigrade</li>
+            <li>Animal/Feral Characters</li>
+            <li>All Furry/Animal Types (This includes reptiles, amphibians, birds etc)</li>
+            <li>Monster/Alien Characters</li>
+            <li>Protogens</li>
+            <li>OCs and Fanart</li>
+            <li>Suggestive content</li>
+            <li>Gore</li>
+            <li>Chibis/Icons (Same Price as Bust)</li>
+            <li>Multiple Characters</li>
+          </ul>
+        </div>
+        <div class="will-wont-col">
+          <h3 class="will-wont-col-title wont">WON'T DRAW</h3>
+          <ul>
+            <li>Mecha Characters (except Protogens)</li>
+            <li>Explicit NSFW</li>
+            <li>Hyper Realism</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
     <section class="tos-group">
       <h2>Payment</h2>
       <ul>
@@ -83,6 +112,70 @@ h1 {
 
 strong {
   color: #fff;
+}
+
+.will-wont-box {
+  background: var(--bg-panel, #1e1e2e);
+  border: 1px solid var(--accent-base, #7b5ea7);
+  border-radius: 10px;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.will-wont-title {
+  font-size: 1.1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent-light);
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--bg-lighter, #333);
+  padding-bottom: 0.4rem;
+}
+
+.will-wont-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+
+.will-wont-col-title {
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0 0 0.6rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--bg-lighter, #333);
+}
+
+.will-wont-col-title.will {
+  color: var(--accent-light);
+}
+
+.will-wont-col-title.wont {
+  color: #e07070;
+}
+
+.will-wont-col {
+  background: var(--bg-lighter, #2a2a3a);
+  border: 1px solid var(--accent-base, #7b5ea7);
+  border-radius: 8px;
+  padding: 1rem 1.2rem;
+}
+
+.will-wont-col ul {
+  padding-left: 1.2rem;
+  margin: 0;
+}
+
+.will-wont-col li {
+  margin-bottom: 0.5rem;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 600px) {
+  .will-wont-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 600px) {
