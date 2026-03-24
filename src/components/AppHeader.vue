@@ -144,12 +144,15 @@ function navClick(tab) {
   display: flex;
   align-items: center;
   flex-grow: 1;
+  min-width: 0;
   margin-left: 2rem;
 }
 
 .nav-scroll-wrap {
   position: relative;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .nav-links {
@@ -192,6 +195,7 @@ function navClick(tab) {
     margin-left: 0;
     margin-top: 0.5rem;
     width: 100%;
+    min-width: 0;
     justify-content: center;
   }
 
@@ -237,15 +241,19 @@ function navClick(tab) {
     flex-shrink: 0;
   }
 
-  /* Scroll horizontally — keeps header height fixed at any narrow width */
-  .nav-links {
-    flex-wrap: nowrap;
+  /* Scroll is on the wrapper so the page itself never overflows */
+  .nav-scroll-wrap {
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
   }
-  .nav-links::-webkit-scrollbar { display: none; }
+  .nav-scroll-wrap::-webkit-scrollbar { display: none; }
+
+  .nav-links {
+    flex-wrap: nowrap;
+    width: max-content;
+  }
 
   /* Right-edge fade hinting there's more to scroll */
   .nav-scroll-wrap::after {
