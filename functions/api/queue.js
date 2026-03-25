@@ -1,16 +1,16 @@
 /**
  * GET /api/queue — Public
- * List all active commissions. 
- * Only exposes safe fields: id, name, commission_type, status, created_at.
- * Excludes 'completed' and 'declined' commissions.
+ * List active and completed commissions for the public queue.
+ * Only exposes safe fields: id, name, commission_type, status, created_at, updated_at.
+ * Excludes 'declined' commissions (private rejections).
  */
 export async function onRequestGet({ request, env }) {
     try {
-        // Query only for active statuses to prevent exposing denied/done commissions
         const query = `
-            SELECT id, name, commission_type, status, created_at 
-            FROM Commissions 
-            WHERE status IN ('pending', 'accepted', 'in_progress')
+            SELECT id, name, commission_type, status, created_at, updated_at
+            FROM Commissions
+            WHERE status IN ('pending', 'accepted', 'in_progress', 'completed')
+              AND deleted_at IS NULL
             ORDER BY created_at ASC
         `;
 

@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
-const activeTab = ref('art'); // 'art', 'blog', or 'commissions'
+const activeTab = ref('art'); // 'art', 'blog', 'commissions', or 'trash'
 const apiPasscode = ref('');
 
 // ─── Art Upload State (staging queue) ─────────────────────────────────────
@@ -60,10 +60,15 @@ const blogError = ref('');
 const commissionsList = ref([]);
 const loadingCommissions = ref(false);
 const commissionsError = ref('');
-const commissionsFilter = ref('all');
 const expandedCommission = ref(null);
 const savingCommission = ref(null);
 const pendingAction = ref(null); // { id, type: 'accept' | 'deny' }
+
+// ─── Trash State ─────────────────────────────────────────────────────────────
+const trashedList = ref([]);
+const loadingTrashed = ref(false);
+const trashedError = ref('');
+const restoringCommission = ref(null);
 
 // ─── Lightbox State ──────────────────────────────────────────────────────────
 const lightbox = ref({ open: false, images: [], index: 0 });
@@ -108,13 +113,14 @@ async function downloadAll(commission) {
 const editingId = ref(null);
 const editCaption = ref('');
 const editDisplayCaption = ref('');
-const editTags = ref('');
+const editTags = ref([]);
 
 function startEdit(art) {
   editingId.value = art.id;
   editCaption.value = art.caption || '';
   editDisplayCaption.value = art.display_caption || '';
-  editTags.value = Array.isArray(art.tags) ? art.tags.join(', ') : '';
+  editTags.value = Array.isArray(art.tags) ? [...art.tags] : [];
+  tagInputs.value['edit'] = '';
 }
 
 function cancelEdit() {
@@ -123,17 +129,16 @@ function cancelEdit() {
 
 async function saveEdit(art) {
   try {
-    const tagsArray = editTags.value.split(/[\n,]+/).map(t => t.trim()).filter(t => t.length > 0);
     const res = await fetch(`/api/art?id=${art.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
-      body: JSON.stringify({ caption: editCaption.value, display_caption: editDisplayCaption.value, tags: tagsArray })
+      body: JSON.stringify({ caption: editCaption.value, display_caption: editDisplayCaption.value, tags: editTags.value })
     });
     if (!res.ok) throw new Error((await res.json()).error);
     // Update in place
     art.caption = editCaption.value;
     art.display_caption = editDisplayCaption.value;
-    art.tags = tagsArray;
+    art.tags = [...editTags.value];
     editingId.value = null;
   } catch (e) {
     alert('Save failed: ' + e.message);
@@ -167,10 +172,7 @@ async function loadCommissions() {
   loadingCommissions.value = true;
   commissionsError.value = '';
   try {
-    const url = commissionsFilter.value === 'all'
-      ? '/api/commissions'
-      : `/api/commissions?status=${commissionsFilter.value}`;
-    const res = await fetch(url, {
+    const res = await fetch('/api/commissions', {
       headers: { 'x-admin-passcode': apiPasscode.value }
     });
     if (res.status === 401) {
@@ -248,7 +250,7 @@ const handleArtFileChange = (e) => {
       previewUrl: URL.createObjectURL(file),
       caption: '',
       display_caption: '',
-      tags: '',
+      tags: [],
       status: 'pending', // pending | watermarking | uploading | done | error
       error: ''
     });
@@ -329,8 +331,7 @@ const publishAll = async () => {
       formData.append('image', watermarkedBlob, item.file.name);
       formData.append('caption', item.caption);
       formData.append('display_caption', item.display_caption || '');
-      const tagsArray = item.tags.split(/[\n,]+/).map(t => t.trim()).filter(t => t.length > 0);
-      formData.append('tags', JSON.stringify(tagsArray));
+      formData.append('tags', JSON.stringify(item.tags));
 
       const res = await fetch('/api/upload', {
         method: 'POST',
@@ -404,52 +405,117 @@ const deleteBlog = async (id) => {
   }
 };
 
-// ─── Tag Autocomplete ─────────────────────────────────────────────────────────
-const tagAC = ref({ show: false, context: null, suggestions: [] });
+// ─── Tag Chip System ──────────────────────────────────────────────────────────
+const BASE_TAGS = [
+  '2024', '2025', '2026',
+  'furry', 'feral', 'protogen', 'chibi', 'icon', 'oc', 'fanart',
+  'bust', 'halfbody', 'fullbody',
+  'lineart', 'flatcolor', 'fullcolor', 'sketches',
+  'finished', 'wip',
+  'monster', 'alien', 'bird', 'reptile', 'amphibian',
+  'suggestive', 'gore', 'multiple',
+];
 
 const allKnownTags = computed(() => {
-  const tags = new Set();
+  const tags = new Set(BASE_TAGS);
   artList.value.forEach(art => {
-    if (Array.isArray(art.tags)) art.tags.forEach(t => tags.add(t));
+    if (Array.isArray(art.tags)) art.tags.forEach(t => tags.add(t.toLowerCase()));
   });
   return Array.from(tags).sort();
 });
 
-function getPartialTag(value) {
-  const parts = (value || '').split(',');
-  return parts[parts.length - 1].trim().toLowerCase();
+const tagInputs = ref({});
+const tagAC = ref({ show: false, context: null, suggestions: [], activeIndex: -1, rect: null });
+
+function getTagInput(context) {
+  return tagInputs.value[context] || '';
 }
 
-function computeTagSuggestions(value) {
-  const partial = getPartialTag(value);
-  if (!partial) return [];
-  const existing = (value || '').split(',').map(t => t.trim().toLowerCase()).slice(0, -1);
+function setTagInput(context, value) {
+  tagInputs.value[context] = value;
+}
+
+function computeTagSuggestions(partial, existingTags) {
+  const q = (partial || '').trim().toLowerCase();
+  if (!q) return [];
+  const existing = existingTags.map(t => t.toLowerCase());
   return allKnownTags.value
-    .filter(t => t.toLowerCase().startsWith(partial) && !existing.includes(t.toLowerCase()))
+    .filter(t => t.startsWith(q) && !existing.includes(t))
     .slice(0, 8);
 }
 
-function onTagInput(value, context) {
-  const suggestions = computeTagSuggestions(value);
-  tagAC.value = { show: suggestions.length > 0, context, suggestions };
+function onChipInput(eventOrVal, context, existingTags) {
+  const val = typeof eventOrVal === 'string' ? eventOrVal : eventOrVal.target.value;
+  const suggestions = computeTagSuggestions(val, existingTags);
+  let rect = null;
+  let flipUp = false;
+  if (typeof eventOrVal !== 'string') {
+    const wrap = eventOrVal.target.closest('.chip-input-wrap');
+    if (wrap) {
+      rect = wrap.getBoundingClientRect();
+      const dropdownH = Math.min(suggestions.length * 34 + 4, 200);
+      flipUp = (rect.bottom + dropdownH) > window.innerHeight;
+    }
+  }
+  tagAC.value = { show: suggestions.length > 0, context, suggestions, activeIndex: -1, rect, flipUp };
 }
 
 function hideTagAC() {
-  tagAC.value.show = false;
+  setTimeout(() => { tagAC.value.show = false; }, 120);
 }
 
-function selectStagingTag(tag, item) {
-  const parts = (item.tags || '').split(',');
-  parts[parts.length - 1] = ' ' + tag;
-  item.tags = parts.join(',') + ', ';
-  tagAC.value = { show: false, context: null, suggestions: [] };
+function confirmTag(context, tagsArray) {
+  const val = (getTagInput(context) || '').trim().toLowerCase().replace(/,/g, '');
+  if (!val || tagsArray.includes(val)) { setTagInput(context, ''); return; }
+  tagsArray.push(val);
+  setTagInput(context, '');
+  tagAC.value = { show: false, context: null, suggestions: [], activeIndex: -1 };
 }
 
-function selectEditTag(tag) {
-  const parts = (editTags.value || '').split(',');
-  parts[parts.length - 1] = ' ' + tag;
-  editTags.value = parts.join(',') + ', ';
-  tagAC.value = { show: false, context: null, suggestions: [] };
+function removeTag(tagsArray, index) {
+  tagsArray.splice(index, 1);
+}
+
+function selectTag(tag, context, tagsArray) {
+  const val = tag.toLowerCase();
+  if (!tagsArray.includes(val)) tagsArray.push(val);
+  setTagInput(context, '');
+  tagAC.value = { show: false, context: null, suggestions: [], activeIndex: -1 };
+}
+
+function onChipKeydown(e, context, tagsArray) {
+  const val = getTagInput(context) || '';
+  const ac = tagAC.value;
+
+  if (e.key === 'Tab' || e.key === 'Enter') {
+    if (ac.show && ac.context === context && ac.suggestions.length > 0) {
+      e.preventDefault();
+      selectTag(ac.suggestions[Math.max(ac.activeIndex, 0)], context, tagsArray);
+      return;
+    }
+    if (val.trim()) { e.preventDefault(); confirmTag(context, tagsArray); }
+    return;
+  }
+  if (e.key === ',') {
+    e.preventDefault();
+    if (val.trim()) confirmTag(context, tagsArray);
+    return;
+  }
+  if (e.key === 'Backspace' && !val) {
+    if (tagsArray.length > 0) tagsArray.splice(tagsArray.length - 1, 1);
+    return;
+  }
+  if (e.key === 'ArrowDown' && ac.show) {
+    e.preventDefault();
+    tagAC.value.activeIndex = Math.min(ac.activeIndex + 1, ac.suggestions.length - 1);
+    return;
+  }
+  if (e.key === 'ArrowUp' && ac.show) {
+    e.preventDefault();
+    tagAC.value.activeIndex = Math.max(ac.activeIndex - 1, -1);
+    return;
+  }
+  if (e.key === 'Escape') { tagAC.value.show = false; }
 }
 
 // ─── Art search + view mode ───────────────────────────────────────────────────
@@ -465,17 +531,29 @@ const filteredArtList = computed(() => {
   );
 });
 
-// ─── Commission search ────────────────────────────────────────────────────────
+// ─── Commission search + column split ────────────────────────────────────────
 const commissionSearch = ref('');
-const filteredCommissions = computed(() => {
-  if (!commissionSearch.value.trim()) return commissionsList.value;
-  const q = commissionSearch.value.toLowerCase();
-  return commissionsList.value.filter(c =>
-    c.name?.toLowerCase().includes(q) ||
+const STATUS_SORT_ORDER = { pending: 0, accepted: 1, in_progress: 2 };
+
+function matchesSearch(c) {
+  const q = commissionSearch.value.trim().toLowerCase();
+  if (!q) return true;
+  return c.name?.toLowerCase().includes(q) ||
     c.email?.toLowerCase().includes(q) ||
-    c.commission_type?.toLowerCase().includes(q)
-  );
-});
+    c.commission_type?.toLowerCase().includes(q);
+}
+
+const activeCommissions = computed(() =>
+  commissionsList.value
+    .filter(c => ['pending', 'accepted', 'in_progress'].includes(c.status) && matchesSearch(c))
+    .sort((a, b) => (STATUS_SORT_ORDER[a.status] ?? 99) - (STATUS_SORT_ORDER[b.status] ?? 99))
+);
+
+const finishedCommissions = computed(() =>
+  commissionsList.value
+    .filter(c => ['completed', 'declined'].includes(c.status) && matchesSearch(c))
+    .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
+);
 
 // ─── Pending count for badge ──────────────────────────────────────────────────
 const pendingCount = computed(() =>
@@ -510,6 +588,58 @@ async function quickStatus(commission, status) {
     alert('Update failed: ' + e.message);
   } finally {
     savingCommission.value = null;
+  }
+}
+
+// ─── Delete commission (soft) ─────────────────────────────────────────────────
+async function deleteCommission(commission) {
+  if (!confirm(`Move this commission from "${commission.name}" to the trash?`)) return;
+  savingCommission.value = commission.id;
+  try {
+    const res = await fetch(`/api/commissions?id=${commission.id}`, {
+      method: 'DELETE',
+      headers: { 'x-admin-passcode': apiPasscode.value }
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    expandedCommission.value = null;
+    await loadCommissions();
+  } catch (e) {
+    alert('Delete failed: ' + e.message);
+  } finally {
+    savingCommission.value = null;
+  }
+}
+
+// ─── Load trash ───────────────────────────────────────────────────────────────
+async function loadTrashed() {
+  loadingTrashed.value = true;
+  trashedError.value = '';
+  try {
+    const res = await fetch('/api/commissions?trash=true', {
+      headers: { 'x-admin-passcode': apiPasscode.value }
+    });
+    if (res.status === 401) { trashedError.value = 'Invalid passcode.'; return; }
+    if (res.ok) trashedList.value = await res.json();
+    else trashedError.value = 'Failed to load trash.';
+  } catch { trashedError.value = 'Network error.'; }
+  finally { loadingTrashed.value = false; }
+}
+
+// ─── Restore commission ───────────────────────────────────────────────────────
+async function restoreCommission(id) {
+  restoringCommission.value = id;
+  try {
+    const res = await fetch(`/api/commissions?id=${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({ restore: true })
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    await loadTrashed();
+  } catch (e) {
+    alert('Restore failed: ' + e.message);
+  } finally {
+    restoringCommission.value = null;
   }
 }
 
@@ -548,6 +678,10 @@ function renderMarkdown(text) {
         <button :class="{ active: activeTab === 'commissions' }" @click="activeTab = 'commissions'; loadCommissions()">
           📬 Commissions
           <span v-if="pendingCount > 0" class="tab-badge pending">{{ pendingCount }}</span>
+        </button>
+        <button :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'; loadTrashed()">
+          🗑 Trash
+          <span v-if="trashedList.length > 0" class="tab-badge">{{ trashedList.length }}</span>
         </button>
       </div>
     </div>
@@ -590,24 +724,36 @@ function renderMarkdown(text) {
                 <span class="staged-filename">{{ item.file.name }}</span>
                 <input class="edit-input" v-model="item.caption" placeholder="Title (admin only, optional)" :disabled="item.status !== 'pending' && item.status !== 'error'" />
                 <input class="edit-input" v-model="item.display_caption" placeholder="Caption (shown to visitors, optional)" :disabled="item.status !== 'pending' && item.status !== 'error'" />
-                <div class="tag-ac-wrap">
+                <div class="chip-input-wrap" :class="{ disabled: item.status !== 'pending' && item.status !== 'error' }">
+                  <span v-for="(tag, i) in item.tags" :key="tag" class="tag-chip">
+                    #{{ tag }}<button class="chip-remove" @mousedown.prevent="removeTag(item.tags, i)" tabindex="-1">×</button>
+                  </span>
                   <input
-                    class="edit-input"
-                    v-model="item.tags"
-                    placeholder="Tags: e.g. 2026, Comics"
-                    :disabled="item.status !== 'pending' && item.status !== 'error'"
-                    @input="onTagInput(item.tags, item.id)"
-                    @focus="onTagInput(item.tags, item.id)"
+                    class="chip-text-input"
+                    :value="getTagInput(item.id)"
+                    @input="e => { setTagInput(item.id, e.target.value); onChipInput(e, item.id, item.tags); }"
+                    @keydown="e => onChipKeydown(e, item.id, item.tags)"
                     @blur="hideTagAC"
+                    placeholder="Add tags…"
+                    :disabled="item.status !== 'pending' && item.status !== 'error'"
                   />
-                  <div v-if="tagAC.show && tagAC.context === item.id" class="tag-ac-dropdown">
+                  <Teleport to="body">
                     <div
-                      v-for="s in tagAC.suggestions"
-                      :key="s"
-                      class="tag-ac-item"
-                      @mousedown.prevent="selectStagingTag(s, item)"
-                    >#{{ s }}</div>
-                  </div>
+                      v-if="tagAC.show && tagAC.context === item.id && tagAC.rect"
+                      class="tag-ac-dropdown"
+                      :style="tagAC.flipUp
+                        ? { position: 'fixed', bottom: (window.innerHeight - tagAC.rect.top) + 'px', top: 'auto', left: tagAC.rect.left + 'px', width: tagAC.rect.width + 'px', right: 'auto', zIndex: 9999, borderRadius: '6px 6px 0 0', borderTop: '1px solid var(--accent-base)', borderBottom: 'none' }
+                        : { position: 'fixed', top: tagAC.rect.bottom + 'px', left: tagAC.rect.left + 'px', width: tagAC.rect.width + 'px', right: 'auto', zIndex: 9999 }"
+                    >
+                      <div
+                        v-for="(s, si) in tagAC.suggestions"
+                        :key="s"
+                        class="tag-ac-item"
+                        :class="{ active: tagAC.activeIndex === si }"
+                        @mousedown.prevent="selectTag(s, item.id, item.tags)"
+                      >#{{ s }}</div>
+                    </div>
+                  </Teleport>
                 </div>
                 <span v-if="item.status === 'error'" class="staged-error">⚠ {{ item.error }}</span>
               </div>
@@ -675,21 +821,25 @@ function renderMarkdown(text) {
                   <template v-else>
                     <input class="edit-input" v-model="editCaption" placeholder="Title (admin only)..." />
                     <input class="edit-input" v-model="editDisplayCaption" placeholder="Caption (shown to visitors)..." />
-                    <div class="tag-ac-wrap">
+                    <div class="chip-input-wrap">
+                      <span v-for="(tag, i) in editTags" :key="tag" class="tag-chip">
+                        #{{ tag }}<button class="chip-remove" @mousedown.prevent="removeTag(editTags, i)" tabindex="-1">×</button>
+                      </span>
                       <input
-                        class="edit-input"
-                        v-model="editTags"
-                        placeholder="Tags (comma separated)"
-                        @input="onTagInput(editTags, 'edit')"
-                        @focus="onTagInput(editTags, 'edit')"
+                        class="chip-text-input"
+                        :value="getTagInput('edit')"
+                        @input="e => { setTagInput('edit', e.target.value); onChipInput(e.target.value, 'edit', editTags); }"
+                        @keydown="e => onChipKeydown(e, 'edit', editTags)"
                         @blur="hideTagAC"
+                        placeholder="Add tags…"
                       />
                       <div v-if="tagAC.show && tagAC.context === 'edit'" class="tag-ac-dropdown">
                         <div
-                          v-for="s in tagAC.suggestions"
+                          v-for="(s, si) in tagAC.suggestions"
                           :key="s"
                           class="tag-ac-item"
-                          @mousedown.prevent="selectEditTag(s)"
+                          :class="{ active: tagAC.activeIndex === si }"
+                          @mousedown.prevent="selectTag(s, 'edit', editTags)"
                         >#{{ s }}</div>
                       </div>
                     </div>
@@ -776,33 +926,206 @@ function renderMarkdown(text) {
       <!-- ═══ COMMISSIONS TAB ═══════════════════════════════════════════════ -->
       <div v-if="activeTab === 'commissions'">
 
-        <!-- Filter + search toolbar -->
+        <!-- Toolbar -->
         <div class="commissions-toolbar">
           <h3>Commission Requests</h3>
           <div class="filter-bar">
-            <label>Filter:</label>
-            <select v-model="commissionsFilter" @change="loadCommissions()">
-              <option value="all">All</option>
-              <option value="pending">Pending</option>
-              <option value="accepted">Accepted</option>
-              <option value="in_progress">In Progress</option>
-              <option value="completed">Completed</option>
-              <option value="declined">Declined</option>
-            </select>
             <button class="refresh-btn" @click="loadCommissions()" :disabled="loadingCommissions">↻ Refresh</button>
           </div>
         </div>
-
-        <!-- Commission search -->
         <input v-model="commissionSearch" class="search-input commission-search" placeholder="Search by name or email…" />
 
         <div v-if="loadingCommissions" style="color: var(--accent-light); padding: 1rem;">Loading commissions...</div>
         <div v-else-if="commissionsError" class="error-msg">{{ commissionsError }}</div>
         <div v-else-if="commissionsList.length === 0" class="empty-msg">No commission requests found.</div>
+
+        <!-- T-chart columns -->
+        <div v-else class="commissions-tchart">
+
+          <!-- ── Active column ───────────────────────────────── -->
+          <div class="tchart-col">
+            <div class="tchart-header tchart-active">
+              <span class="tchart-title">Active</span>
+              <span class="tchart-count">{{ activeCommissions.length }}</span>
+            </div>
+            <div v-if="activeCommissions.length === 0" class="empty-msg tchart-empty">Nothing active.</div>
+            <div v-else class="commissions-list">
+              <div v-for="c in activeCommissions" :key="c.id" class="commission-card">
+                <div class="commission-header" @click="toggleExpand(c.id)">
+                  <div class="commission-summary">
+                    <span class="commission-badge" :style="{ background: statusColor(c.status) + '22', color: statusColor(c.status), borderColor: statusColor(c.status) }">
+                      {{ statusLabel(c.status) }}
+                    </span>
+                    <span class="commission-name">{{ c.name }}</span>
+                    <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
+                    <span class="commission-date">Submitted {{ new Date(c.created_at).toLocaleDateString() }}</span>
+                  </div>
+                  <div class="commission-header-right">
+                    <div class="commission-quick-actions" @click.stop>
+                      <template v-if="c.status === 'pending'">
+                        <template v-if="pendingAction?.id !== c.id">
+                          <button class="qa-btn accept" @click.stop="pendingAction = { id: c.id, type: 'accept' }" :disabled="savingCommission === c.id">Accept</button>
+                          <span class="qa-divider">|</span>
+                          <button class="qa-btn decline" @click.stop="pendingAction = { id: c.id, type: 'deny' }" :disabled="savingCommission === c.id">Deny</button>
+                        </template>
+                        <template v-else>
+                          <span class="qa-confirm-label" :class="pendingAction.type">{{ pendingAction.type === 'accept' ? 'Accept?' : 'Deny?' }}</span>
+                          <button class="qa-btn" :class="pendingAction.type === 'accept' ? 'confirm-accept' : 'confirm-deny'" @click.stop="quickStatus(c, pendingAction.type === 'accept' ? 'accepted' : 'declined'); pendingAction = null" :disabled="savingCommission === c.id">Yes</button>
+                          <button class="qa-btn confirm-cancel" @click.stop="pendingAction = null">No</button>
+                        </template>
+                      </template>
+                      <button v-if="c.status === 'accepted'" class="qa-btn progress" @click.stop="quickStatus(c, 'in_progress')" :disabled="savingCommission === c.id">▶ Start</button>
+                      <button v-if="c.status === 'in_progress'" class="qa-btn complete" @click.stop="quickStatus(c, 'completed')" :disabled="savingCommission === c.id">✓ Done</button>
+                      <button v-if="['accepted','declined','in_progress','completed'].includes(c.status)" class="qa-btn undo" @click.stop="quickStatus(c, 'pending')" :disabled="savingCommission === c.id" title="Revert to pending">↩ Undo</button>
+                    </div>
+                    <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
+                  </div>
+                </div>
+                <div v-if="expandedCommission === c.id" class="commission-details">
+                  <div class="detail-grid">
+                    <div class="detail-row">
+                      <span class="detail-label">Email</span>
+                      <span class="detail-value email-value">{{ c.email }}</span>
+                      <div class="email-actions">
+                        <button class="copy-btn" @click="copyEmail(c.email)">{{ copiedEmail === c.email ? '✓ Copied' : 'Copy' }}</button>
+                        <a :href="'mailto:' + c.email" class="reply-btn">Reply ↗</a>
+                      </div>
+                    </div>
+                    <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
+                    <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
+                    <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
+                    <div class="detail-row" v-if="c.budget"><span class="detail-label">Estimated Price</span><span class="detail-value">{{ c.budget }}</span></div>
+                    <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
+                    <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
+                    <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
+                      <span class="detail-label">References</span>
+                      <div class="ref-images">
+                        <img v-for="(key, i) in c.reference_urls" :key="i" :src="imageUrl(key)" :alt="'Reference ' + (i+1)" class="ref-thumb" @click="openLightbox(c.reference_urls, i)" title="Click to enlarge" />
+                        <button class="download-all-btn" @click="downloadAll(c)">⬇ Download All</button>
+                      </div>
+                    </div>
+                    <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
+                    <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
+                  </div>
+                  <div class="admin-controls">
+                    <div class="control-row">
+                      <label>Status</label>
+                      <select v-model="c.status">
+                        <option value="pending">Pending</option>
+                        <option value="accepted">Accepted</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="completed">Completed</option>
+                        <option value="declined">Declined</option>
+                      </select>
+                    </div>
+                    <div class="control-row">
+                      <label>Admin Notes</label>
+                      <textarea v-model="c.admin_notes" rows="3" placeholder="Internal notes..."></textarea>
+                    </div>
+                    <div class="commission-controls-footer">
+                      <button class="save-btn commission-save" @click="updateCommission(c)" :disabled="savingCommission === c.id">{{ savingCommission === c.id ? 'Saving...' : 'Save Changes' }}</button>
+                      <button v-if="c.status === 'completed' || c.status === 'declined'" class="delete-commission-btn" @click="deleteCommission(c)" :disabled="savingCommission === c.id" title="Move to trash">🗑 Delete</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── Finished column ─────────────────────────────── -->
+          <div class="tchart-col">
+            <div class="tchart-header tchart-finished">
+              <span class="tchart-title">Finished</span>
+              <span class="tchart-count">{{ finishedCommissions.length }}</span>
+            </div>
+            <div v-if="finishedCommissions.length === 0" class="empty-msg tchart-empty">No finished commissions.</div>
+            <div v-else class="commissions-list">
+              <div v-for="c in finishedCommissions" :key="c.id" class="commission-card">
+                <div class="commission-header" @click="toggleExpand(c.id)">
+                  <div class="commission-summary">
+                    <span class="commission-badge" :style="{ background: statusColor(c.status) + '22', color: statusColor(c.status), borderColor: statusColor(c.status) }">
+                      {{ statusLabel(c.status) }}
+                    </span>
+                    <span class="commission-name">{{ c.name }}</span>
+                    <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
+                    <span class="commission-date finished-date">Finished {{ new Date(c.updated_at).toLocaleDateString() }}</span>
+                  </div>
+                  <div class="commission-header-right">
+                    <div class="commission-quick-actions" @click.stop>
+                      <button v-if="['accepted','declined','in_progress','completed'].includes(c.status)" class="qa-btn undo" @click.stop="quickStatus(c, 'pending')" :disabled="savingCommission === c.id" title="Revert to pending">↩ Undo</button>
+                    </div>
+                    <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
+                  </div>
+                </div>
+                <div v-if="expandedCommission === c.id" class="commission-details">
+                  <div class="detail-grid">
+                    <div class="detail-row">
+                      <span class="detail-label">Email</span>
+                      <span class="detail-value email-value">{{ c.email }}</span>
+                      <div class="email-actions">
+                        <button class="copy-btn" @click="copyEmail(c.email)">{{ copiedEmail === c.email ? '✓ Copied' : 'Copy' }}</button>
+                        <a :href="'mailto:' + c.email" class="reply-btn">Reply ↗</a>
+                      </div>
+                    </div>
+                    <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
+                    <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
+                    <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
+                    <div class="detail-row" v-if="c.budget"><span class="detail-label">Estimated Price</span><span class="detail-value">{{ c.budget }}</span></div>
+                    <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
+                    <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
+                    <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
+                      <span class="detail-label">References</span>
+                      <div class="ref-images">
+                        <img v-for="(key, i) in c.reference_urls" :key="i" :src="imageUrl(key)" :alt="'Reference ' + (i+1)" class="ref-thumb" @click="openLightbox(c.reference_urls, i)" title="Click to enlarge" />
+                        <button class="download-all-btn" @click="downloadAll(c)">⬇ Download All</button>
+                      </div>
+                    </div>
+                    <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
+                    <div class="detail-row"><span class="detail-label">Finished</span><span class="detail-value" style="color:#aa66ff;font-weight:bold">{{ new Date(c.updated_at).toLocaleString() }}</span></div>
+                    <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
+                  </div>
+                  <div class="admin-controls">
+                    <div class="control-row">
+                      <label>Status</label>
+                      <select v-model="c.status">
+                        <option value="pending">Pending</option>
+                        <option value="accepted">Accepted</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="completed">Completed</option>
+                        <option value="declined">Declined</option>
+                      </select>
+                    </div>
+                    <div class="control-row">
+                      <label>Admin Notes</label>
+                      <textarea v-model="c.admin_notes" rows="3" placeholder="Internal notes..."></textarea>
+                    </div>
+                    <div class="commission-controls-footer">
+                      <button class="save-btn commission-save" @click="updateCommission(c)" :disabled="savingCommission === c.id">{{ savingCommission === c.id ? 'Saving...' : 'Save Changes' }}</button>
+                      <button v-if="c.status === 'completed' || c.status === 'declined'" class="delete-commission-btn" @click="deleteCommission(c)" :disabled="savingCommission === c.id" title="Move to trash">🗑 Delete</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ═══ TRASH TAB ════════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'trash'">
+        <div class="commissions-toolbar">
+          <h3>🗑 Trash</h3>
+          <button class="refresh-btn" @click="loadTrashed()" :disabled="loadingTrashed">↻ Refresh</button>
+        </div>
+        <p class="trash-hint">Deleted commissions are stored here. Only completed or declined commissions can be deleted. You can restore them at any time.</p>
+
+        <div v-if="loadingTrashed" style="color: var(--accent-light); padding: 1rem;">Loading...</div>
+        <div v-else-if="trashedError" class="error-msg">{{ trashedError }}</div>
+        <div v-else-if="trashedList.length === 0" class="empty-msg">Trash is empty.</div>
         <div v-else class="commissions-list">
-          <div v-for="c in filteredCommissions" :key="c.id" class="commission-card">
-            <!-- Header row -->
-            <div class="commission-header" @click="toggleExpand(c.id)">
+          <div v-for="c in trashedList" :key="c.id" class="commission-card trash-card">
+            <div class="commission-header" style="cursor: default;">
               <div class="commission-summary">
                 <span class="commission-badge" :style="{ background: statusColor(c.status) + '22', color: statusColor(c.status), borderColor: statusColor(c.status) }">
                   {{ statusLabel(c.status) }}
@@ -810,95 +1133,13 @@ function renderMarkdown(text) {
                 <span class="commission-name">{{ c.name }}</span>
                 <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
                 <span class="commission-date">{{ new Date(c.created_at).toLocaleDateString() }}</span>
+                <span class="trash-deleted-at">Deleted {{ new Date(c.deleted_at).toLocaleDateString() }}</span>
               </div>
-              <div class="commission-header-right">
-                <!-- Quick action buttons -->
-                <div class="commission-quick-actions" @click.stop>
-                  <template v-if="c.status === 'pending'">
-                    <!-- Initial buttons -->
-                    <template v-if="pendingAction?.id !== c.id">
-                      <button class="qa-btn accept" @click.stop="pendingAction = { id: c.id, type: 'accept' }" :disabled="savingCommission === c.id">Accept</button>
-                      <span class="qa-divider">|</span>
-                      <button class="qa-btn decline" @click.stop="pendingAction = { id: c.id, type: 'deny' }" :disabled="savingCommission === c.id">Deny</button>
-                    </template>
-                    <!-- Confirmation row -->
-                    <template v-else>
-                      <span class="qa-confirm-label" :class="pendingAction.type">{{ pendingAction.type === 'accept' ? 'Accept?' : 'Deny?' }}</span>
-                      <button
-                        class="qa-btn"
-                        :class="pendingAction.type === 'accept' ? 'confirm-accept' : 'confirm-deny'"
-                        @click.stop="quickStatus(c, pendingAction.type === 'accept' ? 'accepted' : 'declined'); pendingAction = null"
-                        :disabled="savingCommission === c.id"
-                      >Yes</button>
-                      <button class="qa-btn confirm-cancel" @click.stop="pendingAction = null">No</button>
-                    </template>
-                  </template>
-                  <button v-if="c.status === 'accepted'" class="qa-btn progress" @click.stop="quickStatus(c, 'in_progress')" :disabled="savingCommission === c.id">▶ Start</button>
-                  <button v-if="c.status === 'in_progress'" class="qa-btn complete" @click.stop="quickStatus(c, 'completed')" :disabled="savingCommission === c.id">✓ Done</button>
-                  <button v-if="['accepted','declined','in_progress','completed'].includes(c.status)" class="qa-btn undo" @click.stop="quickStatus(c, 'pending')" :disabled="savingCommission === c.id" title="Revert to pending">↩ Undo</button>
-                </div>
-                <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
-              </div>
-            </div>
-
-            <!-- Expanded details -->
-            <div v-if="expandedCommission === c.id" class="commission-details">
-              <div class="detail-grid">
-                <div class="detail-row">
-                  <span class="detail-label">Email</span>
-                  <span class="detail-value email-value">{{ c.email }}</span>
-                  <div class="email-actions">
-                    <button class="copy-btn" @click="copyEmail(c.email)">{{ copiedEmail === c.email ? '✓ Copied' : 'Copy' }}</button>
-                    <a :href="'mailto:' + c.email" class="reply-btn">Reply ↗</a>
-                  </div>
-                </div>
-                <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
-                <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
-                <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
-                <div class="detail-row" v-if="c.budget"><span class="detail-label">Estimated Price</span><span class="detail-value">{{ c.budget }}</span></div>
-                <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
-                <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
-                <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
-                  <span class="detail-label">References</span>
-                  <div class="ref-images">
-                    <img
-                      v-for="(key, i) in c.reference_urls"
-                      :key="i"
-                      :src="imageUrl(key)"
-                      :alt="'Reference ' + (i+1)"
-                      class="ref-thumb"
-                      @click="openLightbox(c.reference_urls, i)"
-                      title="Click to enlarge"
-                    />
-                    <button class="download-all-btn" @click="downloadAll(c)" title="Download all reference images">
-                      ⬇ Download All
-                    </button>
-                  </div>
-                </div>
-                <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
-                <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
-              </div>
-
-              <!-- Admin controls -->
-              <div class="admin-controls">
-                <div class="control-row">
-                  <label>Status</label>
-                  <select v-model="c.status">
-                    <option value="pending">Pending</option>
-                    <option value="accepted">Accepted</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="completed">Completed</option>
-                    <option value="declined">Declined</option>
-                  </select>
-                </div>
-                <div class="control-row">
-                  <label>Admin Notes</label>
-                  <textarea v-model="c.admin_notes" rows="3" placeholder="Internal notes..."></textarea>
-                </div>
-                <button class="save-btn commission-save" @click="updateCommission(c)" :disabled="savingCommission === c.id">
-                  {{ savingCommission === c.id ? 'Saving...' : 'Save Changes' }}
-                </button>
-              </div>
+              <button
+                class="restore-btn"
+                @click="restoreCommission(c.id)"
+                :disabled="restoringCommission === c.id"
+              >{{ restoringCommission === c.id ? 'Restoring…' : '↩ Restore' }}</button>
             </div>
           </div>
         </div>
@@ -928,7 +1169,7 @@ function renderMarkdown(text) {
   margin: 220px auto 4rem;
   background: #1e1e1e;
   border-radius: 12px;
-  overflow: hidden;
+  overflow: visible;
   box-shadow: 0 10px 30px rgba(0,0,0,0.5);
 }
 
@@ -936,6 +1177,7 @@ function renderMarkdown(text) {
   background: linear-gradient(135deg, var(--bg-panel), #1a1035);
   padding: 2rem;
   border-bottom: 1px solid var(--accent-base);
+  border-radius: 12px 12px 0 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1303,10 +1545,66 @@ function renderMarkdown(text) {
   box-sizing: border-box;
 }
 
-.tag-ac-wrap {
+/* ─── Tag Chip Input ─────────────────────────────────────────────────────── */
+.chip-input-wrap {
   position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 38px;
+  padding: 0.3rem 0.5rem;
+  background: var(--bg-panel);
+  border: 1px solid #666;
+  border-radius: 4px;
+  cursor: text;
+  transition: border-color 0.2s;
   width: 100%;
+  box-sizing: border-box;
 }
+.chip-input-wrap:focus-within { border-color: var(--accent-light); }
+.chip-input-wrap.disabled { opacity: 0.5; pointer-events: none; }
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  background: rgba(140, 99, 197, 0.2);
+  border: 1px solid var(--accent-base);
+  color: var(--accent-light);
+  border-radius: 12px;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.chip-remove {
+  background: none;
+  border: none;
+  color: var(--accent-light);
+  cursor: pointer;
+  padding: 0 0 0 0.1rem;
+  font-size: 1rem;
+  line-height: 1;
+  opacity: 0.6;
+  display: flex;
+  align-items: center;
+}
+.chip-remove:hover { opacity: 1; color: #ff8888; }
+
+.chip-text-input {
+  background: none;
+  border: none;
+  outline: none;
+  color: #fff;
+  font-size: 0.85rem;
+  min-width: 90px;
+  flex: 1;
+  padding: 0.1rem 0;
+}
+.chip-text-input::placeholder { color: rgba(255,255,255,0.3); }
 
 .tag-ac-dropdown {
   position: absolute;
@@ -1317,7 +1615,7 @@ function renderMarkdown(text) {
   border: 1px solid var(--accent-base);
   border-top: none;
   border-radius: 0 0 6px 6px;
-  z-index: 200;
+  z-index: 500;
   max-height: 200px;
   overflow-y: auto;
 }
@@ -1329,7 +1627,8 @@ function renderMarkdown(text) {
   cursor: pointer;
   transition: background 0.1s;
 }
-.tag-ac-item:hover {
+.tag-ac-item:hover,
+.tag-ac-item.active {
   background: #3a3a5a;
   color: #fff;
 }
@@ -1355,7 +1654,7 @@ function renderMarkdown(text) {
 .upload-section { margin-bottom: 2.5rem; }
 .upload-section h3 { margin: 0 0 1.2rem; color: #ddd; }
 
-.staging-area { margin-top: 1.2rem; border: 1px solid var(--accent-base); border-radius: 8px; overflow: hidden; }
+.staging-area { margin-top: 1.2rem; border: 1px solid var(--accent-base); border-radius: 8px; overflow: visible; }
 
 .staging-header {
   display: flex; align-items: center; justify-content: space-between;
@@ -1366,8 +1665,10 @@ function renderMarkdown(text) {
 .staged-item {
   display: flex; align-items: flex-start; gap: 1rem;
   padding: 0.8rem 1rem; border-bottom: 1px solid var(--bg-lighter);
+  position: relative; z-index: 0;
 }
 .staged-item:last-child { border-bottom: none; }
+.staged-item:focus-within { z-index: 10; }
 
 .staged-thumb {
   width: 80px; height: 80px; object-fit: cover;
@@ -1725,6 +2026,128 @@ function renderMarkdown(text) {
   font-size: 0.88rem; font-family: inherit;
   width: 100%; box-sizing: border-box; resize: vertical;
 }
+
+/* ─── Commissions T-chart ────────────────────────────────── */
+.commissions-tchart {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.2rem;
+  align-items: start;
+}
+
+.tchart-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.tchart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  margin-bottom: 0.2rem;
+}
+
+.tchart-active {
+  background: rgba(68, 187, 68, 0.07);
+  border: 1px solid rgba(68, 187, 68, 0.22);
+}
+
+.tchart-finished {
+  background: rgba(170, 102, 255, 0.07);
+  border: 1px solid rgba(170, 102, 255, 0.22);
+}
+
+.tchart-title {
+  font-size: 0.85rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #ccc;
+}
+
+.tchart-count {
+  font-size: 0.75rem;
+  font-weight: bold;
+  background: rgba(255,255,255,0.08);
+  color: #999;
+  padding: 0.1rem 0.45rem;
+  border-radius: 10px;
+}
+
+.tchart-empty {
+  padding: 1rem;
+  font-size: 0.85rem;
+}
+
+.finished-date {
+  color: #aa66ff !important;
+}
+
+@media (max-width: 750px) {
+  .commissions-tchart {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+}
+
+/* ─── Commission controls footer ────────────────────────── */
+.commission-controls-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.delete-commission-btn {
+  background: rgba(180, 30, 30, 0.18);
+  color: #ff7777;
+  border: 1px solid rgba(180, 30, 30, 0.45);
+  padding: 0.35rem 0.9rem;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: bold;
+  transition: background 0.2s;
+}
+.delete-commission-btn:hover:not(:disabled) { background: rgba(200, 40, 40, 0.35); }
+.delete-commission-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ─── Trash tab ──────────────────────────────────────────── */
+.trash-hint {
+  color: #888;
+  font-size: 0.85rem;
+  margin: 0 0 1rem;
+}
+
+.trash-card { opacity: 0.85; }
+.trash-card:hover { opacity: 1; }
+
+.trash-deleted-at {
+  color: #ff8888;
+  font-size: 0.78rem;
+  margin-left: 0.2rem;
+}
+
+.restore-btn {
+  background: rgba(40, 160, 40, 0.15);
+  color: #5ddd5d;
+  border: 1px solid rgba(40, 160, 40, 0.4);
+  padding: 0.3rem 0.8rem;
+  border-radius: 12px;
+  font-size: 0.8rem;
+  font-weight: bold;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+.restore-btn:hover:not(:disabled) { background: rgba(40, 160, 40, 0.28); }
+.restore-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ─── Responsive ─────────────────────────────────────────── */
 @media (max-width: 900px) {

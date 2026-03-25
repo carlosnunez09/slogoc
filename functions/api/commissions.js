@@ -347,11 +347,25 @@ export async function onRequestPost({ request, env }) {
         // --- Use price sent from the frontend ---
         const price = estimated_price ? `Estimated ${estimated_price}` : 'Custom';
 
-        // --- Insert into D1 first to get the commission ID ---
-        const result = await env.DB.prepare(
-            `INSERT INTO Commissions (name, name_platform, email, discord, commission_type, description, reference_urls, budget, gallery_agreed, ip_address)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        // --- Find the lowest available ID (fill gaps before extending) ---
+        const nextIdRow = await env.DB.prepare(`
+            SELECT CASE
+                WHEN NOT EXISTS (SELECT 1 FROM Commissions WHERE id = 1) THEN 1
+                ELSE (
+                    SELECT MIN(c1.id + 1)
+                    FROM Commissions c1
+                    WHERE NOT EXISTS (SELECT 1 FROM Commissions c2 WHERE c2.id = c1.id + 1)
+                )
+            END AS next_id
+        `).first();
+        const commissionId = nextIdRow?.next_id ?? 1;
+
+        // --- Insert into D1 with the chosen ID ---
+        await env.DB.prepare(
+            `INSERT INTO Commissions (id, name, name_platform, email, discord, commission_type, description, reference_urls, budget, gallery_agreed, ip_address)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
+            commissionId,
             name,
             name_platform || null,
             email,
@@ -363,8 +377,6 @@ export async function onRequestPost({ request, env }) {
             gallery_agreed,
             ip
         ).run();
-
-        const commissionId = result.meta.last_row_id;
 
         // --- Upload reference images to R2 under commissions/{id}/ ---
         const referenceKeys = [];
@@ -426,15 +438,18 @@ export async function onRequestGet({ request, env }) {
 
         const url = new URL(request.url);
         const statusFilter = url.searchParams.get('status');
+        const trash = url.searchParams.get('trash') === 'true';
 
         let query;
         let params = [];
 
-        if (statusFilter) {
-            query = 'SELECT * FROM Commissions WHERE status = ? ORDER BY created_at ASC';
+        if (trash) {
+            query = 'SELECT * FROM Commissions WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC';
+        } else if (statusFilter) {
+            query = 'SELECT * FROM Commissions WHERE status = ? AND deleted_at IS NULL ORDER BY created_at ASC';
             params = [statusFilter];
         } else {
-            query = 'SELECT * FROM Commissions ORDER BY created_at ASC';
+            query = 'SELECT * FROM Commissions WHERE deleted_at IS NULL ORDER BY created_at ASC';
         }
 
         const stmt = env.DB.prepare(query);
@@ -479,6 +494,24 @@ export async function onRequestPatch({ request, env }) {
         }
 
         const body = await request.json();
+
+        // Handle restore from trash
+        if (body.restore === true) {
+            const result = await env.DB.prepare(
+                "UPDATE Commissions SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL RETURNING id"
+            ).bind(id).first();
+            if (!result) {
+                return new Response(JSON.stringify({ error: 'Commission not found in trash' }), {
+                    status: 404,
+                    headers: { 'Content-Type': 'application/json' }
+                });
+            }
+            return new Response(JSON.stringify({ success: true }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
         const { status, admin_notes } = body;
 
         // Build dynamic update
@@ -534,6 +567,59 @@ export async function onRequestPatch({ request, env }) {
         }
 
         return new Response(JSON.stringify({ success: true, commission: result }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+        });
+
+    } catch (error) {
+        return new Response(JSON.stringify({ error: error.message }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' }
+        });
+    }
+}
+
+/**
+ * DELETE /api/commissions?id=<id> — Admin only
+ * Soft-delete a commission. Only allowed for completed or declined commissions.
+ */
+export async function onRequestDelete({ request, env }) {
+    try {
+        const auth = await checkAdminPasscode(request, env);
+        if (!auth.authorized) return auth.response;
+
+        const url = new URL(request.url);
+        const id = url.searchParams.get('id');
+        if (!id) {
+            return new Response(JSON.stringify({ error: 'Commission ID is required' }), {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        const c = await env.DB.prepare(
+            'SELECT status FROM Commissions WHERE id = ? AND deleted_at IS NULL'
+        ).bind(id).first();
+
+        if (!c) {
+            return new Response(JSON.stringify({ error: 'Commission not found' }), {
+                status: 404,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        if (!['completed', 'declined'].includes(c.status)) {
+            return new Response(JSON.stringify({ error: 'Only completed or declined commissions can be deleted.' }), {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        await env.DB.prepare(
+            "UPDATE Commissions SET deleted_at = datetime('now') WHERE id = ?"
+        ).bind(id).run();
+
+        return new Response(JSON.stringify({ success: true }), {
             status: 200,
             headers: { 'Content-Type': 'application/json' }
         });
