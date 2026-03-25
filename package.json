@@ -15,7 +15,6 @@
     "test": "echo \"No tests specified\" && exit 0"
   },
   "dependencies": {
-    "@cloudflare/workerd-darwin-arm64": "^1.20260317.1",
     "@iconoir/vue": "^7.11.0",
     "dompurify": "^3.3.1",
     "marked": "^17.0.3",
