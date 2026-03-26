@@ -419,7 +419,7 @@ const BASE_TAGS = [
 const allKnownTags = computed(() => {
   const tags = new Set(BASE_TAGS);
   artList.value.forEach(art => {
-    if (Array.isArray(art.tags)) art.tags.forEach(t => tags.add(t.toLowerCase()));
+    if (Array.isArray(art.tags)) art.tags.forEach(t => tags.add(t));
   });
   return Array.from(tags).sort();
 });
@@ -438,9 +438,8 @@ function setTagInput(context, value) {
 function computeTagSuggestions(partial, existingTags) {
   const q = (partial || '').trim().toLowerCase();
   if (!q) return [];
-  const existing = existingTags.map(t => t.toLowerCase());
   return allKnownTags.value
-    .filter(t => t.startsWith(q) && !existing.includes(t))
+    .filter(t => t.toLowerCase().startsWith(q) && !existingTags.includes(t))
     .slice(0, 8);
 }
 
@@ -465,7 +464,7 @@ function hideTagAC() {
 }
 
 function confirmTag(context, tagsArray) {
-  const val = (getTagInput(context) || '').trim().toLowerCase().replace(/,/g, '');
+  const val = (getTagInput(context) || '').trim().replace(/,/g, '');
   if (!val || tagsArray.includes(val)) { setTagInput(context, ''); return; }
   tagsArray.push(val);
   setTagInput(context, '');
@@ -477,8 +476,7 @@ function removeTag(tagsArray, index) {
 }
 
 function selectTag(tag, context, tagsArray) {
-  const val = tag.toLowerCase();
-  if (!tagsArray.includes(val)) tagsArray.push(val);
+  if (!tagsArray.includes(tag)) tagsArray.push(tag);
   setTagInput(context, '');
   tagAC.value = { show: false, context: null, suggestions: [], activeIndex: -1 };
 }
