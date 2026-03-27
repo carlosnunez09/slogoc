@@ -1,10 +1,13 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
 
-const activeTab = ref('art'); // 'art', 'blog', 'commissions', 'finished', or 'trash'
+const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'trash'];
+const _savedTab = localStorage.getItem('admin_active_tab');
+const activeTab = ref(VALID_TABS.includes(_savedTab) ? _savedTab : 'art');
+watch(activeTab, tab => localStorage.setItem('admin_active_tab', tab));
 const apiPasscode = ref('');
 
 // ─── Art Upload State (staging queue) ─────────────────────────────────────
@@ -256,6 +259,8 @@ async function updateCommission(commission) {
 onMounted(() => {
   loadArtList();
   loadBlogList();
+  if (activeTab.value === 'commissions' || activeTab.value === 'finished') loadCommissions();
+  if (activeTab.value === 'trash') loadTrashed();
 });
 
 // ─── File staging ────────────────────────────────────────────────────────────
