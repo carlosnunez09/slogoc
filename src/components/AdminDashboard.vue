@@ -301,8 +301,6 @@ async function updateCommission(commission) {
 onMounted(() => {
   loadArtList();
   loadBlogList();
-  if (activeTab.value === 'commissions' || activeTab.value === 'finished') loadCommissions();
-  if (activeTab.value === 'trash') loadTrashed();
 });
 
 // ─── File staging ────────────────────────────────────────────────────────────
