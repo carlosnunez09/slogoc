@@ -19,25 +19,10 @@ function navClick(tab) {
 </script>
 
 <template>
-  <!-- Banner with social icons anchored to it -->
-  <div class="top-tab">
-    <div class="social-icons">
-      <a href="https://instagram.com/slogoc" target="_blank" title="Instagram" @click="haptic()">
-        <img src="../assets/icons/instagram.svg" alt="Instagram" width="20" height="20" />
-      </a>
-      <a href="https://toyhou.se/slogoc" target="_blank" title="Toyhouse" @click="haptic()">
-        <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" width="20" height="20" />
-      </a>
-      <a href="https://artfight.net/~Slogoc" target="_blank" title="Artfight" @click="haptic()">
-        <img src="../assets/icons/artfight.png" alt="Artfight" width="20" height="20" style="object-fit: contain;" />
-      </a>
-      <a href="mailto:slogoc@slogoc.com" title="Email" @click="haptic()">
-        <img src="../assets/icons/email.png" alt="Email" width="20" height="20" />
-      </a>
-    </div>
-  </div>
+  <!-- Banner (background only, no icons) -->
+  <div class="top-tab"></div>
 
-  <!-- Nav bar: profile pic + nav links only -->
+  <!-- Nav bar: profile pic + nav links + social icons -->
   <div class="nav-bar">
     <div class="profile-pic-wrapper">
       <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" width="110" height="110" />
@@ -52,6 +37,20 @@ function navClick(tab) {
           <button class="nav-btn" :class="{ active: activeTab === 'contact' }"     @click="navClick('contact')">Contact</button>
         </nav>
       </div>
+    </div>
+    <div class="social-icons">
+      <a href="https://instagram.com/slogoc" target="_blank" title="Instagram" @click="haptic()">
+        <img src="../assets/icons/instagram.svg" alt="Instagram" width="16" height="16" />
+      </a>
+      <a href="https://toyhou.se/slogoc" target="_blank" title="Toyhouse" @click="haptic()">
+        <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" width="16" height="16" />
+      </a>
+      <a href="https://artfight.net/~Slogoc" target="_blank" title="Artfight" @click="haptic()">
+        <img src="../assets/icons/artfight.png" alt="Artfight" width="16" height="16" style="object-fit: contain;" />
+      </a>
+      <a href="mailto:slogoc@slogoc.com" title="Email" @click="haptic()">
+        <img src="../assets/icons/email.png" alt="Email" width="16" height="16" />
+      </a>
     </div>
   </div>
 </template>
@@ -69,26 +68,26 @@ function navClick(tab) {
   z-index: 1;
 }
 
-/* Social icons live inside the banner */
+/* Social icons sit at the right end of the nav bar */
 .social-icons {
-  position: absolute;
-  bottom: 12px;
-  right: 2rem;
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-right: 0.5rem;
 }
 
 .social-icons a {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   background: var(--bg-panel);
-  border: 2px solid var(--accent-base);
+  border: 1px solid var(--accent-base);
   border-radius: 50%;
   transition: all 0.2s;
-  box-shadow: 0 4px 6px rgba(0,0,0,0.5);
 }
 
 .social-icons a:hover {
@@ -98,8 +97,8 @@ function navClick(tab) {
 }
 
 .social-icons img {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
 }
 
 /* ── Nav bar ────────────────────────────────────────────────── */
@@ -205,19 +204,8 @@ function navClick(tab) {
   }
 
   .social-icons {
-    bottom: 8px;
-    right: 1rem;
-    gap: 6px;
-  }
-
-  .social-icons a {
-    width: 30px;
-    height: 30px;
-  }
-
-  .social-icons img {
-    width: 16px;
-    height: 16px;
+    gap: 5px;
+    padding-right: 0.25rem;
   }
 }
 
@@ -280,9 +268,8 @@ function navClick(tab) {
   }
 
   .social-icons {
-    bottom: 6px;
-    right: 0.75rem;
-    gap: 5px;
+    gap: 4px;
+    padding-right: 0;
   }
 
   .social-icons a {
@@ -291,8 +278,8 @@ function navClick(tab) {
   }
 
   .social-icons img {
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
   }
 }
 </style>
