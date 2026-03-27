@@ -657,8 +657,8 @@ export async function onRequestDelete({ request, env }) {
             });
         }
 
-        if (!['completed', 'declined'].includes(c.status)) {
-            return new Response(JSON.stringify({ error: 'Only completed or declined commissions can be deleted.' }), {
+        if (!['completed', 'declined', 'finished'].includes(c.status)) {
+            return new Response(JSON.stringify({ error: 'Only completed, finished, or declined commissions can be deleted.' }), {
                 status: 400,
                 headers: { 'Content-Type': 'application/json' }
             });

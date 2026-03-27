@@ -2,8 +2,9 @@
 import { ref, computed, onMounted } from 'vue';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
 
-const activeTab = ref('art'); // 'art', 'blog', 'commissions', or 'trash'
+const activeTab = ref('art'); // 'art', 'blog', 'commissions', 'finished', or 'trash'
 const apiPasscode = ref('');
 
 // ─── Art Upload State (staging queue) ─────────────────────────────────────
@@ -190,25 +191,42 @@ function toggleExpand(id) {
 }
 
 function statusColor(status) {
+  if (status?.startsWith('w_')) return '#666';
   const colors = {
-    pending: '#d4a017',
-    accepted: '#44bb44',
-    in_progress: '#4488ff',
-    completed: '#aa66ff',
-    declined: '#ee5555'
+    pending: '#d4a017', accepted: '#44bb44',
+    in_progress: '#4488ff', sketching: '#4488ff',
+    lining: '#5599ff', coloring: '#66aaff', rendering: '#7755ee',
+    completed: '#aa66ff', finished: '#aa66ff', declined: '#ee5555',
   };
   return colors[status] || '#888';
 }
 
 function statusLabel(status) {
+  if (status?.startsWith('w_')) return 'Waiting';
   const labels = {
-    pending: 'Pending',
-    accepted: 'Accepted',
-    in_progress: 'In Progress',
-    completed: 'Completed',
-    declined: 'Declined'
+    pending: 'Pending', accepted: 'Accepted',
+    in_progress: 'In Progress', sketching: 'Sketching',
+    lining: 'Lining', coloring: 'Coloring', rendering: 'Rendering',
+    completed: 'Completed', finished: 'Finished', declined: 'Declined',
   };
   return labels[status] || status;
+}
+
+// ─── Pipeline helpers ──────────────────────────────────────────────────────
+function commissionPipeline(c) {
+  return getPipeline(c.commission_style);
+}
+
+function pipelineStageIndex(c) {
+  return getStageIndex(c.commission_style, c.status);
+}
+
+function nextPipelineStage(c) {
+  return getNextStage(c.commission_style, c.status);
+}
+
+function styleLabel(style) {
+  return STYLE_LABELS[style] || style || '';
 }
 
 async function updateCommission(commission) {
@@ -531,7 +549,11 @@ const filteredArtList = computed(() => {
 
 // ─── Commission search + column split ────────────────────────────────────────
 const commissionSearch = ref('');
-const STATUS_SORT_ORDER = { pending: 0, accepted: 1, in_progress: 2 };
+const STATUS_SORT_ORDER = {
+  pending: 0, accepted: 1, in_progress: 2,
+  sketching: 2, w_sketch: 3, lining: 4, w_lining: 5,
+  coloring: 4, w_coloring: 5, rendering: 6, w_rendering: 7,
+};
 
 function matchesSearch(c) {
   const q = commissionSearch.value.trim().toLowerCase();
@@ -543,13 +565,13 @@ function matchesSearch(c) {
 
 const activeCommissions = computed(() =>
   commissionsList.value
-    .filter(c => ['pending', 'accepted', 'in_progress'].includes(c.status) && matchesSearch(c))
+    .filter(c => ACTIVE_STAGES.has(c.status) && matchesSearch(c))
     .sort((a, b) => (STATUS_SORT_ORDER[a.status] ?? 99) - (STATUS_SORT_ORDER[b.status] ?? 99))
 );
 
 const finishedCommissions = computed(() =>
   commissionsList.value
-    .filter(c => ['completed', 'declined'].includes(c.status) && matchesSearch(c))
+    .filter(c => FINISHED_STAGES.has(c.status) && matchesSearch(c))
     .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
 );
 
@@ -676,6 +698,10 @@ function renderMarkdown(text) {
         <button :class="{ active: activeTab === 'commissions' }" @click="activeTab = 'commissions'; loadCommissions()">
           📬 Commissions
           <span v-if="pendingCount > 0" class="tab-badge pending">{{ pendingCount }}</span>
+        </button>
+        <button :class="{ active: activeTab === 'finished' }" @click="activeTab = 'finished'; loadCommissions()">
+          ✅ Finished
+          <span v-if="finishedCommissions.length > 0" class="tab-badge">{{ finishedCommissions.length }}</span>
         </button>
         <button :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'; loadTrashed()">
           🗑 Trash
@@ -935,178 +961,220 @@ function renderMarkdown(text) {
 
         <div v-if="loadingCommissions" style="color: var(--accent-light); padding: 1rem;">Loading commissions...</div>
         <div v-else-if="commissionsError" class="error-msg">{{ commissionsError }}</div>
-        <div v-else-if="commissionsList.length === 0" class="empty-msg">No commission requests found.</div>
+        <div v-else-if="activeCommissions.length === 0" class="empty-msg">No active commission requests.</div>
 
-        <!-- T-chart columns -->
-        <div v-else class="commissions-tchart">
-
-          <!-- ── Active column ───────────────────────────────── -->
-          <div class="tchart-col">
-            <div class="tchart-header tchart-active">
-              <span class="tchart-title">Active</span>
-              <span class="tchart-count">{{ activeCommissions.length }}</span>
+        <div v-else class="commissions-list">
+          <div v-for="c in activeCommissions" :key="c.id" class="commission-card">
+            <div class="commission-header" @click="toggleExpand(c.id)">
+              <div class="commission-summary">
+                <span class="commission-badge" :style="{ background: statusColor(c.status) + '22', color: statusColor(c.status), borderColor: statusColor(c.status) }">
+                  {{ statusLabel(c.status) }}
+                </span>
+                <span class="commission-name">{{ c.name }}</span>
+                <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
+                <span class="commission-date">Submitted {{ new Date(c.created_at).toLocaleDateString() }}</span>
+              </div>
+              <div class="commission-header-right">
+                <div class="commission-quick-actions" @click.stop>
+                  <template v-if="c.status === 'pending'">
+                    <template v-if="pendingAction?.id !== c.id">
+                      <button class="qa-btn accept" @click.stop="pendingAction = { id: c.id, type: 'accept' }" :disabled="savingCommission === c.id">Accept</button>
+                      <span class="qa-divider">|</span>
+                      <button class="qa-btn decline" @click.stop="pendingAction = { id: c.id, type: 'deny' }" :disabled="savingCommission === c.id">Deny</button>
+                    </template>
+                    <template v-else>
+                      <span class="qa-confirm-label" :class="pendingAction.type">{{ pendingAction.type === 'accept' ? 'Accept?' : 'Deny?' }}</span>
+                      <button class="qa-btn" :class="pendingAction.type === 'accept' ? 'confirm-accept' : 'confirm-deny'" @click.stop="quickStatus(c, pendingAction.type === 'accept' ? 'accepted' : 'declined'); pendingAction = null" :disabled="savingCommission === c.id">Yes</button>
+                      <button class="qa-btn confirm-cancel" @click.stop="pendingAction = null">No</button>
+                    </template>
+                  </template>
+                  <template v-if="c.commission_style && c.status === 'accepted'">
+                    <button class="qa-btn progress" @click.stop="quickStatus(c, 'sketching')" :disabled="savingCommission === c.id">▶ Sketch</button>
+                  </template>
+                  <template v-else-if="!c.commission_style && c.status === 'accepted'">
+                    <button class="qa-btn progress" @click.stop="quickStatus(c, 'in_progress')" :disabled="savingCommission === c.id">▶ Start</button>
+                  </template>
+                  <template v-if="c.commission_style && !['pending','accepted'].includes(c.status) && nextPipelineStage(c)">
+                    <button class="qa-btn progress" @click.stop="quickStatus(c, nextPipelineStage(c).id)" :disabled="savingCommission === c.id">
+                      → {{ nextPipelineStage(c).waiting ? 'Hold' : nextPipelineStage(c).label }}
+                    </button>
+                  </template>
+                  <button v-if="!c.commission_style && c.status === 'in_progress'" class="qa-btn complete" @click.stop="quickStatus(c, 'completed')" :disabled="savingCommission === c.id">✓ Done</button>
+                  <button v-if="c.status !== 'pending'" class="qa-btn undo" @click.stop="quickStatus(c, 'pending')" :disabled="savingCommission === c.id" title="Revert to pending">↩ Undo</button>
+                </div>
+                <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
+              </div>
             </div>
-            <div v-if="activeCommissions.length === 0" class="empty-msg tchart-empty">Nothing active.</div>
-            <div v-else class="commissions-list">
-              <div v-for="c in activeCommissions" :key="c.id" class="commission-card">
-                <div class="commission-header" @click="toggleExpand(c.id)">
-                  <div class="commission-summary">
-                    <span class="commission-badge" :style="{ background: statusColor(c.status) + '22', color: statusColor(c.status), borderColor: statusColor(c.status) }">
-                      {{ statusLabel(c.status) }}
-                    </span>
-                    <span class="commission-name">{{ c.name }}</span>
-                    <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
-                    <span class="commission-date">Submitted {{ new Date(c.created_at).toLocaleDateString() }}</span>
-                  </div>
-                  <div class="commission-header-right">
-                    <div class="commission-quick-actions" @click.stop>
-                      <template v-if="c.status === 'pending'">
-                        <template v-if="pendingAction?.id !== c.id">
-                          <button class="qa-btn accept" @click.stop="pendingAction = { id: c.id, type: 'accept' }" :disabled="savingCommission === c.id">Accept</button>
-                          <span class="qa-divider">|</span>
-                          <button class="qa-btn decline" @click.stop="pendingAction = { id: c.id, type: 'deny' }" :disabled="savingCommission === c.id">Deny</button>
-                        </template>
-                        <template v-else>
-                          <span class="qa-confirm-label" :class="pendingAction.type">{{ pendingAction.type === 'accept' ? 'Accept?' : 'Deny?' }}</span>
-                          <button class="qa-btn" :class="pendingAction.type === 'accept' ? 'confirm-accept' : 'confirm-deny'" @click.stop="quickStatus(c, pendingAction.type === 'accept' ? 'accepted' : 'declined'); pendingAction = null" :disabled="savingCommission === c.id">Yes</button>
-                          <button class="qa-btn confirm-cancel" @click.stop="pendingAction = null">No</button>
-                        </template>
-                      </template>
-                      <button v-if="c.status === 'accepted'" class="qa-btn progress" @click.stop="quickStatus(c, 'in_progress')" :disabled="savingCommission === c.id">▶ Start</button>
-                      <button v-if="c.status === 'in_progress'" class="qa-btn complete" @click.stop="quickStatus(c, 'completed')" :disabled="savingCommission === c.id">✓ Done</button>
-                      <button v-if="['accepted','declined','in_progress','completed'].includes(c.status)" class="qa-btn undo" @click.stop="quickStatus(c, 'pending')" :disabled="savingCommission === c.id" title="Revert to pending">↩ Undo</button>
-                    </div>
-                    <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
+            <div v-if="expandedCommission === c.id" class="commission-details">
+              <div class="detail-grid">
+                <div class="detail-row">
+                  <span class="detail-label">Email</span>
+                  <span class="detail-value email-value">{{ c.email }}</span>
+                  <div class="email-actions">
+                    <button class="copy-btn" @click="copyEmail(c.email)">{{ copiedEmail === c.email ? '✓ Copied' : 'Copy' }}</button>
+                    <a :href="'mailto:' + c.email" class="reply-btn">Reply ↗</a>
                   </div>
                 </div>
-                <div v-if="expandedCommission === c.id" class="commission-details">
-                  <div class="detail-grid">
-                    <div class="detail-row">
-                      <span class="detail-label">Email</span>
-                      <span class="detail-value email-value">{{ c.email }}</span>
-                      <div class="email-actions">
-                        <button class="copy-btn" @click="copyEmail(c.email)">{{ copiedEmail === c.email ? '✓ Copied' : 'Copy' }}</button>
-                        <a :href="'mailto:' + c.email" class="reply-btn">Reply ↗</a>
-                      </div>
-                    </div>
-                    <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
-                    <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
-                    <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
-                    <div class="detail-row" v-if="c.budget"><span class="detail-label">Estimated Price</span><span class="detail-value">{{ c.budget }}</span></div>
-                    <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
-                    <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
-                    <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
-                      <span class="detail-label">References</span>
-                      <div class="ref-images">
-                        <img v-for="(key, i) in c.reference_urls" :key="i" :src="imageUrl(key)" :alt="'Reference ' + (i+1)" class="ref-thumb" @click="openLightbox(c.reference_urls, i)" title="Click to enlarge" />
-                        <button class="download-all-btn" @click="downloadAll(c)">⬇ Download All</button>
-                      </div>
-                    </div>
-                    <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
-                    <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
+                <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
+                <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
+                <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
+                <div class="detail-row" v-if="c.budget"><span class="detail-label">Estimated Price</span><span class="detail-value">{{ c.budget }}</span></div>
+                <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
+                <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
+                <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
+                  <span class="detail-label">References</span>
+                  <div class="ref-images">
+                    <img v-for="(key, i) in c.reference_urls" :key="i" :src="imageUrl(key)" :alt="'Reference ' + (i+1)" class="ref-thumb" @click="openLightbox(c.reference_urls, i)" title="Click to enlarge" />
+                    <button class="download-all-btn" @click="downloadAll(c)">⬇ Download All</button>
                   </div>
-                  <div class="admin-controls">
-                    <div class="control-row">
-                      <label>Status</label>
-                      <select v-model="c.status">
-                        <option value="pending">Pending</option>
-                        <option value="accepted">Accepted</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="completed">Completed</option>
-                        <option value="declined">Declined</option>
-                      </select>
+                </div>
+                <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
+                <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
+              </div>
+              <div v-if="commissionPipeline(c)" class="pipeline-block">
+                <div class="pipeline-label">Pipeline — <span style="color:var(--accent-light)">{{ styleLabel(c.commission_style) }}</span> · Click a stage to select it</div>
+                <div class="pipeline-timeline">
+                  <template v-for="(stage, i) in commissionPipeline(c)" :key="stage.id">
+                    <div
+                      class="pipeline-node"
+                      :class="{
+                        'node-waiting': stage.waiting,
+                        'node-active':  c.status === stage.id,
+                        'node-done':    pipelineStageIndex(c) > i,
+                        'node-future':  pipelineStageIndex(c) < i && c.status !== stage.id,
+                      }"
+                      @click="c.status = stage.id"
+                      :title="stage.label"
+                    >
+                      <div class="node-circle">{{ stage.waiting ? 'W' : '' }}</div>
+                      <div class="node-label" v-if="!stage.waiting">{{ stage.label }}</div>
                     </div>
-                    <div class="control-row">
-                      <label>Admin Notes</label>
-                      <textarea v-model="c.admin_notes" rows="3" placeholder="Internal notes..."></textarea>
-                    </div>
-                    <div class="commission-controls-footer">
-                      <button class="save-btn commission-save" @click="updateCommission(c)" :disabled="savingCommission === c.id">{{ savingCommission === c.id ? 'Saving...' : 'Save Changes' }}</button>
-                      <button v-if="c.status === 'completed' || c.status === 'declined'" class="delete-commission-btn" @click="deleteCommission(c)" :disabled="savingCommission === c.id" title="Move to trash">🗑 Delete</button>
-                    </div>
-                  </div>
+                    <div v-if="i < commissionPipeline(c).length - 1" class="pipeline-connector" :class="{ 'connector-done': pipelineStageIndex(c) > i }"></div>
+                  </template>
+                </div>
+              </div>
+              <div class="admin-controls">
+                <div class="control-row">
+                  <label>Stage</label>
+                  <select v-model="c.status">
+                    <template v-if="commissionPipeline(c)">
+                      <option v-for="stage in commissionPipeline(c)" :key="stage.id" :value="stage.id">
+                        {{ stage.waiting ? '⏸ Waiting' : stage.label }}
+                      </option>
+                      <option value="declined">Declined</option>
+                    </template>
+                    <template v-else>
+                      <option value="pending">Pending</option>
+                      <option value="accepted">Accepted</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="completed">Completed</option>
+                      <option value="declined">Declined</option>
+                    </template>
+                  </select>
+                </div>
+                <div class="control-row">
+                  <label>Admin Notes</label>
+                  <textarea v-model="c.admin_notes" rows="3" placeholder="Internal notes..."></textarea>
+                </div>
+                <div class="commission-controls-footer">
+                  <button class="save-btn commission-save" @click="updateCommission(c)" :disabled="savingCommission === c.id">{{ savingCommission === c.id ? 'Saving...' : 'Save Changes' }}</button>
+                  <button v-if="c.status === 'completed' || c.status === 'declined' || c.status === 'finished'" class="delete-commission-btn" @click="deleteCommission(c)" :disabled="savingCommission === c.id" title="Move to trash">🗑 Delete</button>
                 </div>
               </div>
             </div>
           </div>
+        </div>
+      </div>
 
-          <!-- ── Finished column ─────────────────────────────── -->
-          <div class="tchart-col">
-            <div class="tchart-header tchart-finished">
-              <span class="tchart-title">Finished</span>
-              <span class="tchart-count">{{ finishedCommissions.length }}</span>
+      <!-- ═══ FINISHED TAB ══════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'finished'">
+        <div class="commissions-toolbar">
+          <h3>Finished Commissions</h3>
+          <div class="filter-bar">
+            <button class="refresh-btn" @click="loadCommissions()" :disabled="loadingCommissions">↻ Refresh</button>
+          </div>
+        </div>
+        <input v-model="commissionSearch" class="search-input commission-search" placeholder="Search by name or email…" />
+
+        <div v-if="loadingCommissions" style="color: var(--accent-light); padding: 1rem;">Loading...</div>
+        <div v-else-if="commissionsError" class="error-msg">{{ commissionsError }}</div>
+        <div v-else-if="finishedCommissions.length === 0" class="empty-msg">No finished commissions yet.</div>
+
+        <div v-else class="commissions-list">
+          <div v-for="c in finishedCommissions" :key="c.id" class="commission-card">
+            <div class="commission-header" @click="toggleExpand(c.id)">
+              <div class="commission-summary">
+                <span class="commission-badge" :style="{ background: statusColor(c.status) + '22', color: statusColor(c.status), borderColor: statusColor(c.status) }">
+                  {{ statusLabel(c.status) }}
+                </span>
+                <span class="commission-name">{{ c.name }}</span>
+                <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
+                <span class="commission-date finished-date">Finished {{ new Date(c.updated_at).toLocaleDateString() }}</span>
+              </div>
+              <div class="commission-header-right">
+                <div class="commission-quick-actions" @click.stop>
+                  <button class="qa-btn undo" @click.stop="quickStatus(c, 'pending')" :disabled="savingCommission === c.id" title="Revert to pending">↩ Reopen</button>
+                </div>
+                <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
+              </div>
             </div>
-            <div v-if="finishedCommissions.length === 0" class="empty-msg tchart-empty">No finished commissions.</div>
-            <div v-else class="commissions-list">
-              <div v-for="c in finishedCommissions" :key="c.id" class="commission-card">
-                <div class="commission-header" @click="toggleExpand(c.id)">
-                  <div class="commission-summary">
-                    <span class="commission-badge" :style="{ background: statusColor(c.status) + '22', color: statusColor(c.status), borderColor: statusColor(c.status) }">
-                      {{ statusLabel(c.status) }}
-                    </span>
-                    <span class="commission-name">{{ c.name }}</span>
-                    <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
-                    <span class="commission-date finished-date">Finished {{ new Date(c.updated_at).toLocaleDateString() }}</span>
-                  </div>
-                  <div class="commission-header-right">
-                    <div class="commission-quick-actions" @click.stop>
-                      <button v-if="['accepted','declined','in_progress','completed'].includes(c.status)" class="qa-btn undo" @click.stop="quickStatus(c, 'pending')" :disabled="savingCommission === c.id" title="Revert to pending">↩ Undo</button>
-                    </div>
-                    <span class="expand-arrow" :class="{ expanded: expandedCommission === c.id }">▸</span>
+            <div v-if="expandedCommission === c.id" class="commission-details">
+              <div class="detail-grid">
+                <div class="detail-row">
+                  <span class="detail-label">Email</span>
+                  <span class="detail-value email-value">{{ c.email }}</span>
+                  <div class="email-actions">
+                    <button class="copy-btn" @click="copyEmail(c.email)">{{ copiedEmail === c.email ? '✓ Copied' : 'Copy' }}</button>
+                    <a :href="'mailto:' + c.email" class="reply-btn">Reply ↗</a>
                   </div>
                 </div>
-                <div v-if="expandedCommission === c.id" class="commission-details">
-                  <div class="detail-grid">
-                    <div class="detail-row">
-                      <span class="detail-label">Email</span>
-                      <span class="detail-value email-value">{{ c.email }}</span>
-                      <div class="email-actions">
-                        <button class="copy-btn" @click="copyEmail(c.email)">{{ copiedEmail === c.email ? '✓ Copied' : 'Copy' }}</button>
-                        <a :href="'mailto:' + c.email" class="reply-btn">Reply ↗</a>
-                      </div>
-                    </div>
-                    <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
-                    <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
-                    <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
-                    <div class="detail-row" v-if="c.budget"><span class="detail-label">Estimated Price</span><span class="detail-value">{{ c.budget }}</span></div>
-                    <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
-                    <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
-                    <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
-                      <span class="detail-label">References</span>
-                      <div class="ref-images">
-                        <img v-for="(key, i) in c.reference_urls" :key="i" :src="imageUrl(key)" :alt="'Reference ' + (i+1)" class="ref-thumb" @click="openLightbox(c.reference_urls, i)" title="Click to enlarge" />
-                        <button class="download-all-btn" @click="downloadAll(c)">⬇ Download All</button>
-                      </div>
-                    </div>
-                    <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
-                    <div class="detail-row"><span class="detail-label">Finished</span><span class="detail-value" style="color:#aa66ff;font-weight:bold">{{ new Date(c.updated_at).toLocaleString() }}</span></div>
-                    <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
+                <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
+                <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
+                <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
+                <div class="detail-row" v-if="c.budget"><span class="detail-label">Estimated Price</span><span class="detail-value">{{ c.budget }}</span></div>
+                <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
+                <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
+                <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
+                  <span class="detail-label">References</span>
+                  <div class="ref-images">
+                    <img v-for="(key, i) in c.reference_urls" :key="i" :src="imageUrl(key)" :alt="'Reference ' + (i+1)" class="ref-thumb" @click="openLightbox(c.reference_urls, i)" title="Click to enlarge" />
+                    <button class="download-all-btn" @click="downloadAll(c)">⬇ Download All</button>
                   </div>
-                  <div class="admin-controls">
-                    <div class="control-row">
-                      <label>Status</label>
-                      <select v-model="c.status">
-                        <option value="pending">Pending</option>
-                        <option value="accepted">Accepted</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="completed">Completed</option>
-                        <option value="declined">Declined</option>
-                      </select>
-                    </div>
-                    <div class="control-row">
-                      <label>Admin Notes</label>
-                      <textarea v-model="c.admin_notes" rows="3" placeholder="Internal notes..."></textarea>
-                    </div>
-                    <div class="commission-controls-footer">
-                      <button class="save-btn commission-save" @click="updateCommission(c)" :disabled="savingCommission === c.id">{{ savingCommission === c.id ? 'Saving...' : 'Save Changes' }}</button>
-                      <button v-if="c.status === 'completed' || c.status === 'declined'" class="delete-commission-btn" @click="deleteCommission(c)" :disabled="savingCommission === c.id" title="Move to trash">🗑 Delete</button>
-                    </div>
-                  </div>
+                </div>
+                <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
+                <div class="detail-row"><span class="detail-label">Finished</span><span class="detail-value" style="color:#aa66ff;font-weight:bold">{{ new Date(c.updated_at).toLocaleString() }}</span></div>
+                <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
+              </div>
+              <div class="admin-controls">
+                <div class="control-row">
+                  <label>Stage</label>
+                  <select v-model="c.status">
+                    <template v-if="commissionPipeline(c)">
+                      <option v-for="stage in commissionPipeline(c)" :key="stage.id" :value="stage.id">
+                        {{ stage.waiting ? '⏸ Waiting' : stage.label }}
+                      </option>
+                      <option value="declined">Declined</option>
+                    </template>
+                    <template v-else>
+                      <option value="pending">Pending</option>
+                      <option value="accepted">Accepted</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="completed">Completed</option>
+                      <option value="declined">Declined</option>
+                    </template>
+                  </select>
+                </div>
+                <div class="control-row">
+                  <label>Admin Notes</label>
+                  <textarea v-model="c.admin_notes" rows="3" placeholder="Internal notes..."></textarea>
+                </div>
+                <div class="commission-controls-footer">
+                  <button class="save-btn commission-save" @click="updateCommission(c)" :disabled="savingCommission === c.id">{{ savingCommission === c.id ? 'Saving...' : 'Save Changes' }}</button>
+                  <button v-if="['completed','declined','finished'].includes(c.status)" class="delete-commission-btn" @click="deleteCommission(c)" :disabled="savingCommission === c.id" title="Move to trash">🗑 Delete</button>
                 </div>
               </div>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -1116,7 +1184,7 @@ function renderMarkdown(text) {
           <h3>🗑 Trash</h3>
           <button class="refresh-btn" @click="loadTrashed()" :disabled="loadingTrashed">↻ Refresh</button>
         </div>
-        <p class="trash-hint">Deleted commissions are stored here. Only completed or declined commissions can be deleted. You can restore them at any time.</p>
+        <p class="trash-hint">Deleted commissions are stored here. Only completed, finished, or declined commissions can be deleted. You can restore them at any time.</p>
 
         <div v-if="loadingTrashed" style="color: var(--accent-light); padding: 1rem;">Loading...</div>
         <div v-else-if="trashedError" class="error-msg">{{ trashedError }}</div>
@@ -2025,71 +2093,106 @@ function renderMarkdown(text) {
   width: 100%; box-sizing: border-box; resize: vertical;
 }
 
-/* ─── Commissions T-chart ────────────────────────────────── */
-.commissions-tchart {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.2rem;
-  align-items: start;
+/* ─── Pipeline timeline ─────────────────────────────────── */
+.pipeline-block {
+  margin: 0.8rem 0 1rem;
+  padding: 0.8rem 1rem;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--accent-base);
+  border-radius: 8px;
 }
 
-.tchart-col {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  min-width: 0;
+.pipeline-label {
+  font-size: 0.75rem;
+  color: #888;
+  margin-bottom: 0.8rem;
 }
 
-.tchart-header {
+.pipeline-timeline {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0.55rem 1rem;
-  border-radius: 8px;
-  margin-bottom: 0.2rem;
+  flex-wrap: wrap;
+  gap: 0;
+  row-gap: 0.6rem;
 }
 
-.tchart-active {
-  background: rgba(68, 187, 68, 0.07);
-  border: 1px solid rgba(68, 187, 68, 0.22);
+.pipeline-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  cursor: pointer;
+  transition: opacity 0.15s;
+  flex-shrink: 0;
 }
+.pipeline-node:hover { opacity: 0.8; }
 
-.tchart-finished {
-  background: rgba(170, 102, 255, 0.07);
-  border: 1px solid rgba(170, 102, 255, 0.22);
-}
-
-.tchart-title {
-  font-size: 0.85rem;
+.node-circle {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #555;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
   font-weight: bold;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #ccc;
+  background: transparent;
+  color: #888;
+  transition: all 0.2s;
 }
 
-.tchart-count {
-  font-size: 0.75rem;
-  font-weight: bold;
-  background: rgba(255,255,255,0.08);
-  color: #999;
-  padding: 0.1rem 0.45rem;
-  border-radius: 10px;
+.pipeline-node.node-waiting .node-circle {
+  width: 18px;
+  height: 18px;
+  font-size: 0.55rem;
+  background: #3a3a3a;
+  border-color: #666;
+  color: #aaa;
 }
 
-.tchart-empty {
-  padding: 1rem;
-  font-size: 0.85rem;
+.pipeline-node.node-done .node-circle {
+  background: #2a5a2a;
+  border-color: #44bb44;
+  color: #44bb44;
 }
+.pipeline-node.node-done .node-circle::after { content: '✓'; font-size: 0.8rem; }
+.pipeline-node.node-done.node-waiting .node-circle::after { content: ''; font-size: 0; }
+
+.pipeline-node.node-active .node-circle {
+  background: rgba(170,102,255,0.2);
+  border-color: var(--accent-light);
+  color: var(--accent-light);
+  box-shadow: 0 0 8px rgba(170,102,255,0.4);
+}
+.pipeline-node.node-active.node-waiting .node-circle {
+  background: rgba(170,102,255,0.2);
+  border-color: var(--accent-light);
+  color: var(--accent-light);
+}
+
+.node-label {
+  font-size: 0.65rem;
+  color: #666;
+  white-space: nowrap;
+  text-align: center;
+  line-height: 1;
+}
+.pipeline-node.node-done .node-label { color: #44bb44; }
+.pipeline-node.node-active .node-label { color: var(--accent-light); font-weight: bold; }
+
+.pipeline-connector {
+  flex: 1;
+  min-width: 10px;
+  height: 2px;
+  background: #3a3a3a;
+  margin-bottom: 20px;
+  flex-shrink: 1;
+}
+.pipeline-connector.connector-done { background: #44bb44; }
 
 .finished-date {
   color: #aa66ff !important;
-}
-
-@media (max-width: 750px) {
-  .commissions-tchart {
-    grid-template-columns: 1fr;
-    gap: 2rem;
-  }
 }
 
 /* ─── Commission controls footer ────────────────────────── */
