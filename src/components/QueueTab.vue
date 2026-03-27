@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { getPipeline, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES } from '../utils/pipelines.js';
 
 const queue = ref([]);
 const loading = ref(true);
@@ -18,32 +19,59 @@ onMounted(async () => {
 });
 
 const activeQueue = computed(() =>
-  queue.value.filter(c => ['pending', 'accepted', 'in_progress'].includes(c.status))
+  queue.value.filter(c => ACTIVE_STAGES.has(c.status))
 );
 
 const finishedQueue = computed(() =>
-  queue.value.filter(c => c.status === 'completed')
+  queue.value.filter(c => c.status === 'completed' || c.status === 'finished')
     .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
 );
 
 function statusColor(status) {
   const colors = {
-    pending: '#d4a017',
-    accepted: '#44bb44',
+    pending:     '#d4a017',
+    accepted:    '#44bb44',
     in_progress: '#4488ff',
-    completed: '#aa66ff',
+    sketching:   '#4488ff',
+    w_sketch:    '#666',
+    lining:      '#4488ff',
+    w_lining:    '#666',
+    coloring:    '#ff8844',
+    w_coloring:  '#666',
+    rendering:   '#ff44aa',
+    w_rendering: '#666',
+    completed:   '#aa66ff',
+    finished:    '#aa66ff',
   };
   return colors[status] || '#888';
 }
 
 function statusLabel(status) {
   const labels = {
-    pending: 'Pending',
-    accepted: 'Accepted',
+    pending:     'Pending',
+    accepted:    'Accepted',
     in_progress: 'In Progress',
-    completed: 'Completed',
+    sketching:   'Sketching',
+    w_sketch:    'Waiting',
+    lining:      'Lining',
+    w_lining:    'Waiting',
+    coloring:    'Coloring',
+    w_coloring:  'Waiting',
+    rendering:   'Rendering',
+    w_rendering: 'Waiting',
+    completed:   'Completed',
+    finished:    'Finished',
   };
   return labels[status] || status;
+}
+
+function commissionPipeline(item) {
+  return item.commission_style ? getPipeline(item.commission_style) : null;
+}
+
+function pipelineStageIndex(item) {
+  if (!item.commission_style) return -1;
+  return getStageIndex(item.commission_style, item.status);
 }
 
 function typeLabel(type) {
@@ -86,6 +114,23 @@ function typeLabel(type) {
                 <div class="queue-name">{{ item.name }}</div>
                 <div class="queue-type">{{ typeLabel(item.commission_type) }}</div>
                 <div class="queue-date">Submitted {{ new Date(item.created_at).toLocaleDateString() }}</div>
+                <!-- Pipeline timeline for styled commissions -->
+                <div v-if="commissionPipeline(item)" class="queue-pipeline">
+                  <template v-for="(stage, idx) in commissionPipeline(item)" :key="stage.id">
+                    <div v-if="stage.waiting"
+                      class="pipe-wait"
+                      :class="{ 'pipe-done': idx < pipelineStageIndex(item), 'pipe-active': idx === pipelineStageIndex(item) }"
+                    ></div>
+                    <div v-else
+                      class="pipe-node"
+                      :class="{ 'pipe-done': idx < pipelineStageIndex(item), 'pipe-active': idx === pipelineStageIndex(item) }"
+                      :title="stage.label"
+                    >{{ stage.label }}</div>
+                    <div v-if="idx < commissionPipeline(item).length - 1" class="pipe-connector"
+                      :class="{ 'pipe-connector-done': idx < pipelineStageIndex(item) }"
+                    ></div>
+                  </template>
+                </div>
               </div>
               <div class="queue-status-col">
                 <span class="queue-status" :style="{ background: statusColor(item.status) + '22', color: statusColor(item.status), borderColor: statusColor(item.status) }">
@@ -300,6 +345,69 @@ function typeLabel(type) {
 .column-empty {
   padding: 1.2rem;
   font-size: 0.85rem;
+}
+
+/* ─── Pipeline timeline (queue) ───────────────────────── */
+.queue-pipeline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-top: 0.5rem;
+}
+
+.pipe-node {
+  font-size: 0.65rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 10px;
+  border: 1px solid #444;
+  color: #666;
+  background: rgba(255,255,255,0.04);
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.pipe-node.pipe-done {
+  border-color: #44bb44;
+  color: #44bb44;
+  background: rgba(68,187,68,0.08);
+}
+
+.pipe-node.pipe-active {
+  border-color: #4488ff;
+  color: #fff;
+  background: rgba(68,136,255,0.22);
+  font-weight: bold;
+}
+
+.pipe-wait {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #333;
+  border: 1px solid #444;
+  flex-shrink: 0;
+}
+
+.pipe-wait.pipe-done {
+  background: #44bb44;
+  border-color: #44bb44;
+}
+
+.pipe-wait.pipe-active {
+  background: #4488ff;
+  border-color: #4488ff;
+}
+
+.pipe-connector {
+  height: 1px;
+  width: 8px;
+  background: #333;
+  flex-shrink: 0;
+}
+
+.pipe-connector-done {
+  background: #44bb44;
 }
 
 /* ─── Responsive ───────────────────────────────────────── */

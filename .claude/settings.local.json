@@ -8,7 +8,28 @@
       "Bash(git clean:*)",
       "Bash(npm install:*)",
       "Bash(git remote:*)",
-      "Bash(gh auth:*)"
+      "Bash(gh auth:*)",
+      "Bash(find /Users/carlosnunez/Documents/slogoc/functions -type f -name *.js)",
+      "Bash(find /Users/carlosnunez/Documents/slogoc/src -type f \\\\\\(-name *.js -o -name *.ts \\\\\\))",
+      "Bash(find /Users/carlosnunez/Documents/slogoc/src -type f \\\\\\(-name *.js -o -name *.vue \\\\\\))",
+      "Bash(grep -r \"fetch\\\\|axios\\\\|api\\\\|http\" /Users/carlosnunez/Documents/slogoc/src --include=*.js --include=*.vue)",
+      "Bash(npm run:*)",
+      "Bash(npx vite:*)",
+      "WebFetch(domain:localhost)",
+      "Bash(open:*)",
+      "Bash(screencapture -x /tmp/admin_page.png)",
+      "Bash(screencapture /tmp/admin_page.png)",
+      "Bash(osascript:*)",
+      "Bash(curl -s http://localhost:9222/json)",
+      "Bash(pip3 install:*)",
+      "Bash(python3 /tmp/chrome_test.py)",
+      "Bash(PAGE_ID=D2A3223A3A67BC93233E6841B8AFC7B8)",
+      "Bash(sed -i '' \"s/3C8BAD3C4FA691F7D9F4E5682D89986B/$PAGE_ID/\" /tmp/chrome_test.py)",
+      "Bash(pkill -f \"Google Chrome.*headless\")",
+      "Bash(kill:*)",
+      "Bash(npx wrangler:*)",
+      "Bash(grep:*)",
+      "Bash(gh issue:*)"
     ]
   }
 }
