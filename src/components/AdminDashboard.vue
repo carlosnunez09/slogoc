@@ -89,11 +89,54 @@ function imageUrl(key) {
   return `/api/image/${key}`;
 }
 
+async function downloadSingle(key) {
+  const url = imageUrl(key);
+  const filename = key.split('/').pop();
+  try {
+    const res = await fetch(url);
+    const blob = await res.blob();
+    // Web Share API — the only reliable save-to-device path on iOS/Android
+    if (navigator.canShare?.({ files: [new File([blob], filename, { type: blob.type })] })) {
+      await navigator.share({ files: [new File([blob], filename, { type: blob.type })], title: filename });
+      return;
+    }
+    // Desktop: blob URL download
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+  } catch (err) {
+    if (err?.name !== 'AbortError') window.open(url, '_blank');
+  }
+}
+
 async function downloadAll(commission) {
   const keys = commission.reference_urls || [];
   if (!keys.length) return;
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
+
+  // Mobile: try sharing all files at once via Web Share API (iOS 15+, Android Chrome 89+)
+  if (navigator.canShare) {
+    try {
+      const files = await Promise.all(keys.map(async key => {
+        const res = await fetch(imageUrl(key));
+        const blob = await res.blob();
+        return new File([blob], key.split('/').pop(), { type: blob.type });
+      }));
+      if (navigator.canShare({ files })) {
+        await navigator.share({ files, title: 'Reference Images' });
+        return;
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return; // user cancelled share sheet
+      // fall through to desktop path
+    }
+  }
+
+  // Desktop: sequential blob downloads
+  for (const key of keys) {
     const url = imageUrl(key);
     const filename = key.split('/').pop();
     try {
@@ -106,9 +149,8 @@ async function downloadAll(commission) {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(a.href);
-      // small delay between downloads so browser doesn't block
       await new Promise(r => setTimeout(r, 300));
-    } catch { /* skip on failure */ }
+    } catch { window.open(url, '_blank'); }
   }
 }
 
@@ -1227,7 +1269,7 @@ function renderMarkdown(text) {
       <div class="lightbox-img-wrap">
         <img :src="imageUrl(lightbox.images[lightbox.index])" class="lightbox-img" alt="Reference image" />
         <div class="lightbox-counter">{{ lightbox.index + 1 }} / {{ lightbox.images.length }}</div>
-        <a :href="imageUrl(lightbox.images[lightbox.index])" :download="lightbox.images[lightbox.index].split('/').pop()" class="lightbox-download-btn">⬇ Download</a>
+        <button @click="downloadSingle(lightbox.images[lightbox.index])" class="lightbox-download-btn">⬇ Download</button>
       </div>
       <button class="lightbox-nav lightbox-next" @click="lightboxNext" :disabled="lightbox.index === lightbox.images.length - 1">›</button>
     </div>
