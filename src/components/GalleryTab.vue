@@ -132,13 +132,6 @@ const availableTags = computed(() => {
 });
 
 const displayedCount = ref(15);
-const colCount = ref(3);
-
-const updateColCount = () => {
-  if (window.innerWidth <= 600) colCount.value = 1;
-  else if (window.innerWidth <= 900) colCount.value = 2;
-  else colCount.value = 3;
-};
 
 // Reset displayed count when filters change
 watch([sortOrder, selectedTags, searchQuery], () => {
@@ -146,14 +139,6 @@ watch([sortOrder, selectedTags, searchQuery], () => {
 });
 
 const displayedArt = computed(() => allArt.value.slice(0, displayedCount.value));
-
-const columnedArt = computed(() => {
-  const cols = Array.from({ length: colCount.value }, () => []);
-  displayedArt.value.forEach((art, i) => {
-    cols[i % colCount.value].push(art);
-  });
-  return cols;
-});
 
 const handleScroll = () => {
   if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 800) {
@@ -164,14 +149,11 @@ const handleScroll = () => {
 };
 
 onMounted(() => {
-  window.addEventListener('resize', updateColCount);
-  updateColCount();
   window.addEventListener('scroll', handleScroll);
   handleScroll();
 });
 
 onUnmounted(() => {
-  window.removeEventListener('resize', updateColCount);
   window.removeEventListener('scroll', handleScroll);
 });
 
@@ -251,25 +233,28 @@ function clearTags() {
         No artworks match "{{ searchQuery || (selectedTags.length > 0 ? selectedTags.join(', ') : '') }}"
       </div>
       <div v-else class="art-grid gallery-grid">
-        <div v-for="colIndex in colCount" :key="colIndex" class="art-column">
-          <div v-for="art in columnedArt[colIndex - 1]" :key="art.id" class="art-card">
-            <div class="art-img-container" @click="emit('openModal', art)">
-              <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" width="336" height="336" />
-            </div>
-            <div class="art-caption-area">
-              <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>
-              <div class="art-tags">
-                <span
-                  v-for="tag in art.tags"
-                  :key="tag"
-                  class="art-tag clickable-tag"
-                  :class="{ 'tag-active': selectedTags.includes(tag) }"
-                  @click="haptic(); selectTag(tag)"
-                >#{{ tag }}</span>
-              </div>
+        <div v-for="art in displayedArt" :key="art.id" class="art-card">
+          <div class="art-img-container" @click="emit('openModal', art)">
+            <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" width="336" height="336" />
+          </div>
+          <div class="art-caption-area">
+            <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>
+            <div class="art-tags">
+              <span
+                v-for="tag in art.tags"
+                :key="tag"
+                class="art-tag clickable-tag"
+                :class="{ 'tag-active': selectedTags.includes(tag) }"
+                @click="haptic(); selectTag(tag)"
+              >#{{ tag }}</span>
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- End of gallery message (#38) -->
+      <div v-if="!loading && allArt.length > 0 && displayedCount >= allArt.length" class="gallery-end-msg">
+        Aw man... I ran out of art :(
       </div>
     </main>
   </div>
@@ -416,23 +401,26 @@ function clearTags() {
 
 /* ─── Gallery Grid ────────────────────────────────────────── */
 .gallery-grid {
-  display: flex !important;
-  flex-direction: row;
-  align-items: flex-start;
-  gap: 2rem;
-  column-count: auto !important;
+  column-count: 3;
+  column-gap: 2rem;
 }
 
-.art-column {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-  min-width: 0;
+@media (max-width: 900px) {
+  .gallery-grid { column-count: 2; }
 }
 
-.art-card {
-  margin-bottom: 0 !important;
+@media (max-width: 600px) {
+  .gallery-grid { column-count: 1; }
+}
+
+/* ─── End of gallery ──────────────────────────────────────── */
+.gallery-end-msg {
+  text-align: center;
+  color: var(--accent-light);
+  font-style: italic;
+  padding: 2.5rem 0 1rem;
+  font-size: 1rem;
+  opacity: 0.7;
 }
 
 /* Clickable tags on cards */
