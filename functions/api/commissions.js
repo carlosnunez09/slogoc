@@ -102,9 +102,18 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
         <p style="margin:0 0 1rem;">Hi <strong style="color:#fff;">${safeName}</strong>,</p>
         <p style="margin:0 0 1.5rem;">Thank you for your commission request! Here's a summary:</p>
         <table style="width:100%;border-collapse:collapse;">
-          <tr><td style="padding:0.5rem 0;color:#888;width:110px;">Username</td><td style="padding:0.5rem 0;color:#fff;">${safeName}${safePlatform ? ` <span style="color:#888;font-size:0.85em;">(${safePlatform})</span>` : ''}</td></tr>
-          <tr><td style="padding:0.5rem 0;color:#888;">Type</td><td style="padding:0.5rem 0;color:#fff;">${typeLabel}</td></tr>
-          <tr><td style="padding:0.5rem 0;color:#888;">Estimated Price</td><td style="padding:0.5rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
+          <tr><td colspan="2" style="padding:0.5rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Username</div>
+            <div style="color:#fff;">${safeName}${safePlatform ? ` <span style="color:#888;font-size:0.85em;">(${safePlatform})</span>` : ''}</div>
+          </td></tr>
+          <tr><td colspan="2" style="padding:0.5rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Type</div>
+            <div style="color:#fff;">${typeLabel}</div>
+          </td></tr>
+          <tr><td colspan="2" style="padding:0.5rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Estimated Price</div>
+            <div style="color:#aaaaff;font-weight:bold;">${price}</div>
+          </td></tr>
           <tr><td colspan="2" style="padding:0.5rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Description</div>
             <div style="color:#ddd;">${safeDescPreview}</div>
@@ -169,11 +178,26 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
       </div>
       <div style="padding:1.5rem 2rem;color:#ccc;">
         <table style="width:100%;border-collapse:collapse;">
-          <tr><td style="padding:0.4rem 0;color:#888;width:110px;">Username</td><td style="padding:0.4rem 0;color:#fff;">${safeName}${safePlatform ? ` <span style="color:#888;font-size:0.85em;">(${safePlatform})</span>` : ''}</td></tr>
-          <tr><td style="padding:0.4rem 0;color:#888;">Reply-to</td><td style="padding:0.4rem 0;color:#aaaaff;">${safeEmail}</td></tr>
-          <tr><td style="padding:0.4rem 0;color:#888;">Type</td><td style="padding:0.4rem 0;color:#fff;">${typeLabel}</td></tr>
-          <tr><td style="padding:0.4rem 0;color:#888;">Estimated Price</td><td style="padding:0.4rem 0;color:#aaaaff;font-weight:bold;">${price}</td></tr>
-          <tr><td style="padding:0.4rem 0;color:#888;">Gallery Consent</td><td style="padding:0.4rem 0;font-weight:bold;color:${gallery_agreed === 'yes' ? '#5ddd5d' : '#ff8888'};">${gallery_agreed === 'yes' ? '✅ Agreed' : '❌ Declined'}</td></tr>
+          <tr><td colspan="2" style="padding:0.4rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Username</div>
+            <div style="color:#fff;">${safeName}${safePlatform ? ` <span style="color:#888;font-size:0.85em;">(${safePlatform})</span>` : ''}</div>
+          </td></tr>
+          <tr><td colspan="2" style="padding:0.4rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Reply-to</div>
+            <div style="color:#aaaaff;">${safeEmail}</div>
+          </td></tr>
+          <tr><td colspan="2" style="padding:0.4rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Type</div>
+            <div style="color:#fff;">${typeLabel}</div>
+          </td></tr>
+          <tr><td colspan="2" style="padding:0.4rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Estimated Price</div>
+            <div style="color:#aaaaff;font-weight:bold;">${price}</div>
+          </td></tr>
+          <tr><td colspan="2" style="padding:0.4rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Gallery Consent</div>
+            <div style="font-weight:bold;color:${gallery_agreed === 'yes' ? '#5ddd5d' : '#ff8888'};">${gallery_agreed === 'yes' ? '✅ Agreed' : '❌ Declined'}</div>
+          </td></tr>
           <tr><td colspan="2" style="padding:0.4rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Description</div>
             <div style="color:#ddd;">${safeDescription}</div>
@@ -202,18 +226,31 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
     }
 }
 
+// Waiting stages (w_*) are intentionally absent — no email fires for them.
 const STATUS_SUBJECT = {
     accepted:    'Your commission has been accepted!',
+    sketching:   'Work has started on your commission!',
+    lining:      'Your commission has moved to the lining phase!',
+    coloring:    'Your commission has moved to the coloring phase!',
+    rendering:   'Your commission is in the rendering phase!',
+    finished:    'Your commission is complete!',
+    declined:    'An update on your commission request',
+    // legacy
     in_progress: 'Work has started on your commission!',
     completed:   'Your commission is complete!',
-    declined:    'An update on your commission request',
 };
 
 const STATUS_MESSAGE = {
     accepted:    'Great news — your commission request has been <strong style="color:#5ddd5d;">accepted</strong>! I\'ll be in touch as work progresses.',
+    sketching:   'Work has officially <strong style="color:#6699ff;">started</strong> on your commission — it\'s now in the sketching phase!',
+    lining:      'Your commission has moved to the <strong style="color:#6699ff;">lining phase</strong>!',
+    coloring:    'Your commission has moved to the <strong style="color:#66aaff;">coloring phase</strong>!',
+    rendering:   'Your commission is now in the <strong style="color:#9966ff;">rendering phase</strong>!',
+    finished:    'Your commission is <strong style="color:#aaaaff;">complete</strong>! Check your inbox — the final files will follow in a separate email.',
+    declined:    'Unfortunately I\'m unable to take on your commission request at this time. Feel free to reach out if you\'d like to discuss further.',
+    // legacy
     in_progress: 'Work has officially <strong style="color:#6699ff;">started</strong> on your commission! I\'ll send you progress updates along the way.',
     completed:   'Your commission is <strong style="color:#aaaaff;">complete</strong>! Check your inbox — the final files will follow in a separate email.',
-    declined:    'Unfortunately I\'m unable to take on your commission request at this time. Feel free to reach out if you\'d like to discuss further.',
 };
 
 /**
@@ -258,8 +295,14 @@ async function sendStatusUpdateEmail(env, { name, email, commissionId, status, c
         <p style="margin:0 0 1rem;">Hi <strong style="color:#fff;">${safeName}</strong>,</p>
         <p style="margin:0 0 1.5rem;">${message}</p>
         <table style="width:100%;border-collapse:collapse;">
-          <tr><td style="padding:0.5rem 0;color:#888;width:110px;">Type</td><td style="padding:0.5rem 0;color:#fff;">${typeLabel}</td></tr>
-          <tr><td style="padding:0.5rem 0;color:#888;">Status</td><td style="padding:0.5rem 0;color:#aaaaff;font-weight:bold;">${status.replace('_', ' ')}</td></tr>
+          <tr><td colspan="2" style="padding:0.5rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Type</div>
+            <div style="color:#fff;">${typeLabel}</div>
+          </td></tr>
+          <tr><td colspan="2" style="padding:0.5rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Status</div>
+            <div style="color:#aaaaff;font-weight:bold;">${status.replace('_', ' ')}</div>
+          </td></tr>
         </table>
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
           <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
@@ -304,6 +347,7 @@ export async function onRequestPost({ request, env }) {
         const email = formData.get('email');
         const discord = formData.get('discord');
         const commission_type = formData.get('commission_type');
+        const commission_style = formData.get('commission_style') || null;
         const description = formData.get('description');
         const website = formData.get('website');
         const estimated_price = formData.get('estimated_price') || null;
@@ -345,7 +389,7 @@ export async function onRequestPost({ request, env }) {
         }
 
         // --- Use price sent from the frontend ---
-        const price = estimated_price ? `Estimated ${estimated_price}` : 'Custom';
+        const price = estimated_price || 'Custom';
 
         // --- Find the lowest available ID (fill gaps before extending) ---
         const nextIdRow = await env.DB.prepare(`
@@ -362,8 +406,8 @@ export async function onRequestPost({ request, env }) {
 
         // --- Insert into D1 with the chosen ID ---
         await env.DB.prepare(
-            `INSERT INTO Commissions (id, name, name_platform, email, discord, commission_type, description, reference_urls, budget, gallery_agreed, ip_address)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO Commissions (id, name, name_platform, email, discord, commission_type, commission_style, description, reference_urls, budget, gallery_agreed, ip_address)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
             commissionId,
             name,
@@ -371,6 +415,7 @@ export async function onRequestPost({ request, env }) {
             email,
             discord || null,
             commission_type,
+            commission_style,
             description,
             null,   // images uploaded next, keyed by this ID
             price,  // store price in budget column
@@ -519,7 +564,11 @@ export async function onRequestPatch({ request, env }) {
         const values = [];
 
         if (status !== undefined) {
-            const validStatuses = ['pending', 'accepted', 'in_progress', 'completed', 'declined'];
+            const validStatuses = [
+                'pending', 'accepted', 'in_progress', 'completed', 'declined',
+                'sketching', 'w_sketch', 'lining', 'w_lining',
+                'coloring', 'w_coloring', 'rendering', 'w_rendering', 'finished',
+            ];
             if (!validStatuses.includes(status)) {
                 return new Response(JSON.stringify({
                     error: `Invalid status. Must be one of: ${validStatuses.join(', ')}`
