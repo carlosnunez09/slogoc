@@ -298,9 +298,41 @@ async function updateCommission(commission) {
   }
 }
 
+// ─── Watermark pre-load ───────────────────────────────────────────────────────
+import watermarkSrc from '../assets/watermark.svg';
+
+const wmImg        = ref(null);   // pre-loaded watermark Image element
+const wmLoadError  = ref('');
+
+async function loadWatermarkImage() {
+  try {
+    const res = await fetch(watermarkSrc);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    let svgText = await res.text();
+    // Inject explicit pixel dimensions so drawImage never gets 0×0
+    svgText = svgText
+      .replace(/(<svg[^>]*)\bwidth="[^"]*"/, '$1width="4961"')
+      .replace(/(<svg[^>]*)\bheight="[^"]*"/, '$1height="3508"');
+    const blob = new Blob([svgText], { type: 'image/svg+xml' });
+    const url  = URL.createObjectURL(blob);
+    const img  = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload  = resolve;
+      img.onerror = () => reject(new Error('SVG decode failed'));
+      img.src = url;
+    });
+    URL.revokeObjectURL(url);
+    wmImg.value = img;
+  } catch (err) {
+    wmLoadError.value = err.message;
+    console.error('Failed to load watermark SVG:', err);
+  }
+}
+
 onMounted(() => {
   loadArtList();
   loadBlogList();
+  loadWatermarkImage();
 });
 
 // ─── File staging ────────────────────────────────────────────────────────────
@@ -315,10 +347,14 @@ const handleArtFileChange = (e) => {
       display_caption: '',
       tags: [],
       status: 'pending', // pending | watermarking | uploading | done | error
-      error: ''
+      error: '',
+      // Per-item watermark settings (defaults match website)
+      wmOpen:       false,
+      wmRendering:  false,
+      wmPreviewUrl: null,
+      wmSettings: { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 },
     });
   }
-  // Reset input so the same file can be re-added if needed
   e.target.value = '';
 };
 
@@ -327,48 +363,42 @@ const removeStagedFile = (id) => {
 };
 
 // ─── Watermark ───────────────────────────────────────────────────────────────
-import watermarkSrc from '../assets/watermark.svg';
+// Default settings match the original hardcoded values
+const WM_DEFAULTS = { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 };
 
-const applyWatermark = (file) => {
+const applyWatermark = (file, settings = WM_DEFAULTS) => {
   return new Promise((resolve, reject) => {
+    if (!wmImg.value) return reject(new Error('Watermark SVG not loaded yet — try again in a moment.'));
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        canvas.width = img.width;
+        canvas.width  = img.width;
         canvas.height = img.height;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0);
 
-        // Load the external watermark SVG
-        const wmImg = new Image();
-        wmImg.onload = () => {
-          // If SVG width/height reported is 0, provide fallback from viewBox
-          let wmIntrinsicWidth = wmImg.width || 4961;
-          let wmIntrinsicHeight = wmImg.height || 3508;
+        const wm = wmImg.value;
+        const wmIntrinsicWidth  = wm.width  || 4961;
+        const wmIntrinsicHeight = wm.height || 3508;
 
-          // Calculate watermark size (e.g., 95% of the image width)
-          const targetWmWidth = img.width * 0.95;
-          const scale = targetWmWidth / wmIntrinsicWidth;
-          const targetWmHeight = wmIntrinsicHeight * scale;
+        const targetWmWidth  = img.width * (settings.scale / 100);
+        const aspectScale    = targetWmWidth / wmIntrinsicWidth;
+        const targetWmHeight = wmIntrinsicHeight * aspectScale;
 
-          // Center it
-          const x = (img.width - targetWmWidth) / 2;
-          const y = (img.height - targetWmHeight) / 2;
+        // Center + nudge by offsetX/Y (each is % of image dimensions, -50 to +50)
+        const x = (img.width  - targetWmWidth)  / 2 + (settings.offsetX / 100) * img.width;
+        const y = (img.height - targetWmHeight) / 2 + (settings.offsetY / 100) * img.height;
 
-          // Optional: make watermark semi-transparent
-          ctx.globalAlpha = 0.2;
-          ctx.drawImage(wmImg, x, y, targetWmWidth, targetWmHeight);
-          ctx.globalAlpha = 1.0;
+        ctx.globalAlpha = settings.opacity / 100;
+        ctx.drawImage(wm, x, y, targetWmWidth, targetWmHeight);
+        ctx.globalAlpha = 1.0;
 
-          canvas.toBlob((blob) => {
-            if (!blob) return reject(new Error('Canvas export failed'));
-            resolve(blob);
-          }, 'image/webp', 0.9);
-        };
-        wmImg.onerror = () => reject(new Error('Failed to load watermark.svg'));
-        wmImg.src = watermarkSrc;
+        canvas.toBlob((blob) => {
+          if (!blob) return reject(new Error('Canvas export failed'));
+          resolve(blob);
+        }, 'image/webp', 0.9);
       };
       img.onerror = () => reject(new Error('Failed to parse uploaded image'));
       img.src = e.target.result;
@@ -376,6 +406,20 @@ const applyWatermark = (file) => {
     reader.onerror = () => reject(new Error('Failed to read uploaded file'));
     reader.readAsDataURL(file);
   });
+};
+
+// Render a live watermark preview for a staged item
+const previewWatermark = async (item) => {
+  item.wmRendering = true;
+  try {
+    const blob = await applyWatermark(item.file, item.wmSettings);
+    if (item.wmPreviewUrl) URL.revokeObjectURL(item.wmPreviewUrl);
+    item.wmPreviewUrl = URL.createObjectURL(blob);
+  } catch (err) {
+    item.error = err.message;
+  } finally {
+    item.wmRendering = false;
+  }
 };
 
 // ─── Publish All ─────────────────────────────────────────────────────────────
@@ -387,7 +431,7 @@ const publishAll = async () => {
   for (const item of pending) {
     try {
       item.status = 'watermarking';
-      const watermarkedBlob = await applyWatermark(item.file);
+      const watermarkedBlob = await applyWatermark(item.file, item.wmSettings);
 
       item.status = 'uploading';
       const formData = new FormData();
@@ -844,9 +888,55 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
             </div>
 
             <div v-for="item in stagedFiles" :key="item.id" class="staged-item">
-              <img :src="item.previewUrl" :alt="item.file.name" class="staged-thumb" />
+              <!-- Thumbnail: shows watermark preview if available, else original -->
+              <div class="staged-thumb-wrap">
+                <img :src="item.wmPreviewUrl || item.previewUrl" :alt="item.file.name" class="staged-thumb" />
+                <span v-if="item.wmPreviewUrl" class="wm-applied-badge">WM</span>
+              </div>
               <div class="staged-info">
                 <span class="staged-filename">{{ item.file.name }}</span>
+
+                <!-- Watermark controls -->
+                <div class="wm-controls">
+                  <button
+                    class="wm-toggle-btn"
+                    :class="{ active: item.wmOpen }"
+                    @click="item.wmOpen = !item.wmOpen"
+                    :disabled="!wmImg || item.status !== 'pending' && item.status !== 'error'"
+                  >{{ item.wmOpen ? '▲ Watermark' : '▼ Watermark' }}</button>
+
+                  <div v-if="item.wmOpen" class="wm-panel">
+                    <div v-if="wmLoadError" class="wm-error">⚠ SVG failed to load: {{ wmLoadError }}</div>
+
+                    <div class="wm-row">
+                      <label>Opacity</label>
+                      <input type="range" min="1" max="100" v-model.number="item.wmSettings.opacity" />
+                      <span class="wm-val">{{ item.wmSettings.opacity }}%</span>
+                    </div>
+                    <div class="wm-row">
+                      <label>Scale</label>
+                      <input type="range" min="5" max="200" v-model.number="item.wmSettings.scale" />
+                      <span class="wm-val">{{ item.wmSettings.scale }}%</span>
+                    </div>
+                    <div class="wm-row">
+                      <label>Offset X</label>
+                      <input type="range" min="-50" max="50" v-model.number="item.wmSettings.offsetX" />
+                      <span class="wm-val">{{ item.wmSettings.offsetX }}%</span>
+                    </div>
+                    <div class="wm-row">
+                      <label>Offset Y</label>
+                      <input type="range" min="-50" max="50" v-model.number="item.wmSettings.offsetY" />
+                      <span class="wm-val">{{ item.wmSettings.offsetY }}%</span>
+                    </div>
+
+                    <div class="wm-actions">
+                      <button class="wm-preview-btn" :disabled="item.wmRendering || !wmImg" @click="previewWatermark(item)">
+                        {{ item.wmRendering ? 'Rendering…' : item.wmPreviewUrl ? 'Re-preview' : 'Preview Watermark' }}
+                      </button>
+                      <button v-if="item.wmPreviewUrl" class="wm-reset-btn" @click="() => { item.wmSettings = { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 }; URL.revokeObjectURL(item.wmPreviewUrl); item.wmPreviewUrl = null; }">Reset</button>
+                    </div>
+                  </div>
+                </div>
                 <input class="edit-input" v-model="item.caption" placeholder="Title (admin only, optional)" :disabled="item.status !== 'pending' && item.status !== 'error'" />
                 <input class="edit-input" v-model="item.display_caption" placeholder="Caption (shown to visitors, optional)" :disabled="item.status !== 'pending' && item.status !== 'error'" />
                 <div class="chip-input-wrap" :class="{ disabled: item.status !== 'pending' && item.status !== 'error' }">
@@ -1882,16 +1972,92 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
 .staged-item:last-child { border-bottom: none; }
 .staged-item:focus-within { z-index: 10; }
 
+.staged-thumb-wrap {
+  position: relative; flex-shrink: 0;
+}
 .staged-thumb {
   width: 80px; height: 80px; object-fit: cover;
-  border-radius: 4px; flex-shrink: 0; background: var(--bg-lighter);
+  border-radius: 4px; background: var(--bg-lighter); display: block;
 }
 
 .staged-info {
   flex: 1; display: flex; flex-direction: column; gap: 0.4rem; min-width: 0;
 }
 .staged-filename { font-size: 0.8rem; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.staged-error { font-size: 0.78rem; color: #ff8888; }
+.staged-error   { font-size: 0.78rem; color: #ff8888; }
+
+.wm-applied-badge {
+  position: absolute; bottom: 3px; right: 3px;
+  background: rgba(102,85,204,0.85); color: #fff;
+  font-size: 0.6rem; font-weight: bold; padding: 1px 4px;
+  border-radius: 3px; letter-spacing: 0.05em;
+}
+
+/* Watermark controls panel */
+.wm-controls { display: flex; flex-direction: column; gap: 0.4rem; }
+
+.wm-toggle-btn {
+  align-self: flex-start;
+  background: rgba(102,85,204,0.12);
+  border: 1px solid rgba(102,85,204,0.35);
+  color: #aa99ff;
+  border-radius: 5px;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.65rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.wm-toggle-btn:hover:not(:disabled) { background: rgba(102,85,204,0.22); }
+.wm-toggle-btn.active { background: rgba(102,85,204,0.25); border-color: #6655cc; }
+.wm-toggle-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.wm-panel {
+  background: rgba(0,0,0,0.25);
+  border: 1px solid #333;
+  border-radius: 6px;
+  padding: 0.7rem 0.8rem;
+  display: flex; flex-direction: column; gap: 0.45rem;
+}
+.wm-error { font-size: 0.75rem; color: #ff8888; }
+
+.wm-row {
+  display: flex; align-items: center; gap: 0.5rem;
+}
+.wm-row label {
+  font-size: 0.72rem; color: #888;
+  width: 56px; flex-shrink: 0;
+}
+.wm-row input[type="range"] {
+  flex: 1; accent-color: #6655cc; cursor: pointer;
+}
+.wm-val {
+  font-size: 0.72rem; color: #aaa;
+  width: 36px; text-align: right; font-variant-numeric: tabular-nums;
+}
+
+.wm-actions { display: flex; gap: 0.5rem; margin-top: 0.2rem; }
+
+.wm-preview-btn {
+  flex: 1;
+  background: #6655cc; color: #fff;
+  border: none; border-radius: 5px;
+  font-size: 0.75rem; font-weight: bold;
+  padding: 0.35rem 0.6rem; cursor: pointer;
+  transition: opacity 0.15s;
+}
+.wm-preview-btn:hover:not(:disabled) { opacity: 0.82; }
+.wm-preview-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.wm-reset-btn {
+  background: transparent;
+  border: 1px solid #444;
+  color: #888;
+  border-radius: 5px;
+  font-size: 0.75rem;
+  padding: 0.35rem 0.6rem;
+  cursor: pointer;
+}
+.wm-reset-btn:hover { border-color: #888; color: #ccc; }
 
 .staged-status {
   display: flex; flex-direction: column; align-items: flex-end;

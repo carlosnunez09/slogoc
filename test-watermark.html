@@ -1,109 +1,474 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <title>Watermark Test</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Watermark Tool</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #111;
+    color: #ddd;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+  }
+
+  h1 { font-size: 1.4rem; margin-bottom: 0.3rem; color: #fff; }
+  .subtitle { font-size: 0.82rem; color: #555; margin-bottom: 1.5rem; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 1.5rem;
+    width: 100%;
+    max-width: 1100px;
+    align-items: start;
+  }
+
+  .panel {
+    background: #1e1e1e;
+    border: 1px solid #333;
+    border-radius: 10px;
+    padding: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .section-title {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: #555;
+    margin-bottom: 0.1rem;
+  }
+
+  .drop-zone {
+    border: 2px dashed #444;
+    border-radius: 8px;
+    padding: 1rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    font-size: 0.82rem;
+    color: #555;
+    line-height: 1.5;
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: #6655cc;
+    background: rgba(102,85,204,0.07);
+    color: #aaa;
+  }
+  .drop-zone.loaded { border-color: #336633; color: #88ee88; background: #111e11; }
+  .drop-zone input[type="file"] { display: none; }
+
+  .field { display: flex; flex-direction: column; gap: 0.35rem; }
+  .field label { font-size: 0.8rem; color: #999; }
+  input[type="range"] { width: 100%; cursor: pointer; accent-color: #6655cc; }
+  .range-row { display: flex; align-items: center; gap: 0.6rem; }
+  .range-row input { flex: 1; }
+  .range-val {
+    font-size: 0.78rem; color: #777;
+    min-width: 40px; text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hint { font-size: 0.72rem; color: #555; font-style: italic; }
+
+  .divider { height: 1px; background: #252525; }
+
+  .btn {
+    padding: 0.65rem 1rem;
+    border-radius: 7px;
+    border: none;
+    font-size: 0.88rem;
+    font-weight: bold;
+    cursor: pointer;
+    width: 100%;
+    transition: opacity 0.15s;
+  }
+  .btn:hover:not(:disabled) { opacity: 0.82; }
+  .btn-primary { background: #6655cc; color: #fff; }
+  .btn-dl      { background: #1a2e1a; color: #88ee88; border: 1px solid #336633; }
+  .btn:disabled { opacity: 0.28; cursor: not-allowed; }
+
+  /* preview */
+  .preview-wrap {
+    background: #1e1e1e;
+    border: 1px solid #333;
+    border-radius: 10px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    min-height: 300px;
+  }
+
+  .preview-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.77rem;
+    color: #555;
+  }
+
+  .canvas-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: repeating-conic-gradient(#222 0% 25%, #1a1a1a 0% 50%) 0 0 / 20px 20px;
+    border-radius: 6px;
+    min-height: 260px;
+    overflow: hidden;
+  }
+
+  canvas { max-width: 100%; max-height: 68vh; display: block; border-radius: 3px; }
+  .empty-msg { color: #3a3a3a; font-size: 0.88rem; text-align: center; padding: 3rem; }
+
+  @media (max-width: 720px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+</style>
 </head>
-
 <body>
-    <h1>Watermark Image Upload Test</h1>
-    <input type="file" id="upload" accept="image/png, image/jpeg, image/webp" />
-    <br><br>
-    <div id="output" style="margin-top: 20px;">
-        <!-- Canvas will be appended here -->
-    </div>
-    <div id="logs" style="margin-top: 20px; color: red; font-family: monospace;"></div>
 
-    <script type="module">
-        const logEl = document.getElementById('logs');
-        function logMsg(msg) {
-            console.log(msg);
-            logEl.innerHTML += msg + '<br>';
+<h1>Watermark Tool</h1>
+<p class="subtitle">Standalone — no server needed. Load your own watermark file.</p>
+
+<div class="layout">
+
+  <!-- Controls -->
+  <div class="panel">
+
+    <!-- Watermark file -->
+    <div>
+      <div class="section-title">Watermark File</div>
+      <div class="drop-zone" id="wmDropZone">
+        <input type="file" id="wmFileInput" accept="image/svg+xml,image/png,image/webp,image/jpeg">
+        <span id="wmDropLabel">Click or drag watermark SVG / PNG here</span>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Source image -->
+    <div>
+      <div class="section-title">Image to Watermark</div>
+      <div class="drop-zone" id="imgDropZone">
+        <input type="file" id="imgFileInput" accept="image/*" multiple>
+        <span id="imgDropLabel">Click or drag image(s) here</span>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Settings -->
+    <div style="display:flex;flex-direction:column;gap:0.6rem">
+      <div class="section-title">Settings</div>
+
+      <div class="field">
+        <label>Opacity</label>
+        <div class="range-row">
+          <input type="range" id="wmOpacity" min="1" max="100" value="20">
+          <span class="range-val" id="wmOpacityVal">20%</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Scale (% of image width)</label>
+        <div class="range-row">
+          <input type="range" id="wmScale" min="5" max="200" value="95">
+          <span class="range-val" id="wmScaleVal">95%</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Offset X (% from center)</label>
+        <div class="range-row">
+          <input type="range" id="wmOffsetX" min="-50" max="50" value="0">
+          <span class="range-val" id="wmOffsetXVal">0%</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Offset Y (% from center)</label>
+        <div class="range-row">
+          <input type="range" id="wmOffsetY" min="-50" max="50" value="0">
+          <span class="range-val" id="wmOffsetYVal">0%</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Rotation</label>
+        <div class="range-row">
+          <input type="range" id="wmRotation" min="-90" max="90" value="0">
+          <span class="range-val" id="wmRotationVal">0°</span>
+        </div>
+      </div>
+
+      <p class="hint">SVG watermarks: explicit px dimensions are auto-injected to prevent 0×0 issues.</p>
+    </div>
+
+    <div class="divider"></div>
+
+    <button class="btn btn-dl" id="downloadBtn" disabled>Download WebP</button>
+    <button class="btn btn-dl" id="downloadAllBtn" style="display:none">Download All (batch)</button>
+
+  </div>
+
+  <!-- Preview -->
+  <div class="preview-wrap">
+    <div class="preview-header">
+      <span id="previewInfo">Load a watermark and an image to preview</span>
+      <span id="previewDims"></span>
+    </div>
+    <div class="canvas-container">
+      <div class="empty-msg" id="emptyMsg">Waiting for watermark + image</div>
+      <canvas id="canvas" style="display:none"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // SVG fallback intrinsic size — used only if the SVG reports 0×0
+  const SVG_FALLBACK_W = 4961;
+  const SVG_FALLBACK_H = 3508;
+
+  const canvas       = document.getElementById('canvas');
+  const ctx          = canvas.getContext('2d');
+  const downloadBtn  = document.getElementById('downloadBtn');
+  const downloadAllBtn = document.getElementById('downloadAllBtn');
+  const emptyMsg     = document.getElementById('emptyMsg');
+  const previewInfo  = document.getElementById('previewInfo');
+  const previewDims  = document.getElementById('previewDims');
+
+  const wmDropZone   = document.getElementById('wmDropZone');
+  const wmFileInput  = document.getElementById('wmFileInput');
+  const wmDropLabel  = document.getElementById('wmDropLabel');
+
+  const imgDropZone  = document.getElementById('imgDropZone');
+  const imgFileInput = document.getElementById('imgFileInput');
+  const imgDropLabel = document.getElementById('imgDropLabel');
+
+  const wmOpacity    = document.getElementById('wmOpacity');
+  const wmOpacityVal = document.getElementById('wmOpacityVal');
+  const wmScale      = document.getElementById('wmScale');
+  const wmScaleVal   = document.getElementById('wmScaleVal');
+  const wmOffsetX    = document.getElementById('wmOffsetX');
+  const wmOffsetXVal = document.getElementById('wmOffsetXVal');
+  const wmOffsetY    = document.getElementById('wmOffsetY');
+  const wmOffsetYVal = document.getElementById('wmOffsetYVal');
+  const wmRotation   = document.getElementById('wmRotation');
+  const wmRotationVal= document.getElementById('wmRotationVal');
+
+  let wmImage     = null;   // loaded watermark as Image
+  let sourceFiles = [];
+  let currentFile = null;
+
+  // ── Load watermark file ──────────────────────────────────────────────────────
+  setupDropZone(wmDropZone, wmFileInput, wmDropLabel, ['image/svg+xml','image/png','image/webp','image/jpeg'], loadWatermarkFile);
+  setupDropZone(imgDropZone, imgFileInput, imgDropLabel, null, loadImageFiles);
+
+  function loadWatermarkFile(file) {
+    const reader = new FileReader();
+    reader.onload = async e => {
+      try {
+        let src = e.target.result;
+
+        if (file.type === 'image/svg+xml') {
+          // Decode the SVG text and inject explicit pixel dimensions
+          const decoder = new TextDecoder();
+          const bytes = await file.arrayBuffer();
+          let svgText = new TextDecoder().decode(bytes);
+
+          // Try to read existing viewBox for natural size
+          const vbMatch = svgText.match(/viewBox="[^"]*\s(\d+(?:\.\d+)?)\s(\d+(?:\.\d+)?)"/);
+          const nw = vbMatch ? parseFloat(vbMatch[1]) : SVG_FALLBACK_W;
+          const nh = vbMatch ? parseFloat(vbMatch[2]) : SVG_FALLBACK_H;
+
+          svgText = svgText
+            .replace(/(<svg[^>]*)\bwidth="[^"]*"/, `$1width="${nw}"`)
+            .replace(/(<svg[^>]*)\bheight="[^"]*"/, `$1height="${nh}"`);
+
+          // If no width/height attrs exist at all, inject them
+          if (!/width="/.test(svgText.match(/<svg[^>]*/)?.[0] || '')) {
+            svgText = svgText.replace('<svg', `<svg width="${nw}" height="${nh}"`);
+          }
+
+          const blob = new Blob([svgText], { type: 'image/svg+xml' });
+          src = URL.createObjectURL(blob);
         }
 
-        document.getElementById('upload').addEventListener('change', async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-
-            logMsg("File selected: " + file.name);
-
-            // Using the path from the project
-            // Make sure you run this via a local server (e.g., npx serve or Live Server)
-            const watermarkSrc = './src/assets/watermark.svg';
-
-            logMsg("Applying watermark...");
-
-            try {
-                const watermarkedDataUrl = await applyWatermark(file, watermarkSrc);
-                logMsg("Watermark applied successfully!");
-
-                const resultImg = new Image();
-                resultImg.src = watermarkedDataUrl;
-                resultImg.style.maxWidth = '100%';
-                resultImg.style.border = '1px solid #ccc';
-
-                document.getElementById('output').innerHTML = '';
-                document.getElementById('output').appendChild(resultImg);
-            } catch (err) {
-                logMsg("Error applying watermark: " + err.message);
-                console.error(err);
-            }
-        });
-
-        const applyWatermark = (file, watermarkSrc) => {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    const img = new Image();
-                    img.onload = () => {
-                        logMsg(`Original image size: ${img.width}x${img.height}`);
-                        const canvas = document.createElement('canvas');
-                        canvas.width = img.width;
-                        canvas.height = img.height;
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0);
-
-                        const wmImg = new Image();
-                        wmImg.onload = () => {
-                            logMsg(`Loaded watermark SVG. Reported size: ${wmImg.width}x${wmImg.height}`);
-
-                            // If SVG width/height reported is 0, provide fallback from viewBox
-                            let wmIntrinsicWidth = wmImg.width || 4961;
-                            let wmIntrinsicHeight = wmImg.height || 3508;
-
-                            // Calculate watermark size (95% of the image width like original script, or maybe 40% like new script)
-                            // The original node script said size: 95
-                            // Let's do width * 0.95
-                            const targetWmWidth = img.width * 0.95;
-                            const scale = targetWmWidth / wmIntrinsicWidth;
-                            const targetWmHeight = wmIntrinsicHeight * scale;
-
-                            // Center it gravity: center
-                            const x = (img.width - targetWmWidth) / 2;
-                            const y = (img.height - targetWmHeight) / 2;
-
-                            logMsg(`Drawing watermark at x=${x}, y=${y}, w=${targetWmWidth}, h=${targetWmHeight}`);
-                            ctx.globalAlpha = 0.3; // opacity from original script
-                            ctx.drawImage(wmImg, x, y, targetWmWidth, targetWmHeight);
-                            ctx.globalAlpha = 1.0;
-
-                            const dataUrl = canvas.toDataURL(file.type, 0.9);
-                            resolve(dataUrl);
-                        };
-                        wmImg.onerror = (err) => {
-                            reject(new Error('Failed to load watermark.svg'));
-                        };
-                        wmImg.src = watermarkSrc;
-                    };
-                    img.onerror = () => reject(new Error('Failed to parse uploaded image'));
-                    img.src = e.target.result;
-                };
-                reader.onerror = () => reject(new Error('Failed to read uploaded file'));
-                reader.readAsDataURL(file);
-            });
+        const img = new Image();
+        img.onload = () => {
+          if (file.type === 'image/svg+xml') URL.revokeObjectURL(img.src);
+          wmImage = img;
+          wmDropZone.classList.add('loaded');
+          wmDropLabel.textContent = `✓ ${file.name}`;
+          if (currentFile) render(currentFile);
         };
-    </script>
-</body>
+        img.onerror = () => { wmDropLabel.textContent = `⚠ Failed to decode ${file.name}`; };
+        img.src = src;
+      } catch (err) {
+        wmDropLabel.textContent = `⚠ Error: ${err.message}`;
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
 
+  function loadImageFiles(files) {
+    if (!files.length) return;
+    sourceFiles = files;
+    currentFile = files[0];
+    imgDropLabel.textContent = files.length === 1 ? files[0].name : `${files.length} images selected`;
+    downloadAllBtn.style.display = files.length > 1 ? 'block' : 'none';
+    if (wmImage) render(currentFile);
+    else {
+      previewInfo.textContent = 'Image loaded — load a watermark file to preview';
+    }
+  }
+
+  // ── Slider sync ──────────────────────────────────────────────────────────────
+  [
+    [wmOpacity,  wmOpacityVal,  '%'],
+    [wmScale,    wmScaleVal,    '%'],
+    [wmOffsetX,  wmOffsetXVal,  '%'],
+    [wmOffsetY,  wmOffsetYVal,  '%'],
+    [wmRotation, wmRotationVal, '°'],
+  ].forEach(([input, label, suffix]) => {
+    input.addEventListener('input', () => {
+      label.textContent = input.value + suffix;
+      if (currentFile && wmImage) render(currentFile);
+    });
+  });
+
+  // ── Core: apply watermark ────────────────────────────────────────────────────
+  function applyWatermark(file, settings) {
+    return new Promise((resolve, reject) => {
+      if (!wmImage) return reject(new Error('No watermark loaded'));
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          const offscreen = document.createElement('canvas');
+          offscreen.width  = img.width;
+          offscreen.height = img.height;
+          const c = offscreen.getContext('2d');
+          c.drawImage(img, 0, 0);
+
+          const wm = wmImage;
+          const wmNW = wm.naturalWidth  || wm.width  || SVG_FALLBACK_W;
+          const wmNH = wm.naturalHeight || wm.height || SVG_FALLBACK_H;
+
+          const targetW  = img.width * (settings.scale / 100);
+          const targetH  = wmNH * (targetW / wmNW);
+          const rad      = settings.rotation * Math.PI / 180;
+
+          const cx = img.width  / 2 + (settings.offsetX / 100) * img.width;
+          const cy = img.height / 2 + (settings.offsetY / 100) * img.height;
+
+          c.save();
+          c.globalAlpha = settings.opacity / 100;
+          c.translate(cx, cy);
+          c.rotate(rad);
+          c.drawImage(wm, -targetW / 2, -targetH / 2, targetW, targetH);
+          c.restore();
+
+          offscreen.toBlob(blob => {
+            if (!blob) return reject(new Error('Canvas export failed'));
+            resolve({ blob, offscreen, width: img.width, height: img.height });
+          }, 'image/webp', 0.9);
+        };
+        img.onerror = () => reject(new Error('Failed to decode image'));
+        img.src = e.target.result;
+      };
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function getSettings() {
+    return {
+      opacity:  parseInt(wmOpacity.value),
+      scale:    parseInt(wmScale.value),
+      offsetX:  parseInt(wmOffsetX.value),
+      offsetY:  parseInt(wmOffsetY.value),
+      rotation: parseInt(wmRotation.value),
+    };
+  }
+
+  // ── Render preview ───────────────────────────────────────────────────────────
+  async function render(file) {
+    previewInfo.textContent = 'Rendering…';
+    try {
+      const { offscreen, width, height, blob } = await applyWatermark(file, getSettings());
+      canvas.width  = width;
+      canvas.height = height;
+      ctx.drawImage(offscreen, 0, 0);
+      canvas.style.display = 'block';
+      emptyMsg.style.display = 'none';
+      previewInfo.textContent = file.name;
+      previewDims.textContent = `${width} × ${height}`;
+      downloadBtn.disabled = false;
+      downloadBtn._blob = blob;
+      downloadBtn._name = file.name.replace(/\.[^.]+$/, '') + '.webp';
+    } catch (err) {
+      previewInfo.textContent = '⚠ ' + err.message;
+    }
+  }
+
+  // ── Download ─────────────────────────────────────────────────────────────────
+  downloadBtn.addEventListener('click', () => {
+    if (!downloadBtn._blob) return;
+    triggerDownload(downloadBtn._blob, downloadBtn._name);
+  });
+
+  downloadAllBtn.addEventListener('click', async () => {
+    downloadAllBtn.textContent = 'Processing…';
+    downloadAllBtn.disabled = true;
+    const settings = getSettings();
+    for (const file of sourceFiles) {
+      try {
+        const { blob } = await applyWatermark(file, settings);
+        triggerDownload(blob, file.name.replace(/\.[^.]+$/, '') + '.webp');
+        await new Promise(r => setTimeout(r, 300));
+      } catch (err) {
+        console.error('Skipped:', file.name, err.message);
+      }
+    }
+    downloadAllBtn.textContent = 'Download All (batch)';
+    downloadAllBtn.disabled = false;
+  });
+
+  function triggerDownload(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  // ── Drop zone helper ─────────────────────────────────────────────────────────
+  function setupDropZone(zone, input, label, accept, onFiles) {
+    zone.addEventListener('click', () => input.click());
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('drag-over');
+      const files = [...e.dataTransfer.files].filter(f => !accept || accept.includes(f.type));
+      if (files.length) onFiles(input.multiple ? files : [files[0]]);
+    });
+    input.addEventListener('change', () => {
+      if (input.files.length) onFiles([...input.files]);
+    });
+  }
+</script>
+</body>
 </html>

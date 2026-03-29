@@ -67,3 +67,5 @@ CREATE INDEX IF NOT EXISTS idx_reviews_status ON Reviews(status);
 -- Run on prod:  wrangler d1 execute slogoc-db --remote --command="ALTER TABLE Commissions ADD COLUMN review_token TEXT;"
 -- Run manually: wrangler d1 execute slogoc-db --local --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_commissions_review_token ON Commissions(review_token) WHERE review_token IS NOT NULL;"
 -- Run on prod:  wrangler d1 execute slogoc-db --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_commissions_review_token ON Commissions(review_token) WHERE review_token IS NOT NULL;"
+-- Run manually: wrangler d1 execute slogoc-db --local --command="ALTER TABLE Commissions ADD COLUMN finished_at TEXT DEFAULT NULL;"
+-- Run on prod:  wrangler d1 execute slogoc-db --remote --command="ALTER TABLE Commissions ADD COLUMN finished_at TEXT DEFAULT NULL;"
