@@ -2571,6 +2571,18 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
 }
 .approve-btn:hover { background: rgba(68, 187, 68, 0.22); }
 
+.deny-btn {
+  background: rgba(200, 50, 50, 0.12);
+  color: #ff7777;
+  border: 1px solid rgba(200, 50, 50, 0.3);
+  border-radius: 6px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.deny-btn:hover { background: rgba(200, 50, 50, 0.25); }
+
 .review-admin-ratings {
   display: flex;
   gap: 1rem;

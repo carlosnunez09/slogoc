@@ -216,46 +216,49 @@ async function submit() {
 </template>
 
 <style scoped>
+/* ── Page shell ─────────────────────────────────────────────── */
 .review-page {
   min-height: 100vh;
-  background: #1a1a1a;
+  background: var(--bg-dark);
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 3rem 1rem;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  padding: 3rem 1rem 5rem;
 }
 
 .review-card {
-  background: #2a2a2a;
-  border: 1px solid #444;
-  border-radius: 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
+  border-radius: 14px;
   width: 100%;
-  max-width: 620px;
-  padding: 2.5rem 2rem;
-  color: #ccc;
+  max-width: 640px;
+  padding: 2.5rem 2.2rem;
+  color: var(--accent-light);
+  /* reset the global text-align: center on #app */
+  text-align: left;
 }
 
-/* Header */
+/* ── Header ─────────────────────────────────────────────────── */
 .review-header {
   margin-bottom: 2rem;
-  border-bottom: 1px solid #444;
   padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--accent-base);
 }
 
 .review-header h1 {
   color: #fff;
-  font-size: 1.5rem;
-  margin: 0 0 0.5rem;
+  font-size: 1.6rem;
+  margin: 0 0 0.4rem;
+  line-height: 1.2;
 }
 
 .review-subtitle {
-  color: #aaa;
+  color: rgba(243, 234, 255, 0.6);
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
 }
 
-/* Form */
+/* ── Form layout ─────────────────────────────────────────────── */
 .review-form {
   display: flex;
   flex-direction: column;
@@ -265,89 +268,98 @@ async function submit() {
 .field-group {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .field-label {
-  color: #ddd;
-  font-size: 0.95rem;
+  color: var(--accent-light);
+  font-size: 0.93rem;
   font-weight: 600;
 }
 
 .field-sublabel {
-  color: #999;
+  color: rgba(243, 234, 255, 0.5);
   font-size: 0.82rem;
   margin: 0;
 }
 
 .field-note {
-  color: #888;
+  color: rgba(243, 234, 255, 0.45);
   font-size: 0.8rem;
   margin: 0;
   font-style: italic;
 }
 
 .private-note {
-  color: #7a7aaa;
+  color: rgba(180, 160, 255, 0.6);
 }
 
 .required {
-  color: #ff6666;
+  color: #ff7eb3;
 }
 
-/* Text input */
+/* ── Text input ─────────────────────────────────────────────── */
 .text-input {
-  background: #1e1e1e;
-  border: 1px solid #555;
-  border-radius: 6px;
-  color: #eee;
-  padding: 0.6rem 0.8rem;
+  background: var(--bg-dark);
+  border: 1px solid var(--accent-base);
+  border-radius: 7px;
+  color: #fff;
+  padding: 0.65rem 0.9rem;
   font-size: 0.95rem;
+  font-family: inherit;
   outline: none;
-  transition: border-color 0.2s;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  width: 100%;
+  box-sizing: border-box;
 }
 .text-input:focus {
-  border-color: #7777dd;
+  border-color: var(--accent-light);
+  box-shadow: 0 0 0 3px rgba(94, 64, 156, 0.35);
 }
 
-/* Star rating */
+/* ── Stars ──────────────────────────────────────────────────── */
 .star-row {
   display: flex;
-  gap: 0.3rem;
+  gap: 0.2rem;
 }
 
 .star-btn {
-  background: none;
-  border: none;
-  font-size: 2rem;
-  color: #444;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  font-size: 2.2rem;
+  color: var(--bg-lighter);
   cursor: pointer;
-  padding: 0;
+  padding: 0 0.1rem;
   line-height: 1;
-  transition: color 0.15s, transform 0.1s;
+  transition: color 0.12s, transform 0.1s;
 }
 .star-btn:hover,
 .star-btn.active {
-  color: #ffd700;
+  color: #ffd700 !important;
+  background: transparent !important;
+  border-color: transparent !important;
 }
 .star-btn:hover {
-  transform: scale(1.15);
+  transform: scale(1.18);
 }
 
-/* Scale (1-5 labeled) */
+/* ── Scale row (1-5 labeled) ────────────────────────────────── */
 .scale-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
+  gap: 0.7rem;
 }
 
 .scale-label {
-  font-size: 0.75rem;
-  color: #888;
-  flex-shrink: 0;
-  max-width: 110px;
+  font-size: 0.72rem;
+  color: rgba(243, 234, 255, 0.45);
   line-height: 1.3;
+}
+
+.scale-label-high {
+  text-align: right;
 }
 
 .scale-buttons {
@@ -356,109 +368,127 @@ async function submit() {
 }
 
 .scale-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  border: 1px solid #555;
-  background: #1e1e1e;
-  color: #aaa;
-  font-size: 0.9rem;
-  font-weight: bold;
+  width: 40px;
+  height: 40px;
+  border-radius: 50% !important;
+  border: 1px solid var(--accent-base) !important;
+  background: var(--bg-dark) !important;
+  color: rgba(243, 234, 255, 0.6) !important;
+  font-size: 0.88rem;
+  font-weight: 700;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
 }
 .scale-btn:hover {
-  border-color: #7777dd;
-  color: #fff;
+  border-color: var(--accent-light) !important;
+  color: #fff !important;
+  background: var(--bg-lighter) !important;
 }
 .scale-btn.active {
-  background: #5555cc;
-  border-color: #7777dd;
-  color: #fff;
+  background: var(--accent-base) !important;
+  border-color: var(--accent-light) !important;
+  color: #fff !important;
 }
 
-/* Textarea */
+/* ── Textarea ───────────────────────────────────────────────── */
 .textarea-input {
-  background: #1e1e1e;
-  border: 1px solid #555;
-  border-radius: 6px;
-  color: #eee;
-  padding: 0.7rem 0.8rem;
+  background: var(--bg-dark);
+  border: 1px solid var(--accent-base);
+  border-radius: 7px;
+  color: #fff;
+  padding: 0.75rem 0.9rem;
   font-size: 0.9rem;
   resize: vertical;
   outline: none;
   font-family: inherit;
-  transition: border-color 0.2s;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  width: 100%;
+  box-sizing: border-box;
 }
 .textarea-input:focus {
-  border-color: #7777dd;
+  border-color: var(--accent-light);
+  box-shadow: 0 0 0 3px rgba(94, 64, 156, 0.35);
 }
 
 .char-count {
-  font-size: 0.75rem;
-  color: #666;
+  font-size: 0.72rem;
+  color: rgba(243, 234, 255, 0.3);
   text-align: right;
 }
 
-/* Submit */
+/* ── Submit button ──────────────────────────────────────────── */
 .submit-btn {
-  background: #5555cc;
-  color: #fff;
-  border: none;
+  background: var(--accent-base) !important;
+  color: #fff !important;
+  border: 1px solid var(--accent-light) !important;
   border-radius: 8px;
-  padding: 0.85rem 1.5rem;
+  padding: 0.85rem 2rem;
   font-size: 1rem;
-  font-weight: bold;
+  font-weight: 700;
   cursor: pointer;
   transition: background 0.2s, opacity 0.2s;
+  align-self: flex-start;
 }
 .submit-btn:hover:not(:disabled) {
-  background: #6666dd;
+  background: var(--bg-lighter) !important;
+  border-color: #fff !important;
 }
 .submit-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
 }
 
+/* ── Error ──────────────────────────────────────────────────── */
 .form-error {
-  color: #ff8888;
-  font-size: 0.9rem;
+  color: #ff9db8;
+  font-size: 0.88rem;
   margin: 0;
-  background: rgba(255, 80, 80, 0.08);
-  border: 1px solid rgba(255, 80, 80, 0.25);
-  border-radius: 6px;
-  padding: 0.6rem 0.8rem;
+  background: rgba(255, 80, 120, 0.08);
+  border: 1px solid rgba(255, 80, 120, 0.3);
+  border-radius: 7px;
+  padding: 0.65rem 0.9rem;
 }
 
-/* State messages */
+/* ── State messages (invalid / success) ─────────────────────── */
 .state-msg {
   text-align: center;
-  padding: 2rem 1rem;
+  padding: 2.5rem 1rem;
 }
 .state-icon {
-  font-size: 3rem;
+  font-size: 3.5rem;
   margin-bottom: 1rem;
+  display: block;
 }
 .state-msg h2 {
   color: #fff;
-  margin: 0 0 0.5rem;
+  font-size: 1.4rem;
+  margin: 0 0 0.6rem;
 }
 .state-msg p {
-  color: #aaa;
+  color: rgba(243, 234, 255, 0.6);
   margin: 0;
+  font-size: 0.95rem;
 }
 
-/* Responsive */
-@media (max-width: 500px) {
+/* ── Responsive ─────────────────────────────────────────────── */
+@media (max-width: 560px) {
   .review-card {
-    padding: 1.5rem 1.2rem;
+    padding: 1.6rem 1.2rem;
   }
   .scale-row {
-    flex-direction: column;
-    align-items: flex-start;
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
   }
-  .scale-label {
-    max-width: none;
+  .scale-label-high {
+    text-align: left;
+    order: 3;
+  }
+  .scale-buttons {
+    order: 2;
   }
 }
 </style>
