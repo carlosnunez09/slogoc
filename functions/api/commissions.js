@@ -597,6 +597,11 @@ export async function onRequestPatch({ request, env }) {
             values.push(reviewToken);
         }
 
+        // Record the finished timestamp when commission is completed
+        if ((status === 'finished' || status === 'completed') ) {
+            updates.push("finished_at = datetime('now')");
+        }
+
         if (updates.length === 0) {
             return new Response(JSON.stringify({ error: 'Nothing to update. Provide status and/or admin_notes.' }), {
                 status: 400,

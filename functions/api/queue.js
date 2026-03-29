@@ -7,7 +7,7 @@
 export async function onRequestGet({ request, env }) {
     try {
         const query = `
-            SELECT id, name, commission_type, commission_style, status, created_at, updated_at
+            SELECT id, name, commission_type, commission_style, status, created_at, updated_at, finished_at
             FROM Commissions
             WHERE status IN (
                 'pending', 'accepted', 'in_progress',

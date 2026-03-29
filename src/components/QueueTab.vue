@@ -35,7 +35,7 @@ const activeQueue = computed(() =>
 
 const finishedQueue = computed(() =>
   queue.value.filter(c => c.status === 'completed' || c.status === 'finished')
-    .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
+    .sort((a, b) => new Date(b.finished_at || b.updated_at) - new Date(a.finished_at || a.updated_at))
 );
 
 function statusColor(status) {
@@ -172,7 +172,7 @@ function stars(n) {
                 <div class="queue-name">{{ item.name }}</div>
                 <div class="queue-type">{{ typeLabel(item.commission_type) }}</div>
                 <div class="queue-date">Submitted {{ new Date(item.created_at).toLocaleDateString() }}</div>
-                <div class="queue-finished-date">Date Finished: {{ new Date(item.updated_at).toLocaleDateString() }}</div>
+                <div class="queue-finished-date">Date Finished: {{ new Date(item.finished_at || item.updated_at).toLocaleDateString() }}</div>
                 <!-- Approved review -->
                 <div v-if="reviewsByCommission[item.id]" class="queue-review">
                   <div class="review-stars-row">
