@@ -83,6 +83,26 @@ const form = ref({
   website: ''  // honeypot
 });
 
+// ─── WebP Conversion ─────────────────────────────────────────────────────────
+function toWebP(file) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      canvas.getContext('2d').drawImage(img, 0, 0);
+      canvas.toBlob((blob) => {
+        const webpName = file.name.replace(/\.[^.]+$/, '') + '.webp';
+        resolve(new File([blob], webpName, { type: 'image/webp' }));
+      }, 'image/webp', 0.9);
+    };
+    img.src = url;
+  });
+}
+
 // ─── Reference Image Upload State ───────────────────────────────────────────
 const referenceImages = ref([]); // { file, preview, name }
 const imageError = ref('');
@@ -129,8 +149,9 @@ async function addImages(files) {
       continue;
     }
     
-    const preview = URL.createObjectURL(file);
-    referenceImages.value.push({ file, preview, name: file.name });
+    const webpFile = await toWebP(file);
+    const preview = URL.createObjectURL(webpFile);
+    referenceImages.value.push({ file: webpFile, preview, name: webpFile.name });
   }
 }
 

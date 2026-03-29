@@ -23,6 +23,13 @@ export async function onRequestGet(context) {
         const object = await env.MEDIA_BUCKET.get(filename);
 
         if (object === null) {
+            const webpKey = filename.replace(/\.[^.]+$/, '') + '.webp';
+            if (webpKey !== filename) {
+                object = await env.MEDIA_BUCKET.get(webpKey);
+            }
+        }
+
+        if (object === null) {
             return new Response('Image Not Found', { status: 404 });
         }
 

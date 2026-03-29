@@ -365,7 +365,7 @@ const applyWatermark = (file) => {
           canvas.toBlob((blob) => {
             if (!blob) return reject(new Error('Canvas export failed'));
             resolve(blob);
-          }, file.type, 0.9); // 0.9 quality for JPEG/WebP (ignored for PNG)
+          }, 'image/webp', 0.9);
         };
         wmImg.onerror = () => reject(new Error('Failed to load watermark.svg'));
         wmImg.src = watermarkSrc;
@@ -391,7 +391,8 @@ const publishAll = async () => {
 
       item.status = 'uploading';
       const formData = new FormData();
-      formData.append('image', watermarkedBlob, item.file.name);
+      const webpName = item.file.name.replace(/\.[^.]+$/, '') + '.webp';
+      formData.append('image', watermarkedBlob, webpName);
       formData.append('caption', item.caption);
       formData.append('display_caption', item.display_caption || '');
       formData.append('tags', JSON.stringify(item.tags));

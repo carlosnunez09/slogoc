@@ -26,6 +26,13 @@ export async function onRequestGet(context) {
         }
 
         if (object === null) {
+            const webpKey = decodedKey.replace(/\.[^.]+$/, '') + '.webp';
+            if (webpKey !== decodedKey) {
+                object = await env.MEDIA_BUCKET.get(webpKey);
+            }
+        }
+
+        if (object === null) {
             return new Response('Not Found', { status: 404 });
         }
 
