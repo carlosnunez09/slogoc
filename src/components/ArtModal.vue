@@ -22,7 +22,7 @@ function close() {
   <div class="modal-backdrop" @click="close">
     <div class="modal-content" @click.stop>
       <button class="modal-close-btn" @click="close">&times;</button>
-      <img :src="image.url" :alt="image.caption" class="modal-image" />
+      <img :src="image.url" :alt="image.caption" class="modal-image" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
       <div v-if="image.display_caption || image.tags?.length" class="modal-info">
         <p v-if="image.display_caption" class="modal-caption">{{ image.display_caption }}</p>
         <div class="art-tags">
