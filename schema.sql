@@ -39,3 +39,20 @@ CREATE TRIGGER IF NOT EXISTS commissions_updated_at
 BEGIN
     UPDATE Commissions SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
 END;
+
+-- Reviews table
+CREATE TABLE IF NOT EXISTS Reviews (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    commission_id        INTEGER NOT NULL,
+    nickname             TEXT NOT NULL,
+    overall_rating       INTEGER NOT NULL CHECK(overall_rating BETWEEN 1 AND 5),
+    communication_rating INTEGER NOT NULL CHECK(communication_rating BETWEEN 1 AND 5),
+    turnaround_rating    INTEGER NOT NULL CHECK(turnaround_rating BETWEEN 1 AND 5),
+    cost_rating          INTEGER NOT NULL CHECK(cost_rating BETWEEN 1 AND 5),
+    review_text          TEXT NOT NULL,
+    private_feedback     TEXT,
+    status               TEXT NOT NULL DEFAULT 'pending',
+    created_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (commission_id) REFERENCES Commissions(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_status ON Reviews(status);

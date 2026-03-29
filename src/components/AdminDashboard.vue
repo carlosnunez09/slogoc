@@ -4,7 +4,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
 
-const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'trash'];
+const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'trash', 'reviews'];
 const _savedTab = localStorage.getItem('admin_active_tab');
 const activeTab = ref(VALID_TABS.includes(_savedTab) ? _savedTab : 'art');
 watch(activeTab, tab => localStorage.setItem('admin_active_tab', tab));
@@ -724,6 +724,57 @@ const blogPreview = ref(false);
 function renderMarkdown(text) {
   return DOMPurify.sanitize(marked.parse(text || ''));
 }
+
+// ─── Reviews ──────────────────────────────────────────────────────────────────
+const reviewsList = ref([]);
+const loadingReviews = ref(false);
+const reviewsError = ref('');
+
+async function loadReviews() {
+  loadingReviews.value = true;
+  reviewsError.value = '';
+  try {
+    const res = await fetch('/api/reviews?all=true', {
+      headers: { 'x-admin-passcode': apiPasscode.value }
+    });
+    if (res.status === 401) { reviewsError.value = 'Invalid passcode.'; return; }
+    if (res.ok) reviewsList.value = await res.json();
+    else reviewsError.value = 'Failed to load reviews.';
+  } catch { reviewsError.value = 'Network error.'; }
+  finally { loadingReviews.value = false; }
+}
+
+async function approveReview(id) {
+  try {
+    const res = await fetch(`/api/reviews?id=${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({ status: 'approved' })
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    const r = reviewsList.value.find(r => r.id === id);
+    if (r) r.status = 'approved';
+  } catch (e) { alert('Approve failed: ' + e.message); }
+}
+
+async function deleteReview(id) {
+  if (!confirm('Delete this review permanently?')) return;
+  try {
+    const res = await fetch(`/api/reviews?id=${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({ deleted: true })
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    reviewsList.value = reviewsList.value.filter(r => r.id !== id);
+  } catch (e) { alert('Delete failed: ' + e.message); }
+}
+
+function reviewStars(n) {
+  return '★'.repeat(n) + '☆'.repeat(5 - n);
+}
+
+const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status === 'pending').length);
 </script>
 
 <template>
@@ -752,6 +803,10 @@ function renderMarkdown(text) {
         <button :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'; loadTrashed()">
           🗑 Trash
           <span v-if="trashedList.length > 0" class="tab-badge">{{ trashedList.length }}</span>
+        </button>
+        <button :class="{ active: activeTab === 'reviews' }" @click="activeTab = 'reviews'; loadReviews()">
+          ⭐ Reviews
+          <span v-if="pendingReviewCount > 0" class="tab-badge pending">{{ pendingReviewCount }}</span>
         </button>
       </div>
     </div>
@@ -1252,6 +1307,51 @@ function renderMarkdown(text) {
                 @click="restoreCommission(c.id)"
                 :disabled="restoringCommission === c.id"
               >{{ restoringCommission === c.id ? 'Restoring…' : '↩ Restore' }}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ REVIEWS TAB ══════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'reviews'">
+        <div class="commissions-toolbar">
+          <h3>⭐ Reviews</h3>
+          <button class="refresh-btn" @click="loadReviews()" :disabled="loadingReviews">↻ Refresh</button>
+        </div>
+        <div v-if="loadingReviews" style="color: var(--accent-light); padding: 1rem;">Loading...</div>
+        <div v-else-if="reviewsError" class="error-msg">{{ reviewsError }}</div>
+        <div v-else-if="reviewsList.length === 0" class="empty-msg">No reviews yet.</div>
+        <div v-else class="reviews-list">
+          <div v-for="r in reviewsList" :key="r.id" class="review-admin-card">
+            <div class="review-admin-header">
+              <div class="review-admin-meta">
+                <span class="review-admin-stars">{{ reviewStars(r.overall_rating) }}</span>
+                <strong class="review-admin-nickname">{{ r.nickname }}</strong>
+                <span class="review-admin-commission">Commission #{{ r.commission_id }} — {{ r.client_name }}</span>
+                <span class="review-admin-date">{{ new Date(r.created_at).toLocaleDateString() }}</span>
+              </div>
+              <div class="review-admin-actions">
+                <span
+                  class="review-status-badge"
+                  :class="r.status === 'approved' ? 'approved' : 'pending'"
+                >{{ r.status }}</span>
+                <button
+                  v-if="r.status !== 'approved'"
+                  class="approve-btn"
+                  @click="approveReview(r.id)"
+                >✓ Approve</button>
+                <button class="deny-btn" @click="deleteReview(r.id)">✕ Delete</button>
+              </div>
+            </div>
+            <div class="review-admin-ratings">
+              <span>Comms {{ reviewStars(r.communication_rating) }}</span>
+              <span>Turnaround {{ reviewStars(r.turnaround_rating) }}</span>
+              <span>Cost {{ reviewStars(r.cost_rating) }}</span>
+            </div>
+            <p class="review-admin-text">{{ r.review_text }}</p>
+            <div v-if="r.private_feedback" class="review-admin-private">
+              <span class="private-label">🔒 Private feedback:</span>
+              <p>{{ r.private_feedback }}</p>
             </div>
           </div>
         </div>
@@ -2378,5 +2478,131 @@ function renderMarkdown(text) {
   .view-toggle {
     align-self: flex-end;
   }
+}
+
+/* ─── Reviews tab ────────────────────────────────────────── */
+.reviews-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+}
+
+.review-admin-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
+  border-radius: 8px;
+  padding: 1rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.review-admin-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.review-admin-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.review-admin-stars {
+  color: #ffd700;
+  font-size: 1rem;
+  letter-spacing: 1px;
+}
+
+.review-admin-nickname {
+  color: #fff;
+  font-size: 0.95rem;
+}
+
+.review-admin-commission {
+  color: #888;
+  font-size: 0.8rem;
+}
+
+.review-admin-date {
+  color: #666;
+  font-size: 0.78rem;
+}
+
+.review-admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.review-status-badge {
+  font-size: 0.72rem;
+  font-weight: bold;
+  padding: 0.2rem 0.55rem;
+  border-radius: 10px;
+  text-transform: uppercase;
+}
+.review-status-badge.pending {
+  background: rgba(255, 170, 0, 0.12);
+  color: #ffaa00;
+  border: 1px solid rgba(255, 170, 0, 0.3);
+}
+.review-status-badge.approved {
+  background: rgba(68, 187, 68, 0.1);
+  color: #44bb44;
+  border: 1px solid rgba(68, 187, 68, 0.25);
+}
+
+.approve-btn {
+  background: rgba(68, 187, 68, 0.12);
+  color: #44bb44;
+  border: 1px solid rgba(68, 187, 68, 0.3);
+  border-radius: 6px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.approve-btn:hover { background: rgba(68, 187, 68, 0.22); }
+
+.review-admin-ratings {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  color: #888;
+  font-size: 0.78rem;
+}
+
+.review-admin-text {
+  color: #ccc;
+  font-size: 0.88rem;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.review-admin-private {
+  background: rgba(100, 100, 200, 0.07);
+  border: 1px solid rgba(100, 100, 200, 0.2);
+  border-radius: 6px;
+  padding: 0.6rem 0.8rem;
+}
+
+.private-label {
+  font-size: 0.75rem;
+  color: #8888cc;
+  font-weight: bold;
+}
+
+.review-admin-private p {
+  color: #aaa;
+  font-size: 0.85rem;
+  margin: 0.3rem 0 0;
+  white-space: pre-wrap;
 }
 </style>

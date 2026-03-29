@@ -256,7 +256,7 @@ const STATUS_MESSAGE = {
 /**
  * Send a status update email to the client, threaded to the original receipt.
  */
-async function sendStatusUpdateEmail(env, { name, email, commissionId, status, commission_type }) {
+async function sendStatusUpdateEmail(env, { name, email, commissionId, status, commission_type, reviewToken }) {
     try {
         if (!env.RESEND_API_KEY) return;
 
@@ -308,7 +308,13 @@ async function sendStatusUpdateEmail(env, { name, email, commissionId, status, c
           <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
             💬 <strong style="color:#fff;">You can reply to this EMail</strong> — any questions/additions/cancellations etc. will come straight to me!
           </p>
-        </div>
+        </div>${reviewToken ? `
+        <div style="margin-top:1rem;text-align:center;">
+          <a href="https://slogoc.com/review?token=${reviewToken}"
+             style="display:inline-block;background:#5555cc;color:#fff;text-decoration:none;padding:0.7rem 1.6rem;border-radius:8px;font-weight:bold;font-size:0.95rem;">
+            ⭐ Leave a Review
+          </a>
+        </div>` : ''}
       </div>
     </div>
     <p style="text-align:center;color:#666;font-size:0.75rem;margin-top:1rem;">Slogoc Commissions</p>
@@ -583,6 +589,14 @@ export async function onRequestPatch({ request, env }) {
             values.push(admin_notes);
         }
 
+        // Generate a one-time review token when marking finished
+        let reviewToken = null;
+        if (status === 'finished') {
+            reviewToken = crypto.randomUUID();
+            updates.push('review_token = ?');
+            values.push(reviewToken);
+        }
+
         if (updates.length === 0) {
             return new Response(JSON.stringify({ error: 'Nothing to update. Provide status and/or admin_notes.' }), {
                 status: 400,
@@ -612,6 +626,7 @@ export async function onRequestPatch({ request, env }) {
                 commissionId:    result.id,
                 status:          result.status,
                 commission_type: result.commission_type,
+                reviewToken,
             });
         }
 

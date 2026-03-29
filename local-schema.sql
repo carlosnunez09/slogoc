@@ -43,6 +43,27 @@ BEGIN
     UPDATE Commissions SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
 END;
 
+-- Reviews table
+CREATE TABLE IF NOT EXISTS Reviews (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    commission_id        INTEGER NOT NULL,
+    nickname             TEXT NOT NULL,
+    overall_rating       INTEGER NOT NULL CHECK(overall_rating BETWEEN 1 AND 5),
+    communication_rating INTEGER NOT NULL CHECK(communication_rating BETWEEN 1 AND 5),
+    turnaround_rating    INTEGER NOT NULL CHECK(turnaround_rating BETWEEN 1 AND 5),
+    cost_rating          INTEGER NOT NULL CHECK(cost_rating BETWEEN 1 AND 5),
+    review_text          TEXT NOT NULL,
+    private_feedback     TEXT,
+    status               TEXT NOT NULL DEFAULT 'pending',
+    created_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (commission_id) REFERENCES Commissions(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_status ON Reviews(status);
+
 -- Migrations for existing databases (safe to re-run; will error silently if column already exists)
 -- Run manually: wrangler d1 execute slogoc-db --local --command="ALTER TABLE Commissions ADD COLUMN deleted_at TEXT DEFAULT NULL;"
 -- Run on prod:  wrangler d1 execute slogoc-db --remote --command="ALTER TABLE Commissions ADD COLUMN deleted_at TEXT DEFAULT NULL;"
+-- Run manually: wrangler d1 execute slogoc-db --local --command="ALTER TABLE Commissions ADD COLUMN review_token TEXT;"
+-- Run on prod:  wrangler d1 execute slogoc-db --remote --command="ALTER TABLE Commissions ADD COLUMN review_token TEXT;"
+-- Run manually: wrangler d1 execute slogoc-db --local --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_commissions_review_token ON Commissions(review_token) WHERE review_token IS NOT NULL;"
+-- Run on prod:  wrangler d1 execute slogoc-db --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_commissions_review_token ON Commissions(review_token) WHERE review_token IS NOT NULL;"

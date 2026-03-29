@@ -3,19 +3,30 @@ import { ref, computed, onMounted } from 'vue';
 import { getPipeline, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES } from '../utils/pipelines.js';
 
 const queue = ref([]);
+const reviews = ref([]);
 const loading = ref(true);
 const error = ref('');
 
 onMounted(async () => {
   try {
-    const res = await fetch('/api/queue');
-    if (!res.ok) throw new Error('Failed to load queue');
-    queue.value = await res.json();
+    const [queueRes, reviewsRes] = await Promise.all([
+      fetch('/api/queue'),
+      fetch('/api/reviews'),
+    ]);
+    if (!queueRes.ok) throw new Error('Failed to load queue');
+    queue.value = await queueRes.json();
+    if (reviewsRes.ok) reviews.value = await reviewsRes.json();
   } catch (e) {
     error.value = e.message;
   } finally {
     loading.value = false;
   }
+});
+
+const reviewsByCommission = computed(() => {
+  const map = {};
+  reviews.value.forEach(r => { map[r.commission_id] = r; });
+  return map;
 });
 
 const activeQueue = computed(() =>
@@ -83,6 +94,10 @@ function typeLabel(type) {
     other: 'Other'
   };
   return labels[type] || type;
+}
+
+function stars(n) {
+  return '★'.repeat(n) + '☆'.repeat(5 - n);
 }
 </script>
 
@@ -158,6 +173,20 @@ function typeLabel(type) {
                 <div class="queue-type">{{ typeLabel(item.commission_type) }}</div>
                 <div class="queue-date">Submitted {{ new Date(item.created_at).toLocaleDateString() }}</div>
                 <div class="queue-finished-date">Date Finished: {{ new Date(item.updated_at).toLocaleDateString() }}</div>
+                <!-- Approved review -->
+                <div v-if="reviewsByCommission[item.id]" class="queue-review">
+                  <div class="review-stars-row">
+                    <span class="review-stars">{{ stars(reviewsByCommission[item.id].overall_rating) }}</span>
+                    <span class="review-nickname">{{ reviewsByCommission[item.id].nickname }}</span>
+                    <span class="review-verified">✓ Verified Buyer</span>
+                  </div>
+                  <p class="review-text">{{ reviewsByCommission[item.id].review_text }}</p>
+                  <div class="review-sub-ratings">
+                    <span>Comms {{ stars(reviewsByCommission[item.id].communication_rating) }}</span>
+                    <span>Turnaround {{ stars(reviewsByCommission[item.id].turnaround_rating) }}</span>
+                    <span>Cost {{ stars(reviewsByCommission[item.id].cost_rating) }}</span>
+                  </div>
+                </div>
               </div>
               <div class="queue-status-col">
                 <span class="queue-status" :style="{ background: statusColor(item.status) + '22', color: statusColor(item.status), borderColor: statusColor(item.status) }">
@@ -306,6 +335,55 @@ function typeLabel(type) {
   font-size: 0.78rem;
   font-weight: bold;
   margin-top: 0.1rem;
+}
+
+.queue-review {
+  margin-top: 0.7rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.review-stars-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.review-stars {
+  color: #ffd700;
+  font-size: 0.9rem;
+  letter-spacing: 1px;
+}
+
+.review-nickname {
+  color: #ddd;
+  font-size: 0.82rem;
+  font-weight: bold;
+}
+
+.review-verified {
+  color: #55bb77;
+  font-size: 0.72rem;
+  font-weight: bold;
+}
+
+.review-text {
+  color: #bbb;
+  font-size: 0.8rem;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.review-sub-ratings {
+  display: flex;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  color: #888;
+  font-size: 0.72rem;
 }
 
 .queue-status-col {
