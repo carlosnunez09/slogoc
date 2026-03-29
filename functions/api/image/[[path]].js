@@ -25,10 +25,20 @@ export async function onRequestGet(context) {
             object = await env.MEDIA_BUCKET.get(rawKey);
         }
 
+        // If exact key not found, try swapping extension to .webp
         if (object === null) {
             const webpKey = decodedKey.replace(/\.[^.]+$/, '') + '.webp';
             if (webpKey !== decodedKey) {
                 object = await env.MEDIA_BUCKET.get(webpKey);
+            }
+        }
+
+        // If .webp was requested but not found, fall back to common source formats
+        if (object === null && decodedKey.endsWith('.webp')) {
+            const base = decodedKey.slice(0, -5); // strip .webp
+            for (const ext of ['.png', '.jpg', '.jpeg']) {
+                object = await env.MEDIA_BUCKET.get(base + ext);
+                if (object !== null) break;
             }
         }
 
