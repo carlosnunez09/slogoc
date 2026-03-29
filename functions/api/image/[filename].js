@@ -20,7 +20,7 @@ export async function onRequestGet(context) {
     }
 
     try {
-        const object = await env.MEDIA_BUCKET.get(filename);
+        let object = await env.MEDIA_BUCKET.get(filename);
 
         if (object === null) {
             const webpKey = filename.replace(/\.[^.]+$/, '') + '.webp';
