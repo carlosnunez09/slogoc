@@ -20,12 +20,14 @@ function navClick(tab) {
 
 <template>
   <!-- Banner (background only, no icons) -->
-  <div class="top-tab"></div>
+  <div class="top-tab">
+    <img src="../assets/profileImages/slogoc Background.png" class="banner-img" alt="" fetchpriority="high" loading="eager" width="1200" height="100" />
+  </div>
 
   <!-- Nav bar: profile pic + nav links + social icons -->
   <div class="nav-bar">
     <div class="profile-pic-wrapper">
-      <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" width="110" height="110" />
+      <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" fetchpriority="high" loading="eager" width="110" height="110" />
     </div>
     <div class="nav-actions">
       <div class="nav-scroll-wrap">
@@ -61,11 +63,16 @@ function navClick(tab) {
   position: relative;
   width: 100%;
   height: 100px;
-  background-image: url('../assets/profileImages/slogoc Background.png');
-  background-size: cover;
-  background-position: top center;
-  background-repeat: no-repeat;
+  overflow: hidden;
   z-index: 1;
+}
+
+.banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
 }
 
 /* Social icons sit at the right end of the nav bar */
