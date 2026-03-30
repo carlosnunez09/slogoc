@@ -30,8 +30,21 @@ api-keys/
 # Wrangler build artifacts
 .wrangler/
 
-# Claude Code worktrees (should never be committed)
-.claude/worktrees/
+# Claude Code — settings and worktrees
+.claude/
+CLAUDE.md
+
+# Test files
+test-*.html
+test-*.js
+
+# Obsidian — volatile/binary files
+obsidian/**/.obsidian/workspace.json
+obsidian/**/.obsidian/workspace-mobile.json
+obsidian/**/.obsidian/plugins/*/main.js
+obsidian/**/*.webp
+obsidian/**/*.png
+obsidian/**/*.jpg
 
 # Artworks
 # You can uncomment this if you don't want to commit the generated watermarked images

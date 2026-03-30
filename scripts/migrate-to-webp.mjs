@@ -75,34 +75,114 @@ function cleanup(...files) {
 // ─── Migrate Artworks ────────────────────────────────────────────────────────
 
 async function migrateArtworks() {
-  console.log('━━━ Artworks ━━━');
+  console.log('━━━ Artworks — PNG → WebP ━━━');
 
   const rows = d1Query("SELECT id, filename FROM Artworks WHERE filename NOT LIKE '%.webp'");
   const artworks = rows[0]?.results ?? [];
 
   if (artworks.length === 0) {
     console.log('  All artworks are already WebP.\n');
+  } else {
+    console.log(`  Found ${artworks.length} artwork(s) to convert.\n`);
+
+    for (const { id, filename } of artworks) {
+      const r2Key = dbToR2Key(filename);           // actual key in R2
+      const newR2Key = toWebpKey(r2Key);           // new .webp key in R2
+      const newDbFilename = toWebpKey(r2Key);      // what we store in DB (clean, no prefix)
+      console.log(`  [${id}] ${filename}  →  ${newDbFilename}`);
+
+      if (DRY_RUN) continue;
+
+      const tmpIn = join(TMP, `art-${id}-in`);
+      const tmpOut = join(TMP, `art-${id}.webp`);
+
+      try {
+        r2Get(r2Key, tmpIn);
+        await convertToWebP(tmpIn, tmpOut);
+        r2Put(newR2Key, tmpOut);
+        d1Query(`UPDATE Artworks SET filename='${newDbFilename}' WHERE id=${id}`);
+        console.log(`    ✓ done`);
+      } catch (e) {
+        console.error(`    ✗ failed: ${e.message}`);
+      } finally {
+        cleanup(tmpIn, tmpOut);
+      }
+    }
+  }
+
+  console.log();
+}
+
+// ─── Fix Broken WebP: DB says .webp but R2 only has source format ────────────
+// This handles the case where a previous migration updated D1 filenames to .webp
+// but the actual R2 conversion/upload failed, leaving only the original PNG in R2.
+
+async function fixMissingWebP() {
+  console.log('━━━ Artworks — Fix missing WebP in R2 ━━━');
+
+  const rows = d1Query("SELECT id, filename FROM Artworks WHERE filename LIKE '%.webp'");
+  const artworks = rows[0]?.results ?? [];
+
+  if (artworks.length === 0) {
+    console.log('  No WebP artworks in DB.\n');
     return;
   }
 
-  console.log(`  Found ${artworks.length} artwork(s) to convert.\n`);
+  const SOURCE_EXTS = ['.png', '.jpg', '.jpeg'];
+  let broken = [];
 
   for (const { id, filename } of artworks) {
-    const r2Key = dbToR2Key(filename);           // actual key in R2
-    const newR2Key = toWebpKey(r2Key);           // new .webp key in R2
-    const newDbFilename = toWebpKey(r2Key);      // what we store in DB (clean, no prefix)
-    console.log(`  [${id}] ${filename}  →  ${newDbFilename}`);
+    const r2Key = dbToR2Key(filename);
+    // Check if the .webp object exists by attempting a head-like get via wrangler
+    // We detect missing by trying to download; if it fails, the object is absent.
+    const tmpProbe = join(TMP, `probe-${id}`);
+    try {
+      r2Get(r2Key, tmpProbe);
+      cleanup(tmpProbe); // exists — nothing to do
+    } catch {
+      cleanup(tmpProbe);
+      // .webp missing in R2 — find the source file
+      const base = r2Key.replace(/\.webp$/, '');
+      let sourceKey = null;
+      for (const ext of SOURCE_EXTS) {
+        const candidate = base + ext;
+        const tmpCheck = join(TMP, `check-${id}`);
+        try {
+          r2Get(candidate, tmpCheck);
+          cleanup(tmpCheck);
+          sourceKey = candidate;
+          break;
+        } catch {
+          cleanup(tmpCheck);
+        }
+      }
+      broken.push({ id, r2Key, sourceKey });
+    }
+  }
 
+  if (broken.length === 0) {
+    console.log('  All WebP files exist in R2. Nothing to fix.\n');
+    return;
+  }
+
+  console.log(`  Found ${broken.length} artwork(s) with missing WebP in R2:\n`);
+
+  for (const { id, r2Key, sourceKey } of broken) {
+    if (!sourceKey) {
+      console.error(`  [${id}] ✗ No source file found for ${r2Key} — skipping`);
+      continue;
+    }
+
+    console.log(`  [${id}] ${sourceKey}  →  ${r2Key}`);
     if (DRY_RUN) continue;
 
-    const tmpIn = join(TMP, `art-${id}-in`);
-    const tmpOut = join(TMP, `art-${id}.webp`);
+    const tmpIn = join(TMP, `fix-${id}-in`);
+    const tmpOut = join(TMP, `fix-${id}.webp`);
 
     try {
-      r2Get(r2Key, tmpIn);
+      r2Get(sourceKey, tmpIn);
       await convertToWebP(tmpIn, tmpOut);
-      r2Put(newR2Key, tmpOut);
-      d1Query(`UPDATE Artworks SET filename='${newDbFilename}' WHERE id=${id}`);
+      r2Put(r2Key, tmpOut);
       console.log(`    ✓ done`);
     } catch (e) {
       console.error(`    ✗ failed: ${e.message}`);
@@ -185,6 +265,7 @@ async function migrateCommissions() {
 (async () => {
   try {
     await migrateArtworks();
+    await fixMissingWebP();
     await migrateCommissions();
     console.log(DRY_RUN ? '🔍 Dry run complete.' : '✅ Migration complete.');
     console.log('   Original files remain in R2. Delete them manually once you\'re satisfied.');
