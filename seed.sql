@@ -11,8 +11,14 @@ INSERT INTO Artworks (filename, caption, display_caption, tags) VALUES
 INSERT INTO BlogPosts (title, content) VALUES
   ('Dev Test Post', 'This is a local development test blog post. It will not appear in production.');
 
--- Sample commissions
-INSERT INTO Commissions (name, name_platform, email, commission_type, description, budget, status, gallery_agreed) VALUES
-  ('TestUser', 'Twitter/X', 'testuser@example.com', 'headshot', 'Headshot of my wolf fursona. Blue eyes, grey fur, red bandana.', '$25', 'pending', 'yes'),
-  ('ArtLover99', 'Discord', 'artlover@example.com', 'fullbody', 'Full body ref of a dragon character standing proudly.', '$60', 'in_progress', 'no'),
-  ('SketchFan', null, 'sketch@example.com', 'halfbody', 'Half body of a protogen OC.', '$40', 'accepted', 'yes');
+-- Sample commissions — new style (commission_style set, pipeline-driven)
+INSERT INTO Commissions (name, name_platform, email, commission_type, commission_style, description, budget, status, gallery_agreed) VALUES
+  ('TestUser', 'Twitter/X', 'testuser@example.com', 'Lineart - Bust - No Background', 'lineart', 'Bust of my wolf fursona. Blue eyes, grey fur, red bandana.', '$3', 'pending', 'yes'),
+  ('ArtLover99', 'Discord', 'artlover@example.com', 'Flat Color - Fullbody - Flat Color/Blurred Detailed Background', 'flat_color', 'Full body of a dragon character standing proudly.', '$10', 'coloring', 'no'),
+  ('SketchFan', null, 'sketch@example.com', 'Full Render - Halfbody - No Background', 'full_render', 'Half body of a protogen OC in full render style.', '$10', 'sketching', 'yes');
+
+-- Sample commissions — old style (no commission_style, simple status flow)
+INSERT INTO Commissions (name, name_platform, email, commission_type, commission_style, description, budget, status, gallery_agreed) VALUES
+  ('OldClient', 'Twitter/X', 'oldclient@example.com', 'headshot', null, 'Simple headshot of my fursona from back in the day.', '$25', 'pending', 'yes'),
+  ('RetroUser', 'Discord', 'retro@example.com', 'fullbody', null, 'Full body standing pose of a dragon OC.', '$60', 'in_progress', 'no'),
+  ('ClassicFan', null, 'classic@example.com', 'halfbody', null, 'Half body of a protogen, old submission style.', '$40', 'accepted', 'yes');

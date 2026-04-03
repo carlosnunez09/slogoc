@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock } from '@iconoir/vue';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
@@ -8,7 +9,11 @@ const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'trash', 'reviews'
 const _savedTab = localStorage.getItem('admin_active_tab');
 const activeTab = ref(VALID_TABS.includes(_savedTab) ? _savedTab : 'art');
 watch(activeTab, tab => localStorage.setItem('admin_active_tab', tab));
-const apiPasscode = ref('');
+
+document.title = 'Slogoc | Admin';
+onUnmounted(() => { document.title = 'Slogoc | Portfolio'; });
+const apiPasscode = ref(localStorage.getItem('admin_passcode') || '');
+watch(apiPasscode, v => localStorage.setItem('admin_passcode', v));
 
 // ─── Art Upload State (staging queue) ─────────────────────────────────────
 const stagedFiles = ref([]); // [{ id, file, previewUrl, caption, tags, status, error }]
@@ -94,13 +99,8 @@ async function downloadSingle(key) {
   const filename = key.split('/').pop();
   try {
     const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const blob = await res.blob();
-    // Web Share API — the only reliable save-to-device path on iOS/Android
-    if (navigator.canShare?.({ files: [new File([blob], filename, { type: blob.type })] })) {
-      await navigator.share({ files: [new File([blob], filename, { type: blob.type })], title: filename });
-      return;
-    }
-    // Desktop: blob URL download
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = filename;
@@ -109,7 +109,7 @@ async function downloadSingle(key) {
     document.body.removeChild(a);
     URL.revokeObjectURL(a.href);
   } catch (err) {
-    if (err?.name !== 'AbortError') window.open(url, '_blank');
+    alert('Download failed: ' + err.message);
   }
 }
 
@@ -117,30 +117,12 @@ async function downloadAll(commission) {
   const keys = commission.reference_urls || [];
   if (!keys.length) return;
 
-  // Mobile: try sharing all files at once via Web Share API (iOS 15+, Android Chrome 89+)
-  if (navigator.canShare) {
-    try {
-      const files = await Promise.all(keys.map(async key => {
-        const res = await fetch(imageUrl(key));
-        const blob = await res.blob();
-        return new File([blob], key.split('/').pop(), { type: blob.type });
-      }));
-      if (navigator.canShare({ files })) {
-        await navigator.share({ files, title: 'Reference Images' });
-        return;
-      }
-    } catch (err) {
-      if (err?.name === 'AbortError') return; // user cancelled share sheet
-      // fall through to desktop path
-    }
-  }
-
-  // Desktop: sequential blob downloads
   for (const key of keys) {
     const url = imageUrl(key);
     const filename = key.split('/').pop();
     try {
       const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -150,7 +132,9 @@ async function downloadAll(commission) {
       document.body.removeChild(a);
       URL.revokeObjectURL(a.href);
       await new Promise(r => setTimeout(r, 300));
-    } catch { window.open(url, '_blank'); }
+    } catch (err) {
+      alert('Download failed for ' + filename + ': ' + err.message);
+    }
   }
 }
 
@@ -301,18 +285,20 @@ async function updateCommission(commission) {
 // ─── Watermark pre-load ───────────────────────────────────────────────────────
 import watermarkSrc from '../assets/watermark.svg';
 
-const wmImg        = ref(null);   // pre-loaded watermark Image element
-const wmLoadError  = ref('');
+const wmImg       = ref(null);  // pre-loaded watermark Image element
+const wmLoadError = ref('');
+
+const WM_NATIVE_W = 4961;
+const WM_NATIVE_H = 3508;
 
 async function loadWatermarkImage() {
   try {
     const res = await fetch(watermarkSrc);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     let svgText = await res.text();
-    // Inject explicit pixel dimensions so drawImage never gets 0×0
     svgText = svgText
-      .replace(/(<svg[^>]*)\bwidth="[^"]*"/, '$1width="4961"')
-      .replace(/(<svg[^>]*)\bheight="[^"]*"/, '$1height="3508"');
+      .replace(/(<svg[^>]*)\bwidth="[^"]*"/, `$1width="${WM_NATIVE_W}"`)
+      .replace(/(<svg[^>]*)\bheight="[^"]*"/, `$1height="${WM_NATIVE_H}"`);
     const blob = new Blob([svgText], { type: 'image/svg+xml' });
     const url  = URL.createObjectURL(blob);
     const img  = new Image();
@@ -323,6 +309,14 @@ async function loadWatermarkImage() {
     });
     URL.revokeObjectURL(url);
     wmImg.value = img;
+    // Auto-preview staged uploads that were queued before SVG loaded
+    stagedFiles.value
+      .filter(item => !item.wmPreviewUrl && item.status === 'pending')
+      .forEach(item => previewWatermark(item));
+    // Auto-preview replace panel if a file was picked before SVG loaded
+    if (replaceStaged.value && !replaceStaged.value.wmPreviewUrl) {
+      previewReplaceWatermark();
+    }
   } catch (err) {
     wmLoadError.value = err.message;
     console.error('Failed to load watermark SVG:', err);
@@ -338,6 +332,7 @@ onMounted(() => {
 // ─── File staging ────────────────────────────────────────────────────────────
 const handleArtFileChange = (e) => {
   const files = Array.from(e.target.files);
+  const startIdx = stagedFiles.value.length;
   for (const file of files) {
     stagedFiles.value.push({
       id: crypto.randomUUID(),
@@ -346,9 +341,8 @@ const handleArtFileChange = (e) => {
       caption: '',
       display_caption: '',
       tags: [],
-      status: 'pending', // pending | watermarking | uploading | done | error
+      status: 'pending',
       error: '',
-      // Per-item watermark settings (defaults match website)
       wmOpen:       false,
       wmRendering:  false,
       wmPreviewUrl: null,
@@ -356,6 +350,12 @@ const handleArtFileChange = (e) => {
     });
   }
   e.target.value = '';
+  // Access items through the reactive array so mutations in previewWatermark
+  // go through Vue's Proxy and trigger template updates correctly.
+  if (wmImg.value) {
+    stagedFiles.value.slice(startIdx).forEach(item => previewWatermark(item));
+  }
+  // else: auto-applied once watermark SVG finishes loading (see loadWatermarkImage)
 };
 
 const removeStagedFile = (id) => {
@@ -379,20 +379,14 @@ const applyWatermark = (file, settings = WM_DEFAULTS) => {
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0);
 
-        const wm = wmImg.value;
-        const wmIntrinsicWidth  = wm.width  || 4961;
-        const wmIntrinsicHeight = wm.height || 3508;
-
         const targetWmWidth  = img.width * (settings.scale / 100);
-        const aspectScale    = targetWmWidth / wmIntrinsicWidth;
-        const targetWmHeight = wmIntrinsicHeight * aspectScale;
+        const targetWmHeight = WM_NATIVE_H * (targetWmWidth / WM_NATIVE_W);
 
-        // Center + nudge by offsetX/Y (each is % of image dimensions, -50 to +50)
         const x = (img.width  - targetWmWidth)  / 2 + (settings.offsetX / 100) * img.width;
         const y = (img.height - targetWmHeight) / 2 + (settings.offsetY / 100) * img.height;
 
         ctx.globalAlpha = settings.opacity / 100;
-        ctx.drawImage(wm, x, y, targetWmWidth, targetWmHeight);
+        ctx.drawImage(wmImg.value, x, y, targetWmWidth, targetWmHeight);
         ctx.globalAlpha = 1.0;
 
         canvas.toBlob((blob) => {
@@ -437,6 +431,7 @@ const publishAll = async () => {
       const formData = new FormData();
       const webpName = item.file.name.replace(/\.[^.]+$/, '') + '.webp';
       formData.append('image', watermarkedBlob, webpName);
+      formData.append('original', item.file, item.file.name);
       formData.append('caption', item.caption);
       formData.append('display_caption', item.display_caption || '');
       formData.append('tags', JSON.stringify(item.tags));
@@ -460,6 +455,101 @@ const publishAll = async () => {
   // Remove successfully published items from staging
   stagedFiles.value = stagedFiles.value.filter(f => f.status !== 'done');
 };
+
+// ─── Download Art ─────────────────────────────────────────────────────────────
+async function downloadArtFile(url, filename) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+  } catch (err) {
+    alert('Download failed: ' + err.message);
+  }
+}
+
+async function downloadAllOriginals() {
+  const arts = artList.value.filter(a => a.original_url);
+  if (!arts.length) return alert('No originals stored yet.');
+  for (const art of arts) {
+    const filename = art.original_url.split('/').pop();
+    await downloadArtFile(art.original_url, filename);
+    await new Promise(r => setTimeout(r, 300));
+  }
+}
+
+// ─── Replace Art ──────────────────────────────────────────────────────────────
+const replacingArtId = ref(null);
+const replaceStaged = ref(null);
+
+function startReplace(art) {
+  replacingArtId.value = art.id;
+  replaceStaged.value = null;
+}
+
+function cancelReplace() {
+  if (replaceStaged.value?.wmPreviewUrl) URL.revokeObjectURL(replaceStaged.value.wmPreviewUrl);
+  if (replaceStaged.value?.previewUrl) URL.revokeObjectURL(replaceStaged.value.previewUrl);
+  replacingArtId.value = null;
+  replaceStaged.value = null;
+}
+
+function handleReplaceFileChange(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (replaceStaged.value?.previewUrl) URL.revokeObjectURL(replaceStaged.value.previewUrl);
+  replaceStaged.value = {
+    file,
+    previewUrl: URL.createObjectURL(file),
+    wmSettings: { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 },
+    wmPreviewUrl: null,
+    wmRendering: false,
+  };
+  e.target.value = '';
+  previewReplaceWatermark();
+}
+
+const previewReplaceWatermark = async () => {
+  if (!replaceStaged.value) return;
+  if (!wmImg.value) return; // wmImg not ready yet — loadWatermarkImage will retry
+  replaceStaged.value.wmRendering = true;
+  try {
+    const blob = await applyWatermark(replaceStaged.value.file, replaceStaged.value.wmSettings);
+    if (replaceStaged.value.wmPreviewUrl) URL.revokeObjectURL(replaceStaged.value.wmPreviewUrl);
+    replaceStaged.value.wmPreviewUrl = URL.createObjectURL(blob);
+  } catch (err) {
+    alert('Watermark preview failed: ' + err.message);
+  } finally {
+    replaceStaged.value.wmRendering = false;
+  }
+};
+
+async function confirmReplace(art) {
+  if (!replaceStaged.value) return;
+  try {
+    const watermarkedBlob = await applyWatermark(replaceStaged.value.file, replaceStaged.value.wmSettings);
+    const formData = new FormData();
+    const webpName = replaceStaged.value.file.name.replace(/\.[^.]+$/, '') + '.webp';
+    formData.append('image', watermarkedBlob, webpName);
+    formData.append('original', replaceStaged.value.file, replaceStaged.value.file.name);
+    const res = await fetch(`/api/art?id=${art.id}`, {
+      method: 'PATCH',
+      headers: { 'x-admin-passcode': apiPasscode.value },
+      body: formData
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    cancelReplace();
+    await loadArtList();
+  } catch (e) {
+    alert('Replace failed: ' + e.message);
+  }
+}
 
 // ─── Delete Art ──────────────────────────────────────────────────────────────
 const deleteArt = async (id) => {
@@ -819,49 +909,76 @@ function reviewStars(n) {
 }
 
 const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status === 'pending').length);
+
+const sectionTitle = computed(() => ({
+  art: 'Artwork',
+  blog: 'Blog',
+  commissions: 'Commissions',
+  finished: 'Finished',
+  trash: 'Trash',
+  reviews: 'Reviews',
+}[activeTab.value] || 'Dashboard'));
 </script>
 
 <template>
-  <div class="admin-dashboard">
-    <!-- Header with gradient -->
-    <div class="admin-header">
-      <div class="admin-title">
-        <h2>Admin Dashboard</h2>
-        <span class="admin-subtitle">slogoc.com</span>
-      </div>
-      <div class="admin-tabs">
-        <button :class="{ active: activeTab === 'art' }" @click="activeTab = 'art'">
-          🎨 Art <span class="tab-badge">{{ artList.length }}</span>
-        </button>
-        <button :class="{ active: activeTab === 'blog' }" @click="activeTab = 'blog'">
-          📝 Blog <span class="tab-badge">{{ blogList.length }}</span>
-        </button>
-        <button :class="{ active: activeTab === 'commissions' }" @click="activeTab = 'commissions'; loadCommissions()">
-          📬 Commissions
-          <span v-if="pendingCount > 0" class="tab-badge pending">{{ pendingCount }}</span>
-        </button>
-        <button :class="{ active: activeTab === 'finished' }" @click="activeTab = 'finished'; loadCommissions()">
-          ✅ Finished
-          <span v-if="finishedCommissions.length > 0" class="tab-badge">{{ finishedCommissions.length }}</span>
-        </button>
-        <button :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'; loadTrashed()">
-          🗑 Trash
-          <span v-if="trashedList.length > 0" class="tab-badge">{{ trashedList.length }}</span>
-        </button>
-        <button :class="{ active: activeTab === 'reviews' }" @click="activeTab = 'reviews'; loadReviews()">
-          ⭐ Reviews
-          <span v-if="pendingReviewCount > 0" class="tab-badge pending">{{ pendingReviewCount }}</span>
-        </button>
-      </div>
-    </div>
+  <div class="admin-shell">
 
-    <div class="admin-content">
-
-      <!-- PASSCODE -->
-      <div class="passcode-bar">
-        <label>Admin Passcode</label>
-        <input type="password" v-model="apiPasscode" placeholder="Enter passcode" />
+    <!-- ── Sidebar ──────────────────────────────────────────────── -->
+    <aside class="admin-sidebar">
+      <div class="sidebar-brand">
+        <span class="sidebar-gem">◆</span>
+        <div class="sidebar-brand-text">
+          <span class="sidebar-title">Admin</span>
+          <span class="sidebar-subtitle">slogoc.com</span>
+        </div>
       </div>
+
+      <div class="sidebar-passcode">
+        <Lock width="14" height="14" class="passcode-icon" />
+        <input type="password" v-model="apiPasscode" placeholder="Passcode…" class="sidebar-passcode-input" />
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item" :class="{ active: activeTab === 'art' }" @click="activeTab = 'art'">
+          <Palette class="nav-icon" />
+          <span class="nav-label">Art</span>
+          <span v-if="artList.length" class="nav-badge">{{ artList.length }}</span>
+        </button>
+        <button class="nav-item" :class="{ active: activeTab === 'blog' }" @click="activeTab = 'blog'">
+          <JournalPage class="nav-icon" />
+          <span class="nav-label">Blog</span>
+          <span v-if="blogList.length" class="nav-badge">{{ blogList.length }}</span>
+        </button>
+        <button class="nav-item" :class="{ active: activeTab === 'commissions' }" @click="activeTab = 'commissions'; loadCommissions()">
+          <Mail class="nav-icon" />
+          <span class="nav-label">Commissions</span>
+          <span v-if="pendingCount > 0" class="nav-badge urgent">{{ pendingCount }}</span>
+        </button>
+        <button class="nav-item" :class="{ active: activeTab === 'finished' }" @click="activeTab = 'finished'; loadCommissions()">
+          <CheckCircle class="nav-icon" />
+          <span class="nav-label">Finished</span>
+          <span v-if="finishedCommissions.length > 0" class="nav-badge">{{ finishedCommissions.length }}</span>
+        </button>
+        <button class="nav-item" :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'; loadTrashed()">
+          <Trash class="nav-icon" />
+          <span class="nav-label">Trash</span>
+          <span v-if="trashedList.length > 0" class="nav-badge muted">{{ trashedList.length }}</span>
+        </button>
+        <button class="nav-item" :class="{ active: activeTab === 'reviews' }" @click="activeTab = 'reviews'; loadReviews()">
+          <BrightStar class="nav-icon" />
+          <span class="nav-label">Reviews</span>
+          <span v-if="pendingReviewCount > 0" class="nav-badge urgent">{{ pendingReviewCount }}</span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- ── Main area ─────────────────────────────────────────────── -->
+    <main class="admin-main">
+      <div class="admin-topbar">
+        <h1 class="topbar-title">{{ sectionTitle }}</h1>
+      </div>
+
+      <div class="admin-content">
 
       <!-- ═══ ART TAB ═══════════════════════════════════════════════════════ -->
       <div v-if="activeTab === 'art'">
@@ -896,18 +1013,22 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
               <div class="staged-info">
                 <span class="staged-filename">{{ item.file.name }}</span>
 
-                <!-- Watermark controls -->
+                <!-- Watermark status + customize toggle -->
                 <div class="wm-controls">
-                  <button
-                    class="wm-toggle-btn"
-                    :class="{ active: item.wmOpen }"
-                    @click="item.wmOpen = !item.wmOpen"
-                    :disabled="!wmImg || item.status !== 'pending' && item.status !== 'error'"
-                  >{{ item.wmOpen ? '▲ Watermark' : '▼ Watermark' }}</button>
+                  <div class="wm-status-row">
+                    <span v-if="item.wmRendering" class="wm-status-label rendering">⏳ Applying watermark…</span>
+                    <span v-else-if="item.wmPreviewUrl" class="wm-status-label applied">✓ Watermark applied</span>
+                    <span v-else-if="wmLoadError" class="wm-status-label error">⚠ WM load failed</span>
+                    <span v-else class="wm-status-label pending">⏳ Waiting for watermark SVG…</span>
+                    <button
+                      v-if="(item.status === 'pending' || item.status === 'error') && !item.wmRendering"
+                      class="wm-toggle-btn"
+                      :class="{ active: item.wmOpen }"
+                      @click="item.wmOpen = !item.wmOpen"
+                    >{{ item.wmOpen ? '▲ Hide' : '▼ Customize' }}</button>
+                  </div>
 
                   <div v-if="item.wmOpen" class="wm-panel">
-                    <div v-if="wmLoadError" class="wm-error">⚠ SVG failed to load: {{ wmLoadError }}</div>
-
                     <div class="wm-row">
                       <label>Opacity</label>
                       <input type="range" min="1" max="100" v-model.number="item.wmSettings.opacity" />
@@ -928,12 +1049,11 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
                       <input type="range" min="-50" max="50" v-model.number="item.wmSettings.offsetY" />
                       <span class="wm-val">{{ item.wmSettings.offsetY }}%</span>
                     </div>
-
                     <div class="wm-actions">
                       <button class="wm-preview-btn" :disabled="item.wmRendering || !wmImg" @click="previewWatermark(item)">
-                        {{ item.wmRendering ? 'Rendering…' : item.wmPreviewUrl ? 'Re-preview' : 'Preview Watermark' }}
+                        {{ item.wmRendering ? 'Rendering…' : 'Re-apply' }}
                       </button>
-                      <button v-if="item.wmPreviewUrl" class="wm-reset-btn" @click="() => { item.wmSettings = { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 }; URL.revokeObjectURL(item.wmPreviewUrl); item.wmPreviewUrl = null; }">Reset</button>
+                      <button v-if="item.wmPreviewUrl" class="wm-reset-btn" @click="() => { item.wmSettings = { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 }; previewWatermark(item); }">Reset defaults</button>
                     </div>
                   </div>
                 </div>
@@ -986,6 +1106,7 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
         <div class="list-section">
           <div class="section-header">
             <h3>Existing Artworks ({{ artList.length }})</h3>
+            <button class="dl-all-btn" @click="downloadAllOriginals" title="Download all originals">⬇ All Originals</button>
           </div>
 
           <!-- Search + view toggle toolbar -->
@@ -1064,9 +1185,38 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
                     </div>
                   </template>
                 </div>
+                <!-- Replace panel (inline) -->
+                <div v-if="replacingArtId === art.id" class="replace-panel">
+                  <div class="replace-header">
+                    <strong>Replace Image</strong>
+                    <button class="cancel-btn" @click="cancelReplace">Cancel</button>
+                  </div>
+                  <input type="file" accept="image/png, image/jpeg, image/webp" @change="handleReplaceFileChange" />
+                  <template v-if="replaceStaged">
+                    <div class="staged-thumb-wrap" style="margin-top:0.5rem;">
+                      <img :src="replaceStaged.wmPreviewUrl || replaceStaged.previewUrl" class="staged-thumb" />
+                      <span v-if="replaceStaged.wmPreviewUrl" class="wm-applied-badge">WM</span>
+                    </div>
+                    <div class="wm-panel" style="margin-top:0.5rem;">
+                      <div class="wm-row"><label>Opacity</label><input type="range" min="1" max="100" v-model.number="replaceStaged.wmSettings.opacity" /><span class="wm-val">{{ replaceStaged.wmSettings.opacity }}%</span></div>
+                      <div class="wm-row"><label>Scale</label><input type="range" min="5" max="200" v-model.number="replaceStaged.wmSettings.scale" /><span class="wm-val">{{ replaceStaged.wmSettings.scale }}%</span></div>
+                      <div class="wm-row"><label>Offset X</label><input type="range" min="-50" max="50" v-model.number="replaceStaged.wmSettings.offsetX" /><span class="wm-val">{{ replaceStaged.wmSettings.offsetX }}%</span></div>
+                      <div class="wm-row"><label>Offset Y</label><input type="range" min="-50" max="50" v-model.number="replaceStaged.wmSettings.offsetY" /><span class="wm-val">{{ replaceStaged.wmSettings.offsetY }}%</span></div>
+                      <div class="wm-actions">
+                        <button class="wm-preview-btn" :disabled="replaceStaged.wmRendering || !wmImg" @click="previewReplaceWatermark">
+                          {{ replaceStaged.wmRendering ? 'Rendering…' : replaceStaged.wmPreviewUrl ? 'Re-preview' : 'Preview Watermark' }}
+                        </button>
+                      </div>
+                    </div>
+                    <button class="save-btn" style="margin-top:0.5rem;" @click="confirmReplace(art)">Confirm Replace</button>
+                  </template>
+                </div>
                 <div class="item-btns">
-                  <button class="edit-btn" @click="startEdit(art)" title="Edit" v-if="editingId !== art.id">✏️</button>
-                  <button class="delete-btn" @click="deleteArt(art.id)">Delete</button>
+                  <button class="edit-btn" v-if="editingId !== art.id && replacingArtId !== art.id" @click="startEdit(art)" title="Edit">✏️</button>
+                  <button v-if="art.original_url && replacingArtId !== art.id" class="dl-btn" @click="downloadArtFile(art.original_url, art.original_url.split('/').pop())" title="Download Original">⬇ Original</button>
+                  <button v-if="replacingArtId !== art.id" class="dl-btn" @click="downloadArtFile(art.url, art.url.split('/').pop())" title="Download Watermarked">⬇ WM</button>
+                  <button v-if="replacingArtId !== art.id" class="replace-btn" @click="startReplace(art)">Replace</button>
+                  <button class="delete-btn" v-if="replacingArtId !== art.id" @click="deleteArt(art.id)">Delete</button>
                 </div>
               </div>
             </div>
@@ -1447,7 +1597,8 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
         </div>
       </div>
 
-    </div>
+      </div>
+    </main>
   </div>
 
   <!-- ═══ LIGHTBOX ══════════════════════════════════════════════════════════ -->
@@ -1466,93 +1617,207 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
 </template>
 
 <style scoped>
-.admin-dashboard {
-  max-width: 900px;
-  margin: 220px auto 4rem;
-  background: #1e1e1e;
-  border-radius: 12px;
-  overflow: visible;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-}
-
-.admin-header {
-  background: linear-gradient(135deg, var(--bg-panel), #1a1035);
-  padding: 2rem;
-  border-bottom: 1px solid var(--accent-base);
-  border-radius: 12px 12px 0 0;
+/* ═══ Shell layout ══════════════════════════════════════════ */
+.admin-shell {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1rem;
+  min-height: 100vh;
+  background: var(--bg-dark);
 }
 
-.admin-title {
+/* ═══ Sidebar ═══════════════════════════════════════════════ */
+.admin-sidebar {
+  width: 210px;
+  flex-shrink: 0;
+  background: var(--bg-panel);
+  border-right: 1px solid rgba(94,64,156,0.35);
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  backdrop-filter: blur(12px);
 }
 
-.admin-header h2 { margin: 0; color: #fff; }
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 1.4rem 1.2rem 1rem;
+  border-bottom: 1px solid rgba(94,64,156,0.25);
+}
 
-.admin-subtitle {
-  font-size: 0.78rem;
-  color: #888;
-  letter-spacing: 0.05em;
+.sidebar-gem {
+  font-size: 1.4rem;
+  color: var(--accent-light);
+  line-height: 1;
+  filter: drop-shadow(0 0 6px rgba(243,234,255,0.5));
+  flex-shrink: 0;
+}
+
+.sidebar-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.sidebar-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 0.02em;
+}
+
+.sidebar-subtitle {
+  font-size: 0.68rem;
+  color: rgba(255,255,255,0.35);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
-.admin-tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.admin-tabs button {
-  background: rgba(255,255,255,0.05);
-  color: #aaa;
-  border: 1px solid transparent;
-  border-radius: 20px;
-  padding: 0.45rem 1rem;
-  font-size: 0.9rem;
-  font-weight: bold;
-  cursor: pointer;
-  transition: all 0.2s;
+/* Passcode field */
+.sidebar-passcode {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.5rem;
+  padding: 0.8rem 1rem;
+  margin: 0.8rem 0.8rem 0;
+  background: rgba(0,0,0,0.2);
+  border: 1px solid rgba(94,64,156,0.3);
+  border-radius: 8px;
 }
-.admin-tabs button.active {
-  background: rgba(140, 120, 255, 0.18);
-  color: var(--accent-light);
-  border-color: var(--accent-base);
-}
-.admin-tabs button:hover:not(.active) { background: rgba(255,255,255,0.08); color: #fff; }
 
-.tab-badge {
-  background: rgba(255,255,255,0.12);
-  color: #bbb;
-  font-size: 0.72rem;
-  font-weight: bold;
-  padding: 0.1rem 0.45rem;
-  border-radius: 10px;
+.passcode-icon {
+  color: rgba(255,255,255,0.3);
+  flex-shrink: 0;
+}
+
+.sidebar-passcode-input {
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--accent-light);
+  font-size: 0.82rem;
+  width: 100%;
+  font-family: monospace;
+  letter-spacing: 0.1em;
+}
+.sidebar-passcode-input::placeholder {
+  color: rgba(255,255,255,0.2);
+  font-family: inherit;
+  letter-spacing: normal;
+}
+
+/* Nav */
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 1rem 0.6rem;
+  flex: 1;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255,255,255,0.45);
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  position: relative;
+}
+
+.nav-item:hover:not(.active) {
+  background: rgba(255,255,255,0.05);
+  color: rgba(255,255,255,0.75);
+}
+
+.nav-item.active {
+  background: rgba(94,64,156,0.22);
+  border-color: rgba(94,64,156,0.5);
+  color: var(--accent-light);
+  box-shadow: inset 0 0 0 1px rgba(243,234,255,0.06);
+}
+
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 60%;
+  background: var(--accent-light);
+  border-radius: 0 2px 2px 0;
+  box-shadow: 0 0 8px rgba(243,234,255,0.6);
+}
+
+.nav-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+.nav-item.active .nav-icon { opacity: 1; }
+
+.nav-label { flex: 1; }
+
+.nav-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.1);
+  color: #aaa;
   min-width: 18px;
   text-align: center;
 }
-.tab-badge.pending {
+.nav-badge.urgent {
   background: rgba(212,115,23,0.25);
   color: #f0a040;
+}
+.nav-badge.muted {
+  background: rgba(255,255,255,0.06);
+  color: #666;
+}
+
+/* ═══ Main area ═════════════════════════════════════════════ */
+.admin-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.admin-topbar {
+  padding: 1.5rem 2rem 0;
+  border-bottom: 1px solid rgba(94,64,156,0.2);
+  margin-bottom: 0;
+  background: linear-gradient(180deg, rgba(29,20,78,0.5) 0%, transparent 100%);
+}
+
+.topbar-title {
+  margin: 0 0 1rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -0.01em;
 }
 
 .admin-content { padding: 2rem; }
 
-.passcode-bar {
-  display: flex; align-items: center; gap: 1rem;
-  padding-bottom: 1.5rem; border-bottom: 1px solid var(--accent-base); margin-bottom: 2rem;
-}
-.passcode-bar label { color: #bbb; font-weight: bold; white-space: nowrap; }
-.passcode-bar input {
-  background: var(--bg-lighter); border: 1px solid var(--bg-lighter); color: #fff;
-  padding: 0.5rem 0.8rem; border-radius: 6px; width: min(260px, 100%);
-}
-
 .admin-form { display: flex; flex-direction: column; gap: 1.2rem; margin-bottom: 2.5rem; }
-.admin-form h3 { margin: 0; color: #ddd; }
+.admin-form h3 { margin: 0; color: rgba(255,255,255,0.9); }
 
 .form-group { display: flex; flex-direction: column; gap: 0.4rem; }
 .form-group label { color: #bbb; font-weight: bold; font-size: 0.9rem; }
@@ -1591,7 +1856,7 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
   justify-content: space-between;
   margin-bottom: 1rem;
 }
-.section-header h3 { margin: 0; color: #ddd; }
+.section-header h3 { margin: 0; color: rgba(255,255,255,0.9); }
 
 .section-header-row {
   display: flex;
@@ -1599,7 +1864,7 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
   justify-content: space-between;
   gap: 1rem;
 }
-.section-header-row h3 { margin: 0; color: #ddd; }
+.section-header-row h3 { margin: 0; color: rgba(255,255,255,0.9); }
 
 /* ─── Preview toggle ─────────────────────────────────────── */
 .preview-toggle {
@@ -1786,8 +2051,8 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
 .delete-btn-sm:hover { background: rgba(220,40,40,0.9); }
 
 /* ─── Lists ─────────────────────────────────────────────── */
-.list-section { border-top: 1px solid var(--accent-base); padding-top: 2rem; }
-.list-section h3 { margin: 0 0 1rem; color: #ddd; }
+.list-section { border-top: 1px solid rgba(94,64,156,0.35); padding-top: 2rem; }
+.list-section h3 { margin: 0 0 1rem; color: rgba(255,255,255,0.9); }
 
 .list-item {
   display: flex; align-items: center; gap: 1rem;
@@ -1815,6 +2080,47 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
   transition: background 0.2s;
 }
 .delete-btn:hover { background: #8a2f2f; }
+
+.dl-btn {
+  background: #1a3a2a; color: #88ddaa; border: 1px solid #2a5a3a;
+  padding: 0.4rem 0.8rem; border-radius: 6px; cursor: pointer;
+  font-size: 0.8rem; white-space: nowrap; flex-shrink: 0;
+  transition: background 0.2s;
+}
+.dl-btn:hover { background: #2a5a3a; }
+
+.dl-all-btn {
+  background: #1a3a2a; color: #88ddaa; border: 1px solid #2a5a3a;
+  padding: 0.4rem 0.9rem; border-radius: 6px; cursor: pointer;
+  font-size: 0.85rem; white-space: nowrap;
+  transition: background 0.2s;
+}
+.dl-all-btn:hover { background: #2a5a3a; }
+
+.replace-btn {
+  background: #2a2a1a; color: #ddcc88; border: 1px solid #5a5a2a;
+  padding: 0.4rem 0.8rem; border-radius: 6px; cursor: pointer;
+  font-size: 0.85rem; white-space: nowrap; flex-shrink: 0;
+  transition: background 0.2s;
+}
+.replace-btn:hover { background: #4a4a1a; }
+
+.replace-panel {
+  background: var(--bg-panel);
+  border: 1px solid #5a5a2a;
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.replace-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.9rem;
+}
 
 .error-msg { color: #ff8888; }
 .item-btns {
@@ -1954,7 +2260,7 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
   transition: background 0.2s;
 }
 .upload-section { margin-bottom: 2.5rem; }
-.upload-section h3 { margin: 0 0 1.2rem; color: #ddd; }
+.upload-section h3 { margin: 0 0 1.2rem; color: rgba(255,255,255,0.9); }
 
 .staging-area { margin-top: 1.2rem; border: 1px solid var(--accent-base); border-radius: 8px; overflow: visible; }
 
@@ -1995,6 +2301,22 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
 
 /* Watermark controls panel */
 .wm-controls { display: flex; flex-direction: column; gap: 0.4rem; }
+
+.wm-status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.wm-status-label {
+  font-size: 0.75rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+}
+.wm-status-label.applied  { background: rgba(40,180,80,0.15); color: #66dd88; border: 1px solid rgba(40,180,80,0.3); }
+.wm-status-label.rendering { background: rgba(100,100,180,0.15); color: #aaaaff; border: 1px solid rgba(100,100,180,0.3); }
+.wm-status-label.error    { background: rgba(180,40,40,0.15); color: #ff8888; border: 1px solid rgba(180,40,40,0.3); }
+.wm-status-label.pending  { background: rgba(120,100,30,0.15); color: #ccbb66; border: 1px solid rgba(120,100,30,0.3); }
 
 .wm-toggle-btn {
   align-self: flex-start;
@@ -2079,7 +2401,7 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
   display: flex; justify-content: space-between; align-items: center;
   margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;
 }
-.commissions-toolbar h3 { margin: 0; color: #ddd; }
+.commissions-toolbar h3 { margin: 0; color: rgba(255,255,255,0.9); }
 
 .filter-bar {
   display: flex; align-items: center; gap: 0.6rem;
@@ -2564,86 +2886,67 @@ const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status
 
 /* ─── Responsive ─────────────────────────────────────────── */
 @media (max-width: 900px) {
-  .admin-dashboard {
-    margin-top: 230px;
-    border-radius: 0;
+  .admin-sidebar {
+    width: 56px;
   }
+  .sidebar-brand-text,
+  .sidebar-passcode,
+  .nav-label,
+  .nav-badge {
+    display: none;
+  }
+  .sidebar-brand {
+    justify-content: center;
+    padding: 1rem 0;
+  }
+  .nav-item {
+    justify-content: center;
+    padding: 0.7rem;
+  }
+  .nav-item.active::before { display: none; }
 }
 
 @media (max-width: 600px) {
-  .admin-dashboard {
-    margin-top: 200px;
-  }
-
-  .admin-header {
+  .admin-shell {
     flex-direction: column;
-    align-items: flex-start;
-    gap: 1rem;
-    padding: 1.2rem;
   }
-
-  .admin-content {
-    padding: 1rem;
-  }
-
-  .passcode-bar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .list-item {
-    flex-wrap: wrap;
-  }
-
-  .item-btns {
-    flex-direction: row;
+  .admin-sidebar {
     width: 100%;
-    justify-content: flex-end;
-  }
-
-  .staged-item {
-    flex-wrap: wrap;
-  }
-
-  .staged-status {
+    height: auto;
+    position: static;
     flex-direction: row;
-    align-items: center;
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .staging-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.6rem;
-  }
-
-  .submit-btn {
-    align-self: stretch;
-    text-align: center;
-  }
-
-  .commissions-toolbar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .commission-quick-actions {
     flex-wrap: wrap;
+    border-right: none;
+    border-bottom: 1px solid rgba(94,64,156,0.35);
   }
+  .sidebar-brand,
+  .sidebar-passcode { display: none; }
+  .sidebar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 0.5rem;
+    gap: 0.25rem;
+  }
+  .nav-item {
+    padding: 0.4rem 0.7rem;
+    font-size: 0.8rem;
+    flex: none;
+  }
+  .nav-item.active::before { display: none; }
+  .admin-topbar { padding: 1rem 1rem 0; }
+  .admin-content { padding: 1rem; }
 
-  .art-grid-admin {
-    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  }
-
-  .list-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .view-toggle {
-    align-self: flex-end;
-  }
+  .list-item { flex-wrap: wrap; }
+  .item-btns { flex-direction: row; width: 100%; justify-content: flex-end; }
+  .staged-item { flex-wrap: wrap; }
+  .staged-status { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; }
+  .staging-header { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+  .submit-btn { align-self: stretch; text-align: center; }
+  .commissions-toolbar { flex-direction: column; align-items: flex-start; }
+  .commission-quick-actions { flex-wrap: wrap; }
+  .art-grid-admin { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+  .list-toolbar { flex-direction: column; align-items: stretch; }
+  .view-toggle { align-self: flex-end; }
 }
 
 /* ─── Reviews tab ────────────────────────────────────────── */

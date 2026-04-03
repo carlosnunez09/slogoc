@@ -1,24 +1,33 @@
 import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
 
+function encodeR2Key(key) {
+    return key.split('/').map(seg => encodeURIComponent(seg)).join('/');
+}
+
+function normaliseKey(key) {
+    if (key?.startsWith('/assets/watermarked/')) {
+        return key.replace('/assets/watermarked/', '');
+    }
+    return key;
+}
+
 export async function onRequestGet(context) {
     const { env } = context;
 
     try {
         const { results } = await env.DB.prepare('SELECT * FROM Artworks ORDER BY id DESC').all();
 
-        // We parse the tags since SQLite stores them as a JSON string
         const artworks = results.map(art => {
-            // Check if the filename contains the local folder prefix from the sync script
-            let r2Key = art.filename;
-            if (r2Key.startsWith('/assets/watermarked/')) {
-                r2Key = r2Key.replace('/assets/watermarked/', '');
-            }
-            // Encode each path segment so spaces become %20 in the URL (e.g. "Rat Practice.png" → "Rat%20Practice.png")
-            const encodedKey = r2Key.split('/').map(seg => encodeURIComponent(seg)).join('/');
+            const r2Key = normaliseKey(art.filename);
+            const original_url = art.original_filename
+                ? `/api/image/${encodeR2Key(art.original_filename)}`
+                : null;
+
             return {
                 ...art,
                 tags: art.tags ? JSON.parse(art.tags) : [],
-                url: `/api/image/${encodedKey}`
+                url: `/api/image/${encodeR2Key(r2Key)}`,
+                original_url,
             };
         });
 
@@ -51,26 +60,25 @@ export async function onRequestDelete({ request, env }) {
 
         const url = new URL(request.url);
         const id = url.searchParams.get('id');
-
         if (!id) {
             return new Response(JSON.stringify({ error: 'ID is required' }), { status: 400 });
         }
 
-        // Look up the artwork to get its filename for R2 deletion
         const artwork = await env.DB.prepare('SELECT * FROM Artworks WHERE id = ?').bind(id).first();
         if (!artwork) {
             return new Response(JSON.stringify({ error: 'Artwork not found' }), { status: 404 });
         }
 
-        // Delete from DB first — if this fails, R2 is still intact
+        // Delete DB record first
         await env.DB.prepare('DELETE FROM Artworks WHERE id = ?').bind(id).run();
 
-        // Delete from R2 after DB record is gone
-        let r2Key = artwork.filename;
-        if (r2Key.startsWith('/assets/watermarked/')) {
-            r2Key = r2Key.replace('/assets/watermarked/', '');
+        // Delete watermarked copy from R2
+        await env.MEDIA_BUCKET.delete(normaliseKey(artwork.filename));
+
+        // Delete original from R2 if it exists
+        if (artwork.original_filename) {
+            await env.MEDIA_BUCKET.delete(artwork.original_filename);
         }
-        await env.MEDIA_BUCKET.delete(r2Key);
 
         return new Response(JSON.stringify({ success: true }), {
             headers: { 'Content-Type': 'application/json' },
@@ -102,6 +110,63 @@ export async function onRequestPatch({ request, env }) {
             return new Response(JSON.stringify({ error: 'ID is required' }), { status: 400 });
         }
 
+        const contentType = request.headers.get('content-type') || '';
+
+        // ── Image replacement (multipart) ──────────────────────────────────────
+        if (contentType.includes('multipart/form-data')) {
+            const formData = await request.formData();
+            const file     = formData.get('image');    // watermarked
+            const original = formData.get('original'); // raw original
+
+            if (!file) {
+                return new Response(JSON.stringify({ error: 'No image provided' }), { status: 400 });
+            }
+
+            const existing = await env.DB.prepare('SELECT * FROM Artworks WHERE id = ?').bind(id).first();
+            if (!existing) {
+                return new Response(JSON.stringify({ error: 'Artwork not found' }), { status: 404 });
+            }
+
+            // Derive new keys from the existing filename's year folder
+            const existingKey = normaliseKey(existing.filename);
+            const yearFolder  = existingKey.split('/')[0] || new Date().getFullYear().toString();
+            const stamp       = Date.now();
+            const safeName    = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+            const newFilename = `${yearFolder}/${stamp}-${safeName}`;
+
+            // Upload new watermarked copy
+            await env.MEDIA_BUCKET.put(newFilename, await file.arrayBuffer(), {
+                httpMetadata: { contentType: file.type }
+            });
+
+            // Upload new original if provided
+            let newOriginalFilename = null;
+            if (original && original.size > 0) {
+                const origSafeName    = original.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+                newOriginalFilename   = `originals/${yearFolder}/${stamp}-${origSafeName}`;
+                await env.MEDIA_BUCKET.put(newOriginalFilename, await original.arrayBuffer(), {
+                    httpMetadata: { contentType: original.type }
+                });
+            }
+
+            // Delete old files from R2
+            await env.MEDIA_BUCKET.delete(existingKey);
+            if (existing.original_filename) {
+                await env.MEDIA_BUCKET.delete(existing.original_filename);
+            }
+
+            // Update DB with new filenames
+            const result = await env.DB.prepare(
+                'UPDATE Artworks SET filename = ?, original_filename = ? WHERE id = ? RETURNING *'
+            ).bind(newFilename, newOriginalFilename, id).first();
+
+            return new Response(JSON.stringify({ success: true, artwork: result }), {
+                headers: { 'Content-Type': 'application/json' },
+                status: 200
+            });
+        }
+
+        // ── Metadata update (JSON) ─────────────────────────────────────────────
         const { caption, display_caption, tags } = await request.json();
 
         const result = await env.DB.prepare(

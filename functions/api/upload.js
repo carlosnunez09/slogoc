@@ -17,16 +17,17 @@ export async function onRequestPost({ request, env }) {
         await clearFailedAttempts(env, rateLimit.kvKey);
 
         const formData = await request.formData();
-        const file = formData.get('image');
+        const file = formData.get('image');         // watermarked copy
+        const original = formData.get('original');  // raw original (optional)
         const caption = formData.get('caption') || '';
         const display_caption = formData.get('display_caption') || '';
-        const tags = formData.get('tags') || '[]'; // JSON array string
+        const tags = formData.get('tags') || '[]';
 
         if (!file) {
             return new Response(JSON.stringify({ error: 'No image uploaded' }), { status: 400 });
         }
 
-        if (file.size > 20 * 1024 * 1024) { // 20MB limit
+        if (file.size > 20 * 1024 * 1024) {
             return new Response(JSON.stringify({ error: 'File too large (20MB max)' }), { status: 413 });
         }
 
@@ -38,28 +39,34 @@ export async function onRequestPost({ request, env }) {
             return new Response(JSON.stringify({ error: 'Invalid tags format. Expected a JSON array.' }), { status: 400 });
         }
 
-        // Find a year tag (e.g. "2024", "2025") to use as the folder path
-        let yearFolder = new Date().getFullYear().toString(); // Default to current year
+        let yearFolder = new Date().getFullYear().toString();
         const yearMatch = tagsArray.find(t => /^\d{4}$/.test(t));
-        if (yearMatch) {
-            yearFolder = yearMatch;
-        }
+        if (yearMatch) yearFolder = yearMatch;
 
+        const stamp = Date.now();
         const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-        const filename = `${yearFolder}/${Date.now()}-${safeName}`;
+        const filename = `${yearFolder}/${stamp}-${safeName}`;
 
-        // The watermark has already been applied in the browser prior to upload via HTML5 Canvas.
-        // We just need to save the buffer directly to R2.
-
-        // 1. Upload to R2 Bucket
+        // 1. Upload watermarked copy to R2
         await env.MEDIA_BUCKET.put(filename, arrayBuffer, {
             httpMetadata: { contentType: file.type }
         });
 
-        // 2. Insert into D1 Database
+        // 2. Upload original (if provided) to R2 under originals/
+        let original_filename = null;
+        if (original && original.size > 0) {
+            const origSafeName = original.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+            original_filename = `originals/${yearFolder}/${stamp}-${origSafeName}`;
+            const origBuffer = await original.arrayBuffer();
+            await env.MEDIA_BUCKET.put(original_filename, origBuffer, {
+                httpMetadata: { contentType: original.type }
+            });
+        }
+
+        // 3. Insert into D1 Database
         const result = await env.DB.prepare(
-            'INSERT INTO Artworks (filename, caption, display_caption, tags) VALUES (?, ?, ?, ?) RETURNING *'
-        ).bind(filename, caption, display_caption, tags).first();
+            'INSERT INTO Artworks (filename, original_filename, caption, display_caption, tags) VALUES (?, ?, ?, ?, ?) RETURNING *'
+        ).bind(filename, original_filename, caption, display_caption, tags).first();
 
         return new Response(JSON.stringify(result), {
             headers: { 'Content-Type': 'application/json' },
