@@ -97,11 +97,11 @@ const recentArt = computed(() => {
         <p style="color: var(--accent-light); margin: 0;">No announcements right now.</p>
       </div>
       
-      <div v-else v-for="post in blogPosts" :key="post.id" class="blog-post" :class="{ pinned: post.pinned }">
-        <div class="blog-title-row">
-          <h3 class="blog-title">{{ post.title }}</h3>
-          <span v-if="post.pinned" class="pin-badge">📌 Pinned</span>
+      <div v-else v-for="post in blogPosts" :key="post.id" class="blog-post">
+        <div v-if="post.pinned" class="pin-corner" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M9.828.722a.5.5 0 0 1 .354.146l5 5a.5.5 0 0 1 0 .707l-1 1a.5.5 0 0 1-.707 0L12 6.121V13.5a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5V9H6v4.5a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5V6.121l-1.475 1.454a.5.5 0 0 1-.707 0l-1-1a.5.5 0 0 1 0-.707l5-5a.5.5 0 0 1 .354-.146h4z"/></svg>
         </div>
+        <h3 class="blog-title">{{ post.title }}</h3>
         <div class="blog-body" v-html="renderMarkdown(post.content)"></div>
         <div class="blog-author">{{ new Date(post.created_at).toLocaleDateString() }}</div>
       </div>
@@ -130,6 +130,7 @@ const recentArt = computed(() => {
 
 <style scoped>
 .blog-post {
+  position: relative;
   background: var(--bg-panel);
   border: 1px solid var(--accent-base);
   border-radius: 8px;
@@ -138,32 +139,26 @@ const recentArt = computed(() => {
   text-align: left;
 }
 
-.blog-post.pinned {
-  border-color: var(--accent-light);
-  box-shadow: 0 0 0 1px var(--accent-base);
+.pin-corner {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  width: 14px;
+  height: 14px;
+  color: rgba(255, 255, 255, 0.4);
+  pointer-events: none;
 }
 
-.blog-title-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
-  border-bottom: 1px solid var(--accent-base);
-  padding-bottom: 0.5rem;
-  margin-bottom: 1rem;
+.pin-corner svg {
+  width: 100%;
+  height: 100%;
 }
 
 .blog-title {
-  margin: 0;
+  margin: 0 0 1rem;
   color: #fff;
-}
-
-.pin-badge {
-  font-size: 0.72rem;
-  color: var(--accent-light);
-  white-space: nowrap;
-  padding-top: 0.2rem;
-  flex-shrink: 0;
+  border-bottom: 1px solid var(--accent-base);
+  padding-bottom: 0.5rem;
 }
 
 .blog-body {

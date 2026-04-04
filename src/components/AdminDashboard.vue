@@ -1439,7 +1439,7 @@ const sectionTitle = computed(() => ({
               <template v-if="editingBlogId !== post.id">
                 <div class="list-item-info">
                   <span class="list-item-title">{{ post.title }}</span>
-                  <span class="list-item-meta">ID: {{ post.id }} · {{ new Date(post.created_at).toLocaleDateString() }} <span v-if="post.pinned" class="pinned-tag">📌 Pinned</span></span>
+                  <span class="list-item-meta">ID: {{ post.id }} · {{ new Date(post.created_at).toLocaleDateString() }}</span>
                   <span class="list-item-meta content-preview">{{ post.content.slice(0, 120) }}{{ post.content.length > 120 ? '…' : '' }}</span>
                 </div>
                 <div class="item-btns">
