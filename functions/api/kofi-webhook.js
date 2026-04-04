@@ -24,12 +24,15 @@ export async function onRequestPost(context) {
   }
 
   // Verify Ko-fi token
+  console.log('[kofi-webhook] received type:', data.type, '| token match:', data.verification_token === env.KOFI_VERIFICATION_TOKEN, '| is_public:', data.is_public);
   if (data.verification_token !== env.KOFI_VERIFICATION_TOKEN) {
+    console.log('[kofi-webhook] token mismatch — received:', data.verification_token, '| expected:', env.KOFI_VERIFICATION_TOKEN);
     return new Response('Unauthorized', { status: 401 });
   }
 
   // Only record one-time donations
   if (data.type !== 'Donation') {
+    console.log('[kofi-webhook] skipping type:', data.type);
     return new Response('OK', { status: 200 });
   }
 
