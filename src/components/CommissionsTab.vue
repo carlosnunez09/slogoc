@@ -292,6 +292,7 @@ const selectedPrice = computed(() => {
       <!-- Pricing Summary Card -->
       <div class="pricing-card">
         <h2 class="panel-title">Commission Prices</h2>
+        <div class="pricing-table-scroll">
         <div
           class="pricing-table"
           :style="`grid-template-columns: auto repeat(${commissionStyles.length}, 1fr)`"
@@ -317,6 +318,7 @@ const selectedPrice = computed(() => {
               }"
             >{{ pricingMatrix[style.value][size.value] }}</div>
           </template>
+        </div>
         </div>
 
         <!-- Current Selection Summary -->
@@ -643,11 +645,19 @@ const selectedPrice = computed(() => {
   padding: 1.3rem;
 }
 
+.pricing-table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.pricing-table-scroll::-webkit-scrollbar { display: none; }
+
 .pricing-table {
   display: grid;
   border: 1px solid var(--bg-lighter);
   border-radius: 6px;
   overflow: hidden;
+  min-width: 280px;
 }
 
 .pricing-corner {

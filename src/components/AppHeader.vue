@@ -16,6 +16,7 @@ function navClick(tab) {
   haptic();
   emit('update:activeTab', tab);
 }
+
 </script>
 
 <template>
@@ -81,7 +82,7 @@ function navClick(tab) {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
-  margin-left: auto;
+  padding-left: 0.75rem;
   padding-right: 0.5rem;
 }
 
@@ -158,8 +159,11 @@ function navClick(tab) {
   position: relative;
   width: 100%;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
+.nav-scroll-wrap::-webkit-scrollbar { display: none; }
 
 .nav-links {
   display: flex;
@@ -179,6 +183,23 @@ function navClick(tab) {
 
 .nav-btn:hover  { background: rgba(94, 64, 156, 0.8); }
 .nav-btn.active { background: rgba(140, 99, 197, 0.8); }
+
+/* ── 1050px — social icons drop below nav buttons ──────────── */
+@media (max-width: 1050px) {
+  .nav-bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 0.4rem 1.5rem 0.5rem;
+  }
+
+  .social-icons {
+    width: 100%;
+    justify-content: flex-start;
+    padding-left: 0;
+    padding-right: 0;
+    margin-top: 0.25rem;
+  }
+}
 
 /* ── 900px ──────────────────────────────────────────────────── */
 @media (max-width: 900px) {
@@ -238,41 +259,14 @@ function navClick(tab) {
 
   /* Scroll is on the wrapper so the page itself never overflows */
   .nav-scroll-wrap {
-    overflow-x: auto;
-    overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
   }
-  .nav-scroll-wrap::-webkit-scrollbar { display: none; }
 
   .nav-links {
     flex-wrap: nowrap;
     width: max-content;
   }
 
-  /* Right-edge fade hinting there's more to scroll */
-  .nav-scroll-wrap::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 48px;
-    height: 100%;
-    background: linear-gradient(to right, transparent, rgb(13 10 29 / 95%));
-    pointer-events: none;
-  }
-
-  /* Swipe hint label */
-  .nav-scroll-wrap::before {
-    content: 'swipe ›';
-    position: absolute;
-    bottom: -16px;
-    right: 0;
-    font-size: 0.65rem;
-    color: rgba(255,255,255,0.3);
-    pointer-events: none;
-    letter-spacing: 0.05em;
-  }
 
   .social-icons {
     gap: 4px;
