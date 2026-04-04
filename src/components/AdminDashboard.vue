@@ -1,12 +1,12 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent } from 'vue';
-import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings } from '@iconoir/vue';
+import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings, Heart } from '@iconoir/vue';
 const ReviewPage = defineAsyncComponent(() => import('./ReviewPage.vue'));
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
 
-const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'trash', 'preview', 'settings'];
+const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'donations', 'trash', 'preview', 'settings'];
 const _savedTab = localStorage.getItem('admin_active_tab');
 const activeTab = ref(VALID_TABS.includes(_savedTab) ? _savedTab : 'art');
 watch(activeTab, tab => localStorage.setItem('admin_active_tab', tab));
@@ -934,6 +934,112 @@ function reviewStars(n) {
 
 const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status === 'pending').length);
 
+// ── Donations state ───────────────────────────────────────────
+const donationGoals = ref([]);
+const donationDonors = ref([]);
+const loadingDonations = ref(false);
+const newGoal = ref({ title: '', description: '', target_amount: '' });
+const creatingGoal = ref(false);
+const simName = ref('Test Donor');
+const simAmount = ref('5');
+const simulating = ref(false);
+
+async function loadDonations() {
+  loadingDonations.value = true;
+  try {
+    const res = await fetch('/api/donations?admin=1', {
+      headers: { 'x-admin-passcode': apiPasscode.value }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      donationGoals.value = data.goals;
+      donationDonors.value = data.donors;
+    }
+  } catch (e) {
+    console.error('Failed to load donations:', e);
+  }
+  loadingDonations.value = false;
+}
+
+async function createGoal() {
+  if (!newGoal.value.title || !newGoal.value.target_amount) return;
+  creatingGoal.value = true;
+  try {
+    const res = await fetch('/api/donations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({
+        title: newGoal.value.title,
+        description: newGoal.value.description,
+        target_amount: parseFloat(newGoal.value.target_amount)
+      })
+    });
+    if (res.ok) {
+      newGoal.value = { title: '', description: '', target_amount: '' };
+      await loadDonations();
+    }
+  } finally {
+    creatingGoal.value = false;
+  }
+}
+
+async function activateGoal(goal) {
+  await fetch(`/api/donations?id=${goal.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+    body: JSON.stringify({ active: 1 })
+  });
+  await loadDonations();
+}
+
+async function deactivateGoal(goal) {
+  await fetch(`/api/donations?id=${goal.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+    body: JSON.stringify({ active: 0 })
+  });
+  await loadDonations();
+}
+
+async function deleteGoal(goal) {
+  if (!confirm(`Delete goal "${goal.title}"? Donor records will be kept.`)) return;
+  await fetch(`/api/donations?id=${goal.id}&type=goal`, {
+    method: 'DELETE',
+    headers: { 'x-admin-passcode': apiPasscode.value }
+  });
+  await loadDonations();
+}
+
+async function deleteDonor(d) {
+  if (!confirm(`Remove donor "${d.donor_name}"?`)) return;
+  await fetch(`/api/donations?id=${d.id}&type=donor`, {
+    method: 'DELETE',
+    headers: { 'x-admin-passcode': apiPasscode.value }
+  });
+  await loadDonations();
+}
+
+async function simulateDonation() {
+  if (!simName.value || !simAmount.value) return;
+  simulating.value = true;
+  try {
+    await fetch('/api/donations?simulate=1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({ donor_name: simName.value, amount: parseFloat(simAmount.value) })
+    });
+    await loadDonations();
+  } finally {
+    simulating.value = false;
+  }
+}
+
+function fmtDonorDate(iso) {
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+const isDev = import.meta.env.DEV;
+
 // ── Preview tab state ─────────────────────────────────────────
 const previewData = ref({
   name: 'ExampleClient',
@@ -1082,6 +1188,7 @@ const sectionTitle = computed(() => ({
   finished: 'Finished',
   trash: 'Trash',
   reviews: 'Reviews',
+  donations: 'Donations',
   preview: 'Preview',
   settings: 'Settings',
 }[activeTab.value] || 'Dashboard'));
@@ -1130,6 +1237,10 @@ const sectionTitle = computed(() => ({
           <BrightStar class="nav-icon" />
           <span class="nav-label">Reviews</span>
           <span v-if="pendingReviewCount > 0" class="nav-badge urgent">{{ pendingReviewCount }}</span>
+        </button>
+        <button class="nav-item" :class="{ active: activeTab === 'donations' }" @click="activeTab = 'donations'; loadDonations()">
+          <Heart class="nav-icon" />
+          <span class="nav-label">Donations</span>
         </button>
         <button class="nav-item" :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'; loadTrashed()">
           <Trash class="nav-icon" />
@@ -1857,6 +1968,82 @@ const sectionTitle = computed(() => ({
       </div>
 
       <!-- ═══ SETTINGS TAB ═════════════════════════════════════════════════ -->
+      <!-- ═══ DONATIONS TAB ════════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'donations'" class="donations-tab">
+
+        <!-- New goal form -->
+        <section class="donations-section">
+          <h3 class="donations-section-title">New Goal</h3>
+          <div class="donations-form">
+            <input v-model="newGoal.title" class="don-input" placeholder="Goal title (e.g. $300 Raffle!)" />
+            <input v-model="newGoal.description" class="don-input" placeholder="Short description (optional)" />
+            <input v-model="newGoal.target_amount" class="don-input" type="number" min="1" placeholder="Target amount ($)" />
+            <button class="submit-btn" :disabled="creatingGoal || !newGoal.title || !newGoal.target_amount" @click="createGoal">
+              {{ creatingGoal ? 'Creating…' : 'Create Goal' }}
+            </button>
+          </div>
+        </section>
+
+        <!-- Goals list -->
+        <section class="donations-section">
+          <h3 class="donations-section-title">Goals</h3>
+          <div v-if="loadingDonations" class="don-empty">Loading…</div>
+          <div v-else-if="donationGoals.length === 0" class="don-empty">No goals yet.</div>
+          <div v-else class="don-goal-list">
+            <div v-for="g in donationGoals" :key="g.id" class="don-goal-card" :class="{ 'don-goal-active': g.active }">
+              <div class="don-goal-header">
+                <span class="don-goal-name">{{ g.title }}</span>
+                <span v-if="g.active" class="don-badge active">Active</span>
+                <span v-else class="don-badge inactive">Inactive</span>
+              </div>
+              <p v-if="g.description" class="don-goal-desc">{{ g.description }}</p>
+              <div class="don-goal-amounts">
+                <span>${{ Number(g.raised).toFixed(2) }} raised of ${{ Number(g.target_amount).toFixed(2) }}</span>
+                <span v-if="g.raised >= g.target_amount" class="don-badge complete">Completed</span>
+              </div>
+              <div class="don-goal-actions">
+                <button v-if="!g.active" class="action-btn" @click="activateGoal(g)">Set Active</button>
+                <button v-else class="action-btn muted" @click="deactivateGoal(g)">Deactivate</button>
+                <button class="action-btn danger" @click="deleteGoal(g)">Delete</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Simulate donation (dev only) -->
+        <section v-if="isDev" class="donations-section don-simulate">
+          <h3 class="donations-section-title">Simulate Donation <span class="don-dev-badge">DEV</span></h3>
+          <p class="don-simulate-note">Inserts a test donor directly — use this since Ko-fi webhooks won't hit localhost.</p>
+          <div class="donations-form donations-form--inline">
+            <input v-model="simName" class="don-input" placeholder="Donor name" />
+            <input v-model="simAmount" class="don-input" type="number" min="0.01" step="0.01" placeholder="Amount ($)" style="width:110px" />
+            <button class="submit-btn" :disabled="simulating" @click="simulateDonation">
+              {{ simulating ? 'Sending…' : 'Simulate' }}
+            </button>
+          </div>
+        </section>
+
+        <!-- Donors list -->
+        <section class="donations-section">
+          <div class="donations-section-header">
+            <h3 class="donations-section-title">All Donors</h3>
+            <button class="refresh-btn" @click="loadDonations()" :disabled="loadingDonations">↻ Refresh</button>
+          </div>
+          <div v-if="donationDonors.length === 0" class="don-empty">No donors yet.</div>
+          <ul v-else class="don-donor-list">
+            <li v-for="d in donationDonors" :key="d.id" class="don-donor-item">
+              <span class="don-donor-name">{{ d.donor_name }}</span>
+              <div class="don-donor-meta">
+                <span class="don-donor-date">{{ fmtDonorDate(d.created_at) }}</span>
+                <span class="don-donor-amount">${{ Number(d.amount).toFixed(2) }}</span>
+                <button class="del-btn" title="Remove donor" @click="deleteDonor(d)">✕</button>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+      </div>
+
       <div v-if="activeTab === 'settings'" class="settings-tab">
 
         <!-- Commissions -->
@@ -3658,4 +3845,211 @@ const sectionTitle = computed(() => ({
   padding: 0.6rem;
   border-top: 1px solid rgba(255,255,255,0.06);
 }
+
+/* ── Donations tab ──────────────────────────────────────────── */
+.donations-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.donations-section {
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
+  border-radius: 10px;
+  padding: 1.25rem;
+}
+
+.donations-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.donations-section-title {
+  color: #fff;
+  font-size: 0.9rem;
+  margin: 0 0 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  opacity: 0.6;
+}
+
+.donations-section-header .donations-section-title {
+  margin-bottom: 0;
+}
+
+.donations-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-width: 420px;
+}
+
+.donations-form--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  max-width: none;
+}
+
+.don-input {
+  background: var(--bg-dark);
+  border: 1px solid var(--bg-lighter);
+  border-radius: 6px;
+  color: #fff;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.88rem;
+  flex: 1;
+  min-width: 0;
+}
+.don-input:focus { outline: none; border-color: var(--accent-light); }
+
+.don-goal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.don-goal-card {
+  background: var(--bg-dark);
+  border: 1px solid var(--bg-lighter);
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.don-goal-card.don-goal-active {
+  border-color: var(--accent-base);
+  background: rgba(61,43,122,0.2);
+}
+
+.don-goal-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.don-goal-name {
+  font-weight: 700;
+  color: #fff;
+  font-size: 0.95rem;
+}
+
+.don-badge {
+  font-size: 0.65rem;
+  border-radius: 4px;
+  padding: 0.15rem 0.45rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+.don-badge.active   { background: var(--accent-base); color: var(--accent-light); }
+.don-badge.inactive { background: var(--bg-lighter); color: #888; }
+.don-badge.complete { background: #1a4a1a; color: #5ddd5d; }
+
+.don-dev-badge {
+  font-size: 0.65rem;
+  background: #4a2a00;
+  color: #ffaa44;
+  border-radius: 4px;
+  padding: 0.1rem 0.4rem;
+  margin-left: 0.4rem;
+  vertical-align: middle;
+}
+
+.don-goal-desc {
+  font-size: 0.8rem;
+  color: #888;
+  margin: 0 0 0.5rem;
+  line-height: 1.45;
+}
+
+.don-goal-amounts {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+  color: #aaa;
+  margin-bottom: 0.75rem;
+}
+
+.don-goal-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.don-simulate {
+  border-color: #4a3a00;
+  background: rgba(74,58,0,0.15);
+}
+
+.don-simulate-note {
+  font-size: 0.8rem;
+  color: #888;
+  margin: 0 0 0.85rem;
+  line-height: 1.5;
+}
+
+.don-donor-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.don-donor-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 0.25rem;
+  border-bottom: 1px solid var(--bg-lighter);
+}
+.don-donor-item:last-child { border-bottom: none; }
+
+.don-donor-name {
+  font-size: 0.9rem;
+  color: #ddd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 55%;
+}
+
+.don-donor-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.don-donor-amount {
+  font-weight: 700;
+  color: var(--accent-light);
+  font-size: 0.88rem;
+}
+
+.don-donor-date {
+  font-size: 0.7rem;
+  color: #555;
+}
+
+.don-empty {
+  color: #555;
+  font-size: 0.88rem;
+  text-align: center;
+  padding: 1.5rem;
+}
+
+.del-btn {
+  background: none;
+  border: none;
+  color: #555;
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.35rem;
+  border-radius: 4px;
+  transition: color 0.15s;
+}
+.del-btn:hover { color: #ff6666; }
 </style>

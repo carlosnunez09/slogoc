@@ -38,6 +38,7 @@ function navClick(tab) {
           <button class="nav-btn" :class="{ active: activeTab === 'commissions' }"  @click="navClick('commissions')">Commissions</button>
           <button class="nav-btn" :class="{ active: activeTab === 'queue' }"       @click="navClick('queue')">Queue</button>
           <button class="nav-btn" :class="{ active: activeTab === 'contact' }"     @click="navClick('contact')">Contact</button>
+          <button class="nav-btn" :class="{ active: activeTab === 'donors' }"      @click="navClick('donors')">Donors</button>
         </nav>
       </div>
     </div>

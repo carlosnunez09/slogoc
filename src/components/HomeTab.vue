@@ -13,6 +13,25 @@ const loading = ref(true);
 const artError = ref('');
 const blogError = ref('');
 
+const donationGoal = ref(null);
+
+function openDonate() {
+  const w = 500, h = 700;
+  const left = Math.round((screen.width - w) / 2);
+  const top = Math.round((screen.height - h) / 2);
+  window.open('https://ko-fi.com/slogoc', 'kofi_donate',
+    `width=${w},height=${h},top=${top},left=${left},scrollbars=yes,resizable=yes`);
+}
+
+function fmtAmount(n) {
+  return '$' + Number(n).toFixed(2);
+}
+
+function goalPct(g) {
+  if (!g || g.target_amount <= 0) return 0;
+  return Math.min(100, Math.round((g.raised / g.target_amount) * 100));
+}
+
 onMounted(async () => {
   try {
     const artRes = await fetch('/api/art');
@@ -36,6 +55,16 @@ onMounted(async () => {
   } catch (e) {
     blogError.value = 'Failed to load announcements.';
     console.error('Failed to load blog:', e);
+  }
+
+  try {
+    const donRes = await fetch('/api/donations');
+    if (donRes.ok) {
+      const data = await donRes.json();
+      donationGoal.value = data.goal;
+    }
+  } catch (e) {
+    console.error('Failed to load donation goal:', e);
   }
 
   loading.value = false;
@@ -78,6 +107,26 @@ const recentArt = computed(() => {
 <template>
   <div class="main-content">
     <aside class="sidebar">
+
+      <!-- Donation goal widget -->
+      <div v-if="donationGoal" class="goal-widget">
+        <div class="goal-widget-title">{{ donationGoal.title }}</div>
+        <p v-if="donationGoal.description" class="goal-widget-desc">{{ donationGoal.description }}</p>
+        <div class="progress-track">
+          <div class="progress-fill" :style="{ width: goalPct(donationGoal) + '%' }"></div>
+        </div>
+        <div class="goal-amounts">
+          <span><strong>{{ fmtAmount(donationGoal.raised) }}</strong> raised</span>
+          <span>of {{ fmtAmount(donationGoal.target_amount) }}</span>
+        </div>
+        <button class="goal-donate-btn" @click="openDonate">Donate</button>
+      </div>
+      <div v-else class="goal-widget goal-widget--empty">
+        <div class="goal-widget-title">Support the Art</div>
+        <p class="goal-widget-desc">No active goal right now — but donations are always appreciated and go directly toward more art!</p>
+        <button class="goal-donate-btn" @click="openDonate">Donate</button>
+      </div>
+
       <h2>Blog & Announcements</h2>
       
       <div v-if="loading">
@@ -129,6 +178,100 @@ const recentArt = computed(() => {
 </template>
 
 <style scoped>
+/* ── Donation goal widget ── */
+.goal-widget {
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+  text-align: left;
+}
+
+.goal-widget--empty {
+  text-align: center;
+  padding: 1.5rem 1.25rem;
+}
+
+.goal-widget--empty .goal-widget-title {
+  font-size: 1.05rem;
+  margin-bottom: 0.5rem;
+}
+
+.goal-widget--empty .goal-widget-desc {
+  color: #888;
+  margin-bottom: 1.25rem;
+}
+
+.goal-widget--empty .goal-donate-btn {
+  max-width: 200px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.goal-widget-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+  margin-bottom: 0.3rem;
+}
+
+.goal-widget-desc {
+  font-size: 0.8rem;
+  color: var(--accent-light);
+  margin: 0 0 0.85rem;
+  line-height: 1.45;
+}
+
+.progress-track {
+  background: var(--bg-dark);
+  border-radius: 999px;
+  height: 10px;
+  width: 100%;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-image: linear-gradient(-45deg, var(--accent-base), var(--accent-light), var(--accent-base));
+  background-size: 200% 100%;
+  animation: shimmer 3s linear infinite;
+  transition: width 0.8s ease-in-out;
+}
+
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.goal-amounts {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  color: #aaa;
+  margin-top: 0.45rem;
+}
+
+.goal-amounts strong { color: var(--accent-light); }
+
+.goal-donate-btn {
+  display: block;
+  width: 100%;
+  margin-top: 1rem;
+  background: var(--accent-light);
+  color: var(--bg-dark);
+  font-weight: 700;
+  font-size: 0.88rem;
+  border: none;
+  border-radius: 7px;
+  padding: 0.65rem;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.15s;
+}
+.goal-donate-btn:hover { background: #fff; transform: scale(1.02); }
+
+/* ── Blog posts ── */
 .blog-post {
   position: relative;
   background: var(--bg-panel);

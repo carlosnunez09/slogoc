@@ -7,11 +7,12 @@ import GalleryTab from './GalleryTab.vue';
 import CommissionsTab from './CommissionsTab.vue';
 import QueueTab from './QueueTab.vue';
 import ContactTab from './ContactTab.vue';
+import DonorsTab from './DonorsTab.vue';
 import ArtModal from './ArtModal.vue';
 
 const AdminDashboard = defineAsyncComponent(() => import('./AdminDashboard.vue'));
 
-const VALID_TABS = ['home', 'gallery', 'commissions', 'queue', 'contact', 'admin'];
+const VALID_TABS = ['home', 'gallery', 'commissions', 'queue', 'contact', 'donors', 'admin'];
 
 function tabFromHash() {
   const hash = window.location.hash.replace('#', '');
@@ -71,7 +72,10 @@ function closeModal() {
   <ContactTab 
     v-else-if="activeTab === 'contact'" 
   />
-  <AdminDashboard 
+  <DonorsTab
+    v-else-if="activeTab === 'donors'"
+  />
+  <AdminDashboard
     v-else-if="activeTab === 'admin'"
   />
 

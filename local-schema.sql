@@ -65,3 +65,25 @@ CREATE TABLE IF NOT EXISTS Reviews (
 );
 CREATE INDEX IF NOT EXISTS idx_reviews_status ON Reviews(status);
 
+-- DonationGoals — only one row should have active=1 at a time
+CREATE TABLE IF NOT EXISTS DonationGoals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    description TEXT,
+    target_amount REAL NOT NULL,
+    active INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Donations — inserted by Ko-fi webhook or admin simulate
+CREATE TABLE IF NOT EXISTS Donations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    donor_name TEXT NOT NULL DEFAULT 'Anonymous',
+    amount REAL NOT NULL,
+    goal_id INTEGER,
+    kofi_transaction_id TEXT,
+    message TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (goal_id) REFERENCES DonationGoals(id) ON DELETE SET NULL
+);
+
