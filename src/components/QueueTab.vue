@@ -66,7 +66,7 @@ function statusLabel(status) {
     w_sketch:    'Waiting',
     lining:      'Lining',
     w_lining:    'Waiting',
-    coloring:    'Coloring',
+    coloring:    'Clean Up',
     w_coloring:  'Waiting',
     rendering:   'Rendering',
     w_rendering: 'Waiting',

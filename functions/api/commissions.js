@@ -231,7 +231,7 @@ const STATUS_SUBJECT = {
     accepted:    'Your commission has been accepted!',
     sketching:   'Work has started on your commission!',
     lining:      'Your commission has moved to the lining phase!',
-    coloring:    'Your commission has moved to the coloring phase!',
+    coloring:    'Your commission has moved to the clean up phase!',
     rendering:   'Your commission is in the rendering phase!',
     finished:    'Your commission is complete!',
     declined:    'An update on your commission request',
@@ -244,7 +244,7 @@ const STATUS_MESSAGE = {
     accepted:    'Great news — your commission request has been <strong style="color:#5ddd5d;">accepted</strong>! I\'ll be in touch as work progresses.',
     sketching:   'Work has officially <strong style="color:#6699ff;">started</strong> on your commission — it\'s now in the sketching phase!',
     lining:      'Your commission has moved to the <strong style="color:#6699ff;">lining phase</strong>!',
-    coloring:    'Your commission has moved to the <strong style="color:#66aaff;">coloring phase</strong>!',
+    coloring:    'Your commission has moved to the <strong style="color:#66aaff;">clean up phase</strong>!',
     rendering:   'Your commission is now in the <strong style="color:#9966ff;">rendering phase</strong>!',
     finished:    'Your commission is <strong style="color:#aaaaff;">complete</strong>! Check your inbox — the final files will follow in a separate email.',
     declined:    'Unfortunately I\'m unable to take on your commission request at this time. Feel free to reach out if you\'d like to discuss further.',
@@ -301,7 +301,7 @@ async function sendStatusUpdateEmail(env, { name, email, commissionId, status, c
           </td></tr>
           <tr><td colspan="2" style="padding:0.5rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Status</div>
-            <div style="color:#aaaaff;font-weight:bold;">${status.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</div>
+            <div style="color:#aaaaff;font-weight:bold;">${({'coloring':'Clean Up','w_coloring':'Waiting (Clean Up)'}[status] ?? status.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()))}</div>
           </td></tr>
         </table>
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">

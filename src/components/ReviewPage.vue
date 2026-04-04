@@ -2,8 +2,10 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 
+const props = defineProps({ preview: { type: Boolean, default: false } });
 const route = useRoute();
 const token = computed(() => route.query.token || '');
+const isPreview = computed(() => props.preview || route.query.preview === '1');
 
 const state = ref('form'); // 'form' | 'submitting' | 'success' | 'invalid'
 const error = ref('');
@@ -19,7 +21,7 @@ const form = ref({
 });
 
 onMounted(() => {
-  if (!token.value) {
+  if (!token.value && !isPreview.value) {
     state.value = 'invalid';
   }
 });
@@ -53,14 +55,11 @@ const ratingScales = [
 ];
 
 async function submit() {
+  if (isPreview.value) { error.value = 'Preview mode — submissions are disabled.'; return; }
   error.value = '';
 
   if (!form.value.nickname.trim()) { error.value = 'Nickname is required.'; return; }
   if (!form.value.overall_rating) { error.value = 'Overall rating is required.'; return; }
-  if (!form.value.communication_rating) { error.value = 'Communication rating is required.'; return; }
-  if (!form.value.turnaround_rating) { error.value = 'Turnaround rating is required.'; return; }
-  if (!form.value.cost_rating) { error.value = 'Cost rating is required.'; return; }
-  if (!form.value.review_text.trim()) { error.value = 'Review text is required.'; return; }
 
   state.value = 'submitting';
 
@@ -71,10 +70,10 @@ async function submit() {
       body: JSON.stringify({
         nickname: form.value.nickname.trim(),
         overall_rating: form.value.overall_rating,
-        communication_rating: form.value.communication_rating,
-        turnaround_rating: form.value.turnaround_rating,
-        cost_rating: form.value.cost_rating,
-        review_text: form.value.review_text.trim(),
+        communication_rating: form.value.communication_rating || null,
+        turnaround_rating: form.value.turnaround_rating || null,
+        cost_rating: form.value.cost_rating || null,
+        review_text: form.value.review_text.trim() || null,
         private_feedback: form.value.private_feedback.trim() || null,
       }),
     });
@@ -156,7 +155,7 @@ async function submit() {
 
           <!-- 3 labeled scales -->
           <div v-for="scale in ratingScales" :key="scale.field" class="field-group">
-            <label class="field-label">{{ scale.label }} <span class="required">*</span></label>
+            <label class="field-label">{{ scale.label }} <span class="optional">(optional)</span></label>
             <p class="field-sublabel">{{ scale.sublabel }}</p>
             <div class="scale-row">
               <span class="scale-label scale-label-low">{{ scale.low }}</span>
@@ -177,7 +176,7 @@ async function submit() {
 
           <!-- Public review -->
           <div class="field-group">
-            <label class="field-label">What do you want others to know about your experience and commission? <span class="required">*</span></label>
+            <label class="field-label">What do you want others to know about your experience and commission? <span class="optional">(optional)</span></label>
             <p class="field-note">This will not be edited — everything you say will go up on my page for others, both good and bad.</p>
             <textarea
               v-model="form.review_text"
@@ -296,6 +295,12 @@ async function submit() {
 
 .required {
   color: #ff7eb3;
+}
+
+.optional {
+  color: rgba(243, 234, 255, 0.35);
+  font-size: 0.8rem;
+  font-weight: 400;
 }
 
 /* ── Text input ─────────────────────────────────────────────── */

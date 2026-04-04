@@ -62,22 +62,28 @@ export async function onRequestPost({ request, env }) {
             });
         }
 
-        const ratings = { overall_rating, communication_rating, turnaround_rating, cost_rating };
-        for (const [field, val] of Object.entries(ratings)) {
-            const n = parseInt(val, 10);
-            if (!Number.isInteger(n) || n < 1 || n > 5) {
-                return new Response(JSON.stringify({ error: `${field} must be a number between 1 and 5.` }), {
-                    status: 400, headers: { 'Content-Type': 'application/json' }
-                });
-            }
-        }
-
-        if (!review_text || typeof review_text !== 'string' || review_text.trim().length === 0) {
-            return new Response(JSON.stringify({ error: 'Review text is required.' }), {
+        // overall_rating is required
+        const overallN = parseInt(overall_rating, 10);
+        if (!Number.isInteger(overallN) || overallN < 1 || overallN > 5) {
+            return new Response(JSON.stringify({ error: 'overall_rating must be a number between 1 and 5.' }), {
                 status: 400, headers: { 'Content-Type': 'application/json' }
             });
         }
-        if (review_text.length > 1000) {
+
+        // sub-ratings are optional — if provided must be 1-5
+        const optionalRatings = { communication_rating, turnaround_rating, cost_rating };
+        for (const [field, val] of Object.entries(optionalRatings)) {
+            if (val !== null && val !== undefined) {
+                const n = parseInt(val, 10);
+                if (!Number.isInteger(n) || n < 1 || n > 5) {
+                    return new Response(JSON.stringify({ error: `${field} must be a number between 1 and 5.` }), {
+                        status: 400, headers: { 'Content-Type': 'application/json' }
+                    });
+                }
+            }
+        }
+
+        if (review_text && review_text.length > 1000) {
             return new Response(JSON.stringify({ error: 'Review text must be 1000 characters or fewer.' }), {
                 status: 400, headers: { 'Content-Type': 'application/json' }
             });
@@ -88,6 +94,8 @@ export async function onRequestPost({ request, env }) {
             });
         }
 
+        const parseOptional = v => (v !== null && v !== undefined) ? parseInt(v, 10) : null;
+
         // Insert review
         await env.DB.prepare(`
             INSERT INTO Reviews (commission_id, nickname, overall_rating, communication_rating, turnaround_rating, cost_rating, review_text, private_feedback)
@@ -96,10 +104,10 @@ export async function onRequestPost({ request, env }) {
             commission.id,
             nickname.trim(),
             parseInt(overall_rating, 10),
-            parseInt(communication_rating, 10),
-            parseInt(turnaround_rating, 10),
-            parseInt(cost_rating, 10),
-            review_text.trim(),
+            parseOptional(communication_rating),
+            parseOptional(turnaround_rating),
+            parseOptional(cost_rating),
+            review_text ? review_text.trim() : null,
             private_feedback ? private_feedback.trim() : null
         ).run();
 

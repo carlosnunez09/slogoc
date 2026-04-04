@@ -1,11 +1,12 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock } from '@iconoir/vue';
+import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings } from '@iconoir/vue';
+import ReviewPage from './ReviewPage.vue';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
 
-const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'trash'];
+const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'trash', 'preview', 'settings'];
 const _savedTab = localStorage.getItem('admin_active_tab');
 const activeTab = ref(VALID_TABS.includes(_savedTab) ? _savedTab : 'art');
 watch(activeTab, tab => localStorage.setItem('admin_active_tab', tab));
@@ -235,7 +236,7 @@ function statusLabel(status) {
   const labels = {
     pending: 'Pending', accepted: 'Accepted',
     in_progress: 'In Progress', sketching: 'Sketching',
-    lining: 'Lining', coloring: 'Coloring', rendering: 'Rendering',
+    lining: 'Lining', coloring: 'Clean Up', rendering: 'Rendering',
     completed: 'Completed', finished: 'Finished', declined: 'Declined',
   };
   return labels[status] || status;
@@ -910,6 +911,146 @@ function reviewStars(n) {
 
 const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status === 'pending').length);
 
+// ── Preview tab state ─────────────────────────────────────────
+const previewData = ref({
+  name: 'ExampleClient',
+  email: 'client@email.com',
+  commissionType: 'Full Render — Fullbody',
+  price: '$75–$90',
+  description: 'A fullbody render of my OC in a fantasy setting with warm lighting...',
+  galleryAgreed: 'yes',
+  commissionId: 42,
+  pendingCount: 3,
+  artCount: 47,
+  status: 'finished',
+});
+
+const STATUS_SUBJECT_PREVIEW = {
+  accepted:  'Your commission has been accepted!',
+  sketching: 'Work has started on your commission!',
+  lining:    'Your commission has moved to the lining phase!',
+  coloring:  'Your commission has moved to the clean up phase!',
+  rendering: 'Your commission is in the rendering phase!',
+  finished:  'Your commission is complete!',
+  declined:  'An update on your commission request',
+};
+const STATUS_MESSAGE_PREVIEW = {
+  accepted:  'Great news — your commission request has been <strong style="color:#5ddd5d;">accepted</strong>! I\'ll be in touch as work progresses.',
+  sketching: 'Work has officially <strong style="color:#6699ff;">started</strong> on your commission — it\'s now in the sketching phase!',
+  lining:    'Your commission has moved to the <strong style="color:#6699ff;">lining phase</strong>!',
+  coloring:  'Your commission has moved to the <strong style="color:#66aaff;">clean up phase</strong>!',
+  rendering: 'Your commission is now in the <strong style="color:#9966ff;">rendering phase</strong>!',
+  finished:  'Your commission is <strong style="color:#aaaaff;">complete</strong>! Check your inbox — the final files will follow in a separate email.',
+  declined:  'Unfortunately I\'m unable to take on your commission request at this time. Feel free to reach out if you\'d like to discuss further.',
+};
+
+const emailStyle = `font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#1a1a1a;color:#ccc;`;
+
+const emailPreview = computed(() => {
+  const d = previewData.value;
+  const subject = STATUS_SUBJECT_PREVIEW[d.status] ?? 'Commission update';
+  const message = STATUS_MESSAGE_PREVIEW[d.status] ?? '';
+  const showReview = d.status === 'finished';
+
+  const emailRow = (label, value) =>
+    `<tr><td colspan="2" style="padding:0.5rem 0;">
+      <div style="color:#888;margin-bottom:0.3rem;">${label}</div>
+      <div style="color:#fff;">${value}</div>
+    </td></tr>`;
+
+  return {
+    receipt: `<div style="${emailStyle}padding:1.5rem;">
+  <div style="max-width:560px;margin:0 auto;">
+    <div style="background:#2a2a2a;border:1px solid #444;border-radius:12px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#3a3a6a,#2a2a4a);padding:1.5rem 2rem;text-align:center;">
+        <h1 style="color:#fff;margin:0;font-size:1.3rem;">Commission Request Received</h1>
+        <p style="color:#aaaaff;margin:0.5rem 0 0;font-size:0.9rem;">Reference #${d.commissionId}</p>
+      </div>
+      <div style="padding:1.5rem 2rem;">
+        <p style="margin:0 0 1rem;">Hi <strong style="color:#fff;">${d.name}</strong>,</p>
+        <p style="margin:0 0 1.5rem;">Thank you for your commission request! Here's a summary:</p>
+        <table style="width:100%;border-collapse:collapse;">
+          ${emailRow('Username', d.name)}
+          ${emailRow('Type', d.commissionType)}
+          ${emailRow('Estimated Price', `<span style="color:#aaaaff;font-weight:bold;">${d.price}</span>`)}
+          ${emailRow('Description', `<span style="color:#ddd;">${d.description}</span>`)}
+        </table>
+        <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
+          <p style="color:#aaa;font-size:0.85rem;margin:0 0 0.6rem;">I'll review your request and get back to you soon.</p>
+          <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
+            💬 <strong style="color:#fff;">You can reply to this email</strong> — any questions/additions/cancellations etc. will come straight to me!
+          </p>
+        </div>
+      </div>
+    </div>
+    <p style="text-align:center;color:#666;font-size:0.75rem;margin-top:1rem;">Slogoc Commissions</p>
+  </div>
+</div>`,
+
+    statusUpdate: `<div style="${emailStyle}padding:1.5rem;">
+  <div style="max-width:560px;margin:0 auto;">
+    <div style="background:#2a2a2a;border:1px solid #444;border-radius:12px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#3a3a6a,#2a2a4a);padding:1.5rem 2rem;text-align:center;">
+        <h1 style="color:#fff;margin:0;font-size:1.3rem;">${subject}</h1>
+        <p style="color:#aaaaff;margin:0.5rem 0 0;font-size:0.9rem;">Reference #${d.commissionId}</p>
+      </div>
+      <div style="padding:1.5rem 2rem;">
+        <p style="margin:0 0 1rem;">Hi <strong style="color:#fff;">${d.name}</strong>,</p>
+        <p style="margin:0 0 1.5rem;">${message}</p>
+        <table style="width:100%;border-collapse:collapse;">
+          ${emailRow('Type', d.commissionType)}
+          ${emailRow('Status', `<span style="color:#aaaaff;font-weight:bold;">${({'coloring':'Clean Up','w_coloring':'Waiting (Clean Up)'}[d.status] ?? d.status.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()))}</span>`)}
+        </table>
+        <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
+          <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
+            💬 <strong style="color:#fff;">You can reply to this email</strong> — any questions/additions/cancellations etc. will come straight to me!
+          </p>
+        </div>
+        ${showReview ? `<div style="margin-top:1rem;text-align:center;">
+          <a href="#" style="display:inline-block;background:#5555cc;color:#fff;text-decoration:none;padding:0.7rem 1.6rem;border-radius:8px;font-weight:bold;font-size:0.95rem;">⭐ Leave a Review</a>
+        </div>` : ''}
+      </div>
+    </div>
+    <p style="text-align:center;color:#666;font-size:0.75rem;margin-top:1rem;">Slogoc Commissions</p>
+  </div>
+</div>`,
+
+    ownerNotif: `<div style="${emailStyle}padding:1.5rem;">
+  <div style="max-width:560px;margin:0 auto;">
+    <div style="background:#3a2a00;border:1px solid #665500;border-radius:10px;padding:1rem 1.5rem;margin-bottom:1rem;text-align:center;">
+      <p style="margin:0;color:#ffcc44;font-size:1.1rem;font-weight:bold;">
+        📋 <span style="font-size:1.4rem;">${d.pendingCount}</span> pending commission${d.pendingCount === 1 ? '' : 's'}
+        &nbsp;·&nbsp;
+        🖼️ <span style="font-size:1.4rem;">${d.artCount}</span> artwork${d.artCount === 1 ? '' : 's'} in gallery
+      </p>
+    </div>
+    <div style="background:#2a1a1a;border:1px solid #5a3030;border-radius:8px;padding:0.7rem 1rem;margin-bottom:1.5rem;text-align:center;">
+      <p style="margin:0;color:#ff8888;font-size:0.8rem;">⚠️ <strong>Do not reply to this automated notification.</strong> To contact the customer, use the Reply button.</p>
+    </div>
+    <div style="background:#2a2a2a;border:1px solid #444;border-radius:12px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#4a2a2a,#3a1a1a);padding:1.5rem 2rem;text-align:center;">
+        <h1 style="color:#fff;margin:0;font-size:1.3rem;">New Commission Request</h1>
+        <p style="color:#ffaaaa;margin:0.5rem 0 0;font-size:0.9rem;">Reference #${d.commissionId}</p>
+      </div>
+      <div style="padding:1.5rem 2rem;">
+        <table style="width:100%;border-collapse:collapse;">
+          ${emailRow('Username', d.name)}
+          ${emailRow('Reply-to', `<span style="color:#aaaaff;">${d.email}</span>`)}
+          ${emailRow('Type', d.commissionType)}
+          ${emailRow('Estimated Price', `<span style="color:#aaaaff;font-weight:bold;">${d.price}</span>`)}
+          ${emailRow('Gallery Consent', d.galleryAgreed === 'yes' ? '<span style="color:#5ddd5d;font-weight:bold;">✅ Agreed</span>' : '<span style="color:#ff8888;font-weight:bold;">❌ Declined</span>')}
+          ${emailRow('Description', `<span style="color:#ddd;">${d.description}</span>`)}
+        </table>
+        <div style="margin-top:1.5rem;text-align:center;">
+          <a href="https://slogoc.com/#admin" style="background:#aaaaff;color:#111;padding:0.7rem 1.5rem;border-radius:6px;text-decoration:none;font-weight:bold;">View in Admin Dashboard</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>`,
+  };
+});
+
 const sectionTitle = computed(() => ({
   art: 'Artwork',
   blog: 'Blog',
@@ -917,6 +1058,8 @@ const sectionTitle = computed(() => ({
   finished: 'Finished',
   trash: 'Trash',
   reviews: 'Reviews',
+  preview: 'Preview',
+  settings: 'Settings',
 }[activeTab.value] || 'Dashboard'));
 </script>
 
@@ -969,7 +1112,17 @@ const sectionTitle = computed(() => ({
           <span class="nav-label">Trash</span>
           <span v-if="trashedList.length > 0" class="nav-badge muted">{{ trashedList.length }}</span>
         </button>
+        <button class="nav-item" :class="{ active: activeTab === 'preview' }" @click="activeTab = 'preview'">
+          <Eye class="nav-icon" />
+          <span class="nav-label">Preview</span>
+        </button>
       </nav>
+      <div class="sidebar-bottom">
+        <button class="nav-item" :class="{ active: activeTab === 'settings' }" @click="activeTab = 'settings'">
+          <Settings class="nav-icon" />
+          <span class="nav-label">Settings</span>
+        </button>
+      </div>
     </aside>
 
     <!-- ── Main area ─────────────────────────────────────────────── -->
@@ -1595,6 +1748,204 @@ const sectionTitle = computed(() => ({
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- ═══ PREVIEW TAB ════════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'preview'" class="preview-tab">
+
+        <!-- Live sample data controls -->
+        <div class="preview-controls">
+          <h3 class="preview-controls-title">Sample Data</h3>
+          <div class="preview-controls-grid">
+            <label class="preview-ctrl-label">Client Name
+              <input v-model="previewData.name" class="preview-ctrl-input" />
+            </label>
+            <label class="preview-ctrl-label">Email
+              <input v-model="previewData.email" class="preview-ctrl-input" />
+            </label>
+            <label class="preview-ctrl-label">Commission Type
+              <input v-model="previewData.commissionType" class="preview-ctrl-input" />
+            </label>
+            <label class="preview-ctrl-label">Price
+              <input v-model="previewData.price" class="preview-ctrl-input" />
+            </label>
+            <label class="preview-ctrl-label">Description
+              <input v-model="previewData.description" class="preview-ctrl-input" />
+            </label>
+            <label class="preview-ctrl-label">Gallery Consent
+              <select v-model="previewData.galleryAgreed" class="preview-ctrl-input">
+                <option value="yes">Agreed</option>
+                <option value="no">Declined</option>
+              </select>
+            </label>
+            <label class="preview-ctrl-label">Commission #
+              <input v-model.number="previewData.commissionId" type="number" class="preview-ctrl-input" />
+            </label>
+            <label class="preview-ctrl-label">Pending Count
+              <input v-model.number="previewData.pendingCount" type="number" class="preview-ctrl-input" />
+            </label>
+          </div>
+          <label class="preview-ctrl-label" style="margin-top:0.5rem;">
+            Status <span style="color:rgba(243,234,255,0.4);font-size:0.78rem;">(affects Status Update email)</span>
+            <select v-model="previewData.status" class="preview-ctrl-input">
+              <option value="accepted">Accepted</option>
+              <option value="sketching">Sketching</option>
+              <option value="lining">Lining</option>
+              <option value="coloring">Clean Up</option>
+              <option value="rendering">Rendering</option>
+              <option value="finished">Finished</option>
+              <option value="declined">Declined</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- Review Page -->
+        <section class="preview-section">
+          <h3 class="preview-section-title">Review Page</h3>
+          <p class="preview-section-desc">What clients see when they open their review link.</p>
+          <div class="preview-review-wrap">
+            <ReviewPage :preview="true" />
+          </div>
+        </section>
+
+        <!-- Receipt Email -->
+        <section class="preview-section">
+          <h3 class="preview-section-title">Customer Receipt Email</h3>
+          <p class="preview-section-desc">Sent to the client immediately after submitting a commission request.</p>
+          <div class="preview-email-wrap" v-html="emailPreview.receipt"></div>
+        </section>
+
+        <!-- Status Update Email -->
+        <section class="preview-section">
+          <h3 class="preview-section-title">Status Update Email</h3>
+          <p class="preview-section-desc">Sent to the client on each status change. Change the Status above to see different versions.</p>
+          <div class="preview-email-wrap" v-html="emailPreview.statusUpdate"></div>
+        </section>
+
+        <!-- Owner Notification Email -->
+        <section class="preview-section">
+          <h3 class="preview-section-title">Owner Notification Email</h3>
+          <p class="preview-section-desc">Sent to you when a new commission comes in.</p>
+          <div class="preview-email-wrap" v-html="emailPreview.ownerNotif"></div>
+        </section>
+
+      </div>
+
+      <!-- ═══ SETTINGS TAB ═════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'settings'" class="settings-tab">
+
+        <!-- Commissions -->
+        <section class="settings-section">
+          <h3 class="settings-section-title">Commissions</h3>
+          <div class="settings-group">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Commission Queue</span>
+                <span class="settings-row-desc">Open or close commissions sitewide. When closed, the form is hidden and a message is shown.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Max Queue Size</span>
+                <span class="settings-row-desc">Automatically close commissions once the active queue reaches a set number.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Accepted Commission Types</span>
+                <span class="settings-row-desc">Enable or disable individual commission types (Lineart, Flat Color, Full Render) from the request form.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Reviews -->
+        <section class="settings-section">
+          <h3 class="settings-section-title">Reviews</h3>
+          <div class="settings-group">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Minimum Rating to Display</span>
+                <span class="settings-row-desc">Hide approved reviews below a star threshold on the public queue.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Auto-approve Reviews</span>
+                <span class="settings-row-desc">Publish reviews immediately without manual approval.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Gallery -->
+        <section class="settings-section">
+          <h3 class="settings-section-title">Gallery</h3>
+          <div class="settings-group">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Default Sort Order</span>
+                <span class="settings-row-desc">Control whether the gallery shows newest or oldest first by default.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Watermark on New Uploads</span>
+                <span class="settings-row-desc">Automatically apply the watermark when a new artwork is uploaded.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Notifications -->
+        <section class="settings-section">
+          <h3 class="settings-section-title">Notifications</h3>
+          <div class="settings-group">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Email on New Commission</span>
+                <span class="settings-row-desc">Send an owner notification email when a new commission is submitted.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Email on New Review</span>
+                <span class="settings-row-desc">Get notified when a client submits a review for approval.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Site Info -->
+        <section class="settings-section">
+          <h3 class="settings-section-title">Site</h3>
+          <div class="settings-group">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Contact Form</span>
+                <span class="settings-row-desc">Enable or disable the public contact form entirely.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Donation Link</span>
+                <span class="settings-row-desc">Set a Ko-fi or other donation URL to display on the site.</span>
+              </div>
+              <span class="settings-badge planned">Planned</span>
+            </div>
+          </div>
+        </section>
+
       </div>
 
       </div>
@@ -3085,5 +3436,173 @@ const sectionTitle = computed(() => ({
   font-size: 0.85rem;
   margin: 0.3rem 0 0;
   white-space: pre-wrap;
+}
+
+/* ─── Preview tab ─────────────────────────────────────────── */
+.preview-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+
+.preview-controls {
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
+  border-radius: 10px;
+  padding: 1.2rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.preview-controls-title {
+  color: var(--accent-light);
+  font-size: 0.9rem;
+  margin: 0 0 0.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.75rem;
+  color: rgba(243,234,255,0.45);
+}
+
+.preview-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.6rem;
+}
+
+.preview-ctrl-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: rgba(243,234,255,0.55);
+}
+
+.preview-ctrl-input {
+  background: var(--bg-dark);
+  border: 1px solid var(--accent-base);
+  border-radius: 6px;
+  color: #fff;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+  font-family: inherit;
+  outline: none;
+}
+.preview-ctrl-input:focus {
+  border-color: var(--accent-light);
+}
+
+.preview-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.preview-section-title {
+  color: var(--accent-light);
+  font-size: 1rem;
+  margin: 0;
+}
+
+.preview-section-desc {
+  color: rgba(243,234,255,0.45);
+  font-size: 0.82rem;
+  margin: 0;
+}
+
+.preview-email-wrap {
+  border: 1px solid var(--accent-base);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1a1a1a;
+}
+
+.preview-review-wrap {
+  border: 1px solid var(--accent-base);
+  border-radius: 10px;
+  overflow: auto;
+  max-height: 700px;
+  background: var(--bg-dark);
+}
+
+/* ─── Settings tab ────────────────────────────────────────── */
+.settings-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.settings-section-title {
+  color: rgba(243,234,255,0.4);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0;
+}
+
+.settings-group {
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.9rem 1.1rem;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.settings-row:last-child {
+  border-bottom: none;
+}
+
+.settings-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.settings-row-label {
+  color: var(--accent-light);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.settings-row-desc {
+  color: rgba(243,234,255,0.4);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.settings-badge {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.settings-badge.planned {
+  background: rgba(100,100,180,0.15);
+  color: rgba(180,180,255,0.6);
+  border: 1px solid rgba(100,100,180,0.25);
+}
+
+/* Sidebar bottom slot */
+.sidebar-bottom {
+  padding: 0.6rem;
+  border-top: 1px solid rgba(255,255,255,0.06);
 }
 </style>
