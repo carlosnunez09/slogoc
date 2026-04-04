@@ -45,10 +45,10 @@ const ychOpen    = ref(false);
 const ychIndex   = ref(0);
 
 function openYch() {
-  if (!ychArt.value.length) return;
-  // Start at a random image each time
-  ychIndex.value = Math.floor(Math.random() * ychArt.value.length);
-  ychOpen.value  = true;
+  if (ychArt.value.length) {
+    ychIndex.value = Math.floor(Math.random() * ychArt.value.length);
+  }
+  ychOpen.value = true;
 }
 function ychPrev() { ychIndex.value = (ychIndex.value - 1 + ychArt.value.length) % ychArt.value.length; }
 function ychNext() { ychIndex.value = (ychIndex.value + 1) % ychArt.value.length; }
@@ -495,7 +495,7 @@ const selectedPrice = computed(() => {
           <div class="form-field">
             <div class="desc-label-row">
               <label for="comm-desc">Description <span class="required">*</span></label>
-              <button v-if="ychArt.length" type="button" class="ych-hint-btn" @click="openYch">Not sure what pose you want?</button>
+              <button type="button" class="ych-hint-btn" @click="openYch">Not sure what pose you want?</button>
             </div>
             <textarea id="comm-desc" v-model="form.description" rows="5" maxlength="2000" placeholder="Describe what you'd like commissioned — characters, pose, colors, mood, etc." :class="{ 'input-error': validationErrors.description }"></textarea>
             <span v-if="validationErrors.description" class="field-error">{{ validationErrors.description }}</span>
@@ -628,7 +628,9 @@ const selectedPrice = computed(() => {
         <h3 class="ych-title">Pose Ideas</h3>
         <p class="ych-sub">Use one of these as inspiration or ask for the same pose!</p>
 
-        <div class="ych-img-wrap">
+        <div v-if="!ychArt.length" class="ych-empty">No pose references available yet — check back soon!</div>
+
+        <div v-else class="ych-img-wrap">
           <img :src="ychArt[ychIndex].url" :alt="ychArt[ychIndex].caption || 'YCH pose'" class="ych-img" />
         </div>
 
@@ -1503,6 +1505,13 @@ const selectedPrice = computed(() => {
   font-size: 0.82rem;
   color: rgba(255,255,255,0.45);
   text-align: center;
+}
+
+.ych-empty {
+  color: rgba(255,255,255,0.4);
+  font-size: 0.9rem;
+  text-align: center;
+  padding: 2rem 1rem;
 }
 
 .ych-img-wrap {
