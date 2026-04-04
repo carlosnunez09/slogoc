@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from 'vue';
+import { ref, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue';
 
 import AppHeader from './AppHeader.vue';
 import HomeTab from './HomeTab.vue';
@@ -7,8 +7,9 @@ import GalleryTab from './GalleryTab.vue';
 import CommissionsTab from './CommissionsTab.vue';
 import QueueTab from './QueueTab.vue';
 import ContactTab from './ContactTab.vue';
-import AdminDashboard from './AdminDashboard.vue';
 import ArtModal from './ArtModal.vue';
+
+const AdminDashboard = defineAsyncComponent(() => import('./AdminDashboard.vue'));
 
 const VALID_TABS = ['home', 'gallery', 'commissions', 'queue', 'contact', 'admin'];
 

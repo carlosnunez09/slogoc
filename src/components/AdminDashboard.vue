@@ -1,7 +1,7 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent } from 'vue';
 import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings } from '@iconoir/vue';
-import ReviewPage from './ReviewPage.vue';
+const ReviewPage = defineAsyncComponent(() => import('./ReviewPage.vue'));
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
