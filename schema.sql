@@ -26,8 +26,13 @@ CREATE TABLE IF NOT EXISTS Commissions (
     reference_urls TEXT,
     budget TEXT,
     status TEXT DEFAULT 'pending',
+    commission_style TEXT,
+    tags TEXT, -- Store as JSON array string like '["tag1", "tag2"]'
     admin_notes TEXT,
     ip_address TEXT,
+    review_token TEXT,
+    finished_at TIMESTAMP,
+    deleted_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

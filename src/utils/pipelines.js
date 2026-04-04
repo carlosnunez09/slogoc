@@ -17,7 +17,7 @@ export const PIPELINES = {
     { id: 'accepted',   label: 'Accepted',  waiting: false },
     { id: 'sketching',  label: 'Sketching', waiting: false },
     { id: 'w_sketch',   label: 'W',         waiting: true  },
-    { id: 'coloring',   label: 'Coloring',  waiting: false },
+    { id: 'coloring',   label: 'Cleaning Up', waiting: false },
     { id: 'w_coloring', label: 'W',         waiting: true  },
     { id: 'finished',   label: 'Finished',  waiting: false },
   ],

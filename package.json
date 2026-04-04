@@ -10,6 +10,7 @@
     "dev:db:init": "wrangler d1 execute slogoc-db --local --file=local-schema.sql",
     "dev:db:seed": "wrangler d1 execute slogoc-db --local --file=seed.sql",
     "dev:db:reset": "npm run dev:db:init && npm run dev:db:seed",
+    "pull:remote": "node scripts/pull-remote-data.mjs",
     "gen:watermark": "node scripts/generate-watermark-png.js",
     "build": "vite build",
     "preview": "vite preview",

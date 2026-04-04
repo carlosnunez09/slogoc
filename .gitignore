@@ -32,7 +32,6 @@ api-keys/
 
 # Claude Code — settings and worktrees
 .claude/
-CLAUDE.md
 
 # Test files
 test-*.html

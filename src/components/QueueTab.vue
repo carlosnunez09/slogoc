@@ -71,7 +71,7 @@ function statusLabel(status) {
     rendering:   'Rendering',
     w_rendering: 'Waiting',
     completed:   'Completed',
-    finished:    'Finished',
+    finished:    'Completed',
   };
   return labels[status] || status;
 }
@@ -178,13 +178,12 @@ function stars(n) {
                   <div class="review-stars-row">
                     <span class="review-stars">{{ stars(reviewsByCommission[item.id].overall_rating) }}</span>
                     <span class="review-nickname">{{ reviewsByCommission[item.id].nickname }}</span>
-                    <span class="review-verified">✓ Verified Buyer</span>
                   </div>
                   <p class="review-text">{{ reviewsByCommission[item.id].review_text }}</p>
                   <div class="review-sub-ratings">
-                    <span>Comms {{ stars(reviewsByCommission[item.id].communication_rating) }}</span>
-                    <span>Turnaround {{ stars(reviewsByCommission[item.id].turnaround_rating) }}</span>
-                    <span>Cost {{ stars(reviewsByCommission[item.id].cost_rating) }}</span>
+                    <span>Communication {{ stars(reviewsByCommission[item.id].communication_rating) }}</span>
+                    <span>Time to Complete {{ stars(reviewsByCommission[item.id].turnaround_rating) }}</span>
+                    <span>Value for Price {{ stars(reviewsByCommission[item.id].cost_rating) }}</span>
                   </div>
                 </div>
               </div>
@@ -343,12 +342,15 @@ function stars(n) {
   border-top: 1px solid rgba(255,255,255,0.08);
   display: flex;
   flex-direction: column;
+  align-items: center;
+  text-align: center;
   gap: 0.3rem;
 }
 
 .review-stars-row {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
   flex-wrap: wrap;
 }
@@ -365,12 +367,6 @@ function stars(n) {
   font-weight: bold;
 }
 
-.review-verified {
-  color: #55bb77;
-  font-size: 0.72rem;
-  font-weight: bold;
-}
-
 .review-text {
   color: #bbb;
   font-size: 0.8rem;
@@ -380,6 +376,7 @@ function stars(n) {
 
 .review-sub-ratings {
   display: flex;
+  justify-content: center;
   gap: 0.8rem;
   flex-wrap: wrap;
   color: #888;
