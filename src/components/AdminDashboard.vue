@@ -1023,6 +1023,7 @@ const emailPreview = computed(() => {
         <table style="width:100%;border-collapse:collapse;">
           ${emailRow('Type', d.commissionType)}
           ${emailRow('Status', `<span style="color:#aaaaff;font-weight:bold;">${({'coloring':'Clean Up','w_coloring':'Waiting (Clean Up)'}[d.status] ?? d.status.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()))}</span>`)}
+          ${d.price ? emailRow('Price', `<span style="color:#aaaaff;font-weight:bold;">${d.price}</span>`) : ''}
         </table>
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
           <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
