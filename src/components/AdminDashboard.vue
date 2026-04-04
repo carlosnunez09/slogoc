@@ -45,7 +45,7 @@ async function togglePin(post) {
   const newPinned = post.pinned ? 0 : 1;
   const res = await fetch(`/api/blog?id=${post.id}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', 'x-admin-passcode': passcode.value },
+    headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
     body: JSON.stringify({ pinned: newPinned })
   });
   if (res.ok) {
@@ -1434,16 +1434,16 @@ const sectionTitle = computed(() => ({
           <div v-else-if="blogError" class="error-msg">{{ blogError }}</div>
           <div v-else-if="blogList.length === 0" class="empty-msg">No posts yet.</div>
           <div v-else class="blog-list">
-            <div v-for="post in blogList" :key="post.id" class="list-item blog-list-item">
+            <div v-for="post in blogList" :key="post.id" class="list-item blog-list-item" :class="{ 'blog-pinned': post.pinned }">
               <!-- View mode -->
               <template v-if="editingBlogId !== post.id">
                 <div class="list-item-info">
-                  <span class="list-item-title">{{ post.pinned ? '📌 ' : '' }}{{ post.title }}</span>
-                  <span class="list-item-meta">ID: {{ post.id }} · {{ new Date(post.created_at).toLocaleDateString() }}</span>
+                  <span class="list-item-title">{{ post.title }}</span>
+                  <span class="list-item-meta">ID: {{ post.id }} · {{ new Date(post.created_at).toLocaleDateString() }} <span v-if="post.pinned" class="pinned-tag">📌 Pinned</span></span>
                   <span class="list-item-meta content-preview">{{ post.content.slice(0, 120) }}{{ post.content.length > 120 ? '…' : '' }}</span>
                 </div>
                 <div class="item-btns">
-                  <button class="edit-btn" @click="togglePin(post)" :title="post.pinned ? 'Unpin' : 'Pin'">{{ post.pinned ? '📌' : '📍' }}</button>
+                  <button class="pin-btn" :class="{ 'pin-active': post.pinned }" @click="togglePin(post)" :title="post.pinned ? 'Unpin' : 'Pin'">📌</button>
                   <button class="edit-btn" @click="startEditBlog(post)" title="Edit">✏️</button>
                   <button class="delete-btn" @click="deleteBlog(post.id)">Delete</button>
                 </div>
@@ -3088,6 +3088,22 @@ const sectionTitle = computed(() => ({
 
 /* ─── Blog Edit Form ─────────────────────────────────────── */
 .blog-list-item { align-items: flex-start; flex-wrap: wrap; }
+.blog-list-item.blog-pinned { border-color: var(--accent-light); background: rgba(140, 99, 197, 0.08); }
+
+.pinned-tag { color: var(--accent-light); font-size: 0.75rem; margin-left: 0.4rem; }
+
+.pin-btn {
+  background: transparent;
+  border: 1px solid var(--bg-lighter);
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+  cursor: pointer;
+  font-size: 1rem;
+  opacity: 0.35;
+  transition: opacity 0.15s, border-color 0.15s;
+}
+.pin-btn:hover { opacity: 0.7; }
+.pin-btn.pin-active { opacity: 1; border-color: var(--accent-light); }
 
 .blog-edit-form {
   width: 100%; display: flex; flex-direction: column; gap: 0.6rem;
