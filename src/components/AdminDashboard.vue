@@ -5,7 +5,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
 
-const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'trash', 'reviews'];
+const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'trash'];
 const _savedTab = localStorage.getItem('admin_active_tab');
 const activeTab = ref(VALID_TABS.includes(_savedTab) ? _savedTab : 'art');
 watch(activeTab, tab => localStorage.setItem('admin_active_tab', tab));
@@ -617,7 +617,7 @@ const BASE_TAGS = [
 const allKnownTags = computed(() => {
   const tags = new Set(BASE_TAGS);
   artList.value.forEach(art => {
-    if (Array.isArray(art.tags)) art.tags.forEach(t => tags.add(t));
+    if (Array.isArray(art.tags)) art.tags.forEach(t => tags.add(t.toLowerCase()));
   });
   return Array.from(tags).sort();
 });
@@ -662,7 +662,7 @@ function hideTagAC() {
 }
 
 function confirmTag(context, tagsArray) {
-  const val = (getTagInput(context) || '').trim().replace(/,/g, '');
+  const val = (getTagInput(context) || '').trim().replace(/,/g, '').toLowerCase();
   if (!val || tagsArray.includes(val)) { setTagInput(context, ''); return; }
   tagsArray.push(val);
   setTagInput(context, '');
@@ -959,15 +959,15 @@ const sectionTitle = computed(() => ({
           <span class="nav-label">Finished</span>
           <span v-if="finishedCommissions.length > 0" class="nav-badge">{{ finishedCommissions.length }}</span>
         </button>
-        <button class="nav-item" :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'; loadTrashed()">
-          <Trash class="nav-icon" />
-          <span class="nav-label">Trash</span>
-          <span v-if="trashedList.length > 0" class="nav-badge muted">{{ trashedList.length }}</span>
-        </button>
         <button class="nav-item" :class="{ active: activeTab === 'reviews' }" @click="activeTab = 'reviews'; loadReviews()">
           <BrightStar class="nav-icon" />
           <span class="nav-label">Reviews</span>
           <span v-if="pendingReviewCount > 0" class="nav-badge urgent">{{ pendingReviewCount }}</span>
+        </button>
+        <button class="nav-item" :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'; loadTrashed()">
+          <Trash class="nav-icon" />
+          <span class="nav-label">Trash</span>
+          <span v-if="trashedList.length > 0" class="nav-badge muted">{{ trashedList.length }}</span>
         </button>
       </nav>
     </aside>

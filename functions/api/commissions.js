@@ -122,7 +122,7 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
             <p style="color:#aaa;font-size:0.85rem;margin:0 0 0.6rem;">I'll review your request and get back to you soon.</p>
             <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
-              💬 <strong style="color:#fff;">You can reply to this EMail</strong> — any questions/additions/cancellations etc. will come straight to me!
+              💬 <strong style="color:#fff;">You can reply to this email</strong> — any questions/additions/cancellations etc. will come straight to me!
             </p>
         </div>
       </div>
@@ -301,12 +301,12 @@ async function sendStatusUpdateEmail(env, { name, email, commissionId, status, c
           </td></tr>
           <tr><td colspan="2" style="padding:0.5rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Status</div>
-            <div style="color:#aaaaff;font-weight:bold;">${status.replace('_', ' ')}</div>
+            <div style="color:#aaaaff;font-weight:bold;">${status.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</div>
           </td></tr>
         </table>
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
           <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
-            💬 <strong style="color:#fff;">You can reply to this EMail</strong> — any questions/additions/cancellations etc. will come straight to me!
+            💬 <strong style="color:#fff;">You can reply to this email</strong> — any questions/additions/cancellations etc. will come straight to me!
           </p>
         </div>${reviewToken ? `
         <div style="margin-top:1rem;text-align:center;">
