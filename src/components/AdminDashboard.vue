@@ -41,6 +41,19 @@ function startEditBlog(post) {
   editBlogContent.value = post.content;
 }
 
+async function togglePin(post) {
+  const newPinned = post.pinned ? 0 : 1;
+  const res = await fetch(`/api/blog?id=${post.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'x-admin-passcode': passcode.value },
+    body: JSON.stringify({ pinned: newPinned })
+  });
+  if (res.ok) {
+    post.pinned = newPinned;
+    blogList.value.sort((a, b) => b.pinned - a.pinned || new Date(b.created_at) - new Date(a.created_at));
+  }
+}
+
 function cancelEditBlog() {
   editingBlogId.value = null;
 }
@@ -1425,11 +1438,12 @@ const sectionTitle = computed(() => ({
               <!-- View mode -->
               <template v-if="editingBlogId !== post.id">
                 <div class="list-item-info">
-                  <span class="list-item-title">{{ post.title }}</span>
+                  <span class="list-item-title">{{ post.pinned ? '📌 ' : '' }}{{ post.title }}</span>
                   <span class="list-item-meta">ID: {{ post.id }} · {{ new Date(post.created_at).toLocaleDateString() }}</span>
                   <span class="list-item-meta content-preview">{{ post.content.slice(0, 120) }}{{ post.content.length > 120 ? '…' : '' }}</span>
                 </div>
                 <div class="item-btns">
+                  <button class="edit-btn" @click="togglePin(post)" :title="post.pinned ? 'Unpin' : 'Pin'">{{ post.pinned ? '📌' : '📍' }}</button>
                   <button class="edit-btn" @click="startEditBlog(post)" title="Edit">✏️</button>
                   <button class="delete-btn" @click="deleteBlog(post.id)">Delete</button>
                 </div>

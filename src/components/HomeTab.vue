@@ -97,8 +97,11 @@ const recentArt = computed(() => {
         <p style="color: var(--accent-light); margin: 0;">No announcements right now.</p>
       </div>
       
-      <div v-else v-for="post in blogPosts" :key="post.id" class="blog-post">
-        <h3 class="blog-title">{{ post.title }}</h3>
+      <div v-else v-for="post in blogPosts" :key="post.id" class="blog-post" :class="{ pinned: post.pinned }">
+        <div class="blog-title-row">
+          <h3 class="blog-title">{{ post.title }}</h3>
+          <span v-if="post.pinned" class="pin-badge">📌 Pinned</span>
+        </div>
         <div class="blog-body" v-html="renderMarkdown(post.content)"></div>
         <div class="blog-author">{{ new Date(post.created_at).toLocaleDateString() }}</div>
       </div>
@@ -135,12 +138,32 @@ const recentArt = computed(() => {
   text-align: left;
 }
 
-.blog-title {
-  margin-top: 0;
-  margin-bottom: 1rem;
-  color: #fff;
+.blog-post.pinned {
+  border-color: var(--accent-light);
+  box-shadow: 0 0 0 1px var(--accent-base);
+}
+
+.blog-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
   border-bottom: 1px solid var(--accent-base);
   padding-bottom: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.blog-title {
+  margin: 0;
+  color: #fff;
+}
+
+.pin-badge {
+  font-size: 0.72rem;
+  color: var(--accent-light);
+  white-space: nowrap;
+  padding-top: 0.2rem;
+  flex-shrink: 0;
 }
 
 .blog-body {

@@ -4,7 +4,7 @@ export async function onRequestGet(context) {
     const { env } = context;
 
     try {
-        const { results } = await env.DB.prepare('SELECT * FROM BlogPosts ORDER BY created_at DESC').all();
+        const { results } = await env.DB.prepare('SELECT * FROM BlogPosts ORDER BY pinned DESC, created_at DESC').all();
 
         return new Response(JSON.stringify(results), {
             headers: { 'Content-Type': 'application/json' },
@@ -117,7 +117,20 @@ export async function onRequestPatch({ request, env }) {
             return new Response(JSON.stringify({ error: 'ID is required' }), { status: 400 });
         }
 
-        const { title, content } = await request.json();
+        const body = await request.json();
+
+        // Pin toggle — only field being changed
+        if (typeof body.pinned === 'number' && !body.title && !body.content) {
+            const result = await env.DB.prepare(
+                'UPDATE BlogPosts SET pinned = ? WHERE id = ? RETURNING *'
+            ).bind(body.pinned, id).first();
+            if (!result) return new Response(JSON.stringify({ error: 'Post not found' }), { status: 404 });
+            return new Response(JSON.stringify({ success: true, post: result }), {
+                headers: { 'Content-Type': 'application/json' }, status: 200
+            });
+        }
+
+        const { title, content } = body;
         if (!title || !content) {
             return new Response(JSON.stringify({ error: 'Title and content are required' }), { status: 400 });
         }
