@@ -256,7 +256,7 @@ const STATUS_MESSAGE = {
 /**
  * Send a status update email to the client, threaded to the original receipt.
  */
-async function sendStatusUpdateEmail(env, { name, email, commissionId, status, commission_type, reviewToken }) {
+async function sendStatusUpdateEmail(env, { name, email, commissionId, status, commission_type, budget, reviewToken }) {
     try {
         if (!env.RESEND_API_KEY) return;
 
@@ -302,7 +302,11 @@ async function sendStatusUpdateEmail(env, { name, email, commissionId, status, c
           <tr><td colspan="2" style="padding:0.5rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Status</div>
             <div style="color:#aaaaff;font-weight:bold;">${({'coloring':'Clean Up','w_coloring':'Waiting (Clean Up)'}[status] ?? status.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()))}</div>
-          </td></tr>
+          </td></tr>${budget ? `
+          <tr><td colspan="2" style="padding:0.5rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Price</div>
+            <div style="color:#aaaaff;font-weight:bold;">${escHtml(budget)}</div>
+          </td></tr>` : ''}
         </table>
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
           <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
@@ -636,6 +640,7 @@ export async function onRequestPatch({ request, env }) {
                 commissionId:    result.id,
                 status:          result.status,
                 commission_type: result.commission_type,
+                budget:          result.budget,
                 reviewToken,
             });
         }
