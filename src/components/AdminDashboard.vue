@@ -995,7 +995,7 @@ const emailPreview = computed(() => {
         <table style="width:100%;border-collapse:collapse;">
           ${emailRow('Username', d.name)}
           ${emailRow('Type', d.commissionType)}
-          ${emailRow('Estimated Price', `<span style="color:#aaaaff;font-weight:bold;">${d.price}</span>`)}
+          ${emailRow('Price', `<span style="color:#aaaaff;font-weight:bold;">${d.price}</span>`)}
           ${emailRow('Description', `<span style="color:#ddd;">${d.description}</span>`)}
         </table>
         <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
@@ -1060,7 +1060,7 @@ const emailPreview = computed(() => {
           ${emailRow('Username', d.name)}
           ${emailRow('Reply-to', `<span style="color:#aaaaff;">${d.email}</span>`)}
           ${emailRow('Type', d.commissionType)}
-          ${emailRow('Estimated Price', `<span style="color:#aaaaff;font-weight:bold;">${d.price}</span>`)}
+          ${emailRow('Price', `<span style="color:#aaaaff;font-weight:bold;">${d.price}</span>`)}
           ${emailRow('Gallery Consent', d.galleryAgreed === 'yes' ? '<span style="color:#5ddd5d;font-weight:bold;">✅ Agreed</span>' : '<span style="color:#ff8888;font-weight:bold;">❌ Declined</span>')}
           ${emailRow('Description', `<span style="color:#ddd;">${d.description}</span>`)}
         </table>

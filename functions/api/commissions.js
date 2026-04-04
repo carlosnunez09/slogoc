@@ -111,7 +111,7 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
             <div style="color:#fff;">${typeLabel}</div>
           </td></tr>
           <tr><td colspan="2" style="padding:0.5rem 0;">
-            <div style="color:#888;margin-bottom:0.3rem;">Estimated Price</div>
+            <div style="color:#888;margin-bottom:0.3rem;">Price</div>
             <div style="color:#aaaaff;font-weight:bold;">${price}</div>
           </td></tr>
           <tr><td colspan="2" style="padding:0.5rem 0;">
@@ -191,7 +191,7 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
             <div style="color:#fff;">${typeLabel}</div>
           </td></tr>
           <tr><td colspan="2" style="padding:0.4rem 0;">
-            <div style="color:#888;margin-bottom:0.3rem;">Estimated Price</div>
+            <div style="color:#888;margin-bottom:0.3rem;">Price</div>
             <div style="color:#aaaaff;font-weight:bold;">${price}</div>
           </td></tr>
           <tr><td colspan="2" style="padding:0.4rem 0;">
