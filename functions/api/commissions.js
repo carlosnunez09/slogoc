@@ -563,7 +563,7 @@ export async function onRequestPatch({ request, env }) {
             });
         }
 
-        const { status, admin_notes } = body;
+        const { status, admin_notes, budget } = body;
 
         // Build dynamic update
         const updates = [];
@@ -587,6 +587,11 @@ export async function onRequestPatch({ request, env }) {
         if (admin_notes !== undefined) {
             updates.push('admin_notes = ?');
             values.push(admin_notes);
+        }
+
+        if (budget !== undefined) {
+            updates.push('budget = ?');
+            values.push(budget || null);
         }
 
         // Generate a one-time review token when marking finished

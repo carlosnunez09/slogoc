@@ -283,7 +283,8 @@ async function updateCommission(commission) {
       },
       body: JSON.stringify({
         status: commission.status,
-        admin_notes: commission.admin_notes || ''
+        admin_notes: commission.admin_notes || '',
+        budget: commission.budget || ''
       })
     });
     if (!res.ok) throw new Error((await res.json()).error);
@@ -1535,7 +1536,7 @@ const sectionTitle = computed(() => ({
                 <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
                 <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
                 <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
-                <div class="detail-row" v-if="c.budget"><span class="detail-label">Estimated Price</span><span class="detail-value">{{ c.budget }}</span></div>
+                <div class="detail-row"><span class="detail-label">Price</span><input class="price-input" v-model="c.budget" placeholder="e.g. $25" /></div>
                 <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
                 <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
                 <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
@@ -1648,7 +1649,7 @@ const sectionTitle = computed(() => ({
                 <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
                 <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
                 <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
-                <div class="detail-row" v-if="c.budget"><span class="detail-label">Estimated Price</span><span class="detail-value">{{ c.budget }}</span></div>
+                <div class="detail-row"><span class="detail-label">Price</span><input class="price-input" v-model="c.budget" placeholder="e.g. $25" /></div>
                 <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
                 <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
                 <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
@@ -2948,6 +2949,18 @@ const sectionTitle = computed(() => ({
 .detail-value {
   color: #ddd; font-size: 0.9rem; word-break: break-word; flex: 1;
 }
+.price-input {
+  background: var(--bg-dark);
+  border: 1px solid var(--bg-lighter);
+  border-radius: 5px;
+  color: #ddd;
+  font-size: 0.9rem;
+  padding: 0.25rem 0.5rem;
+  width: 120px;
+  font-family: inherit;
+  outline: none;
+}
+.price-input:focus { border-color: var(--accent-light); }
 .email-value { color: var(--accent-light); }
 .desc-value { white-space: pre-wrap; }
 
