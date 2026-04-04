@@ -6,11 +6,7 @@ const donors = ref([]);
 const loading = ref(true);
 
 function openDonate() {
-  const w = 500, h = 700;
-  const left = Math.round((screen.width - w) / 2);
-  const top = Math.round((screen.height - h) / 2);
-  window.open('https://ko-fi.com/slogoc', 'kofi_donate',
-    `width=${w},height=${h},top=${top},left=${left},scrollbars=yes,resizable=yes`);
+  window.open('https://ko-fi.com/slogoc', '_blank', 'noopener');
 }
 
 onMounted(async () => {
