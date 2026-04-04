@@ -34,6 +34,25 @@ const commissionsArt = computed(() => {
     .slice(0, 6); // Show max 6 examples in the summary panel
 });
 
+// ─── YCH Pose Modal ─────────────────────────────────────────────────────────
+const ychArt = computed(() =>
+  allArtData.value.filter(art =>
+    Array.isArray(art.tags) && art.tags.some(t => t.toLowerCase() === 'ych')
+  )
+);
+
+const ychOpen    = ref(false);
+const ychIndex   = ref(0);
+
+function openYch() {
+  if (!ychArt.value.length) return;
+  // Start at a random image each time
+  ychIndex.value = Math.floor(Math.random() * ychArt.value.length);
+  ychOpen.value  = true;
+}
+function ychPrev() { ychIndex.value = (ychIndex.value - 1 + ychArt.value.length) % ychArt.value.length; }
+function ychNext() { ychIndex.value = (ychIndex.value + 1) % ychArt.value.length; }
+
 // ─── Commission Types & Pricing ─────────────────────────────────────────────
 const commissionStyles = [
   { value: 'lineart',     label: 'Lineart'     },
@@ -474,7 +493,10 @@ const selectedPrice = computed(() => {
           </div>
 
           <div class="form-field">
-            <label for="comm-desc">Description <span class="required">*</span></label>
+            <div class="desc-label-row">
+              <label for="comm-desc">Description <span class="required">*</span></label>
+              <button v-if="ychArt.length" type="button" class="ych-hint-btn" @click="openYch">Not sure what pose you want?</button>
+            </div>
             <textarea id="comm-desc" v-model="form.description" rows="5" maxlength="2000" placeholder="Describe what you'd like commissioned — characters, pose, colors, mood, etc." :class="{ 'input-error': validationErrors.description }"></textarea>
             <span v-if="validationErrors.description" class="field-error">{{ validationErrors.description }}</span>
           </div>
@@ -597,6 +619,27 @@ const selectedPrice = computed(() => {
 
     </main>
   </div>
+
+  <!-- ═══ YCH Pose Modal ═══ -->
+  <Teleport to="body">
+    <div v-if="ychOpen" class="ych-overlay" @click.self="ychOpen = false">
+      <div class="ych-modal">
+        <button class="ych-close" @click="ychOpen = false" aria-label="Close">✕</button>
+        <h3 class="ych-title">Pose Ideas</h3>
+        <p class="ych-sub">Use one of these as inspiration or ask for the same pose!</p>
+
+        <div class="ych-img-wrap">
+          <img :src="ychArt[ychIndex].url" :alt="ychArt[ychIndex].caption || 'YCH pose'" class="ych-img" />
+        </div>
+
+        <div class="ych-nav" v-if="ychArt.length > 1">
+          <button class="ych-arrow" @click="ychPrev" aria-label="Previous">‹</button>
+          <span class="ych-counter">{{ ychIndex + 1 }} / {{ ychArt.length }}</span>
+          <button class="ych-arrow" @click="ychNext" aria-label="Next">›</button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -1382,5 +1425,131 @@ const selectedPrice = computed(() => {
   .primary-btn {
     align-self: stretch;
   }
+}
+
+/* ═══ Description label row ══════════════════════════════════════════════════ */
+.desc-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.ych-hint-btn {
+  background: transparent;
+  border: 1px solid var(--accent-base);
+  color: var(--accent-light);
+  border-radius: 20px;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+.ych-hint-btn:hover {
+  background: rgba(140, 99, 197, 0.2);
+  border-color: var(--accent-light);
+}
+
+/* ═══ YCH Modal ══════════════════════════════════════════════════════════════ */
+.ych-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.ych-modal {
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-base);
+  border-radius: 14px;
+  padding: 1.5rem;
+  max-width: 520px;
+  width: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.ych-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  background: transparent;
+  border: none;
+  color: rgba(255,255,255,0.5);
+  font-size: 1.1rem;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0.2rem 0.4rem;
+}
+.ych-close:hover { color: #fff; }
+
+.ych-title {
+  margin: 0;
+  color: #fff;
+  font-size: 1.1rem;
+}
+
+.ych-sub {
+  margin: 0;
+  font-size: 0.82rem;
+  color: rgba(255,255,255,0.45);
+  text-align: center;
+}
+
+.ych-img-wrap {
+  width: 100%;
+  max-height: 420px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #111;
+}
+
+.ych-img {
+  max-width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  display: block;
+}
+
+.ych-nav {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.ych-arrow {
+  background: var(--bg-lighter);
+  border: 1px solid var(--accent-base);
+  color: #fff;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  font-size: 1.3rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: background 0.15s;
+}
+.ych-arrow:hover { background: var(--accent-base); }
+
+.ych-counter {
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.5);
+  min-width: 40px;
+  text-align: center;
 }
 </style>
