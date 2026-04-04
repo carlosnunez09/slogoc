@@ -607,20 +607,28 @@ const deleteBlog = async (id) => {
 // ─── Tag Chip System ──────────────────────────────────────────────────────────
 const BASE_TAGS = [
   '2024', '2025', '2026',
-  'furry', 'feral', 'protogen', 'chibi', 'icon', 'oc', 'fanart',
-  'bust', 'halfbody', 'fullbody',
-  'lineart', 'flatcolor', 'fullcolor', 'sketches',
-  'finished', 'wip',
-  'monster', 'alien', 'bird', 'reptile', 'amphibian',
-  'suggestive', 'gore', 'multiple',
+  'Furry', 'Feral', 'Protogen', 'Chibi', 'Icon', 'OC', 'Fanart',
+  'Bust', 'Halfbody', 'Fullbody',
+  'Lineart', 'Flatcolor', 'Fullcolor', 'Sketches',
+  'Finished', 'WIP',
+  'Monster', 'Alien', 'Bird', 'Reptile', 'Amphibian',
+  'Suggestive', 'Gore', 'Multiple',
 ];
 
+function capitalizeTag(t) {
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 const allKnownTags = computed(() => {
-  const tags = new Set(BASE_TAGS);
+  const seen = new Map(); // lowercase key → display form
+  BASE_TAGS.forEach(t => seen.set(t.toLowerCase(), t));
   artList.value.forEach(art => {
-    if (Array.isArray(art.tags)) art.tags.forEach(t => tags.add(t.toLowerCase()));
+    if (Array.isArray(art.tags)) art.tags.forEach(t => {
+      const k = t.toLowerCase();
+      if (!seen.has(k)) seen.set(k, capitalizeTag(t));
+    });
   });
-  return Array.from(tags).sort();
+  return Array.from(seen.values()).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
 });
 
 const tagInputs = ref({});
@@ -637,8 +645,9 @@ function setTagInput(context, value) {
 function computeTagSuggestions(partial, existingTags) {
   const q = (partial || '').trim().toLowerCase();
   if (!q) return [];
+  const existingLower = existingTags.map(t => t.toLowerCase());
   return allKnownTags.value
-    .filter(t => t.toLowerCase().startsWith(q) && !existingTags.includes(t))
+    .filter(t => t.toLowerCase().startsWith(q) && !existingLower.includes(t.toLowerCase()))
     .slice(0, 8);
 }
 
@@ -663,8 +672,8 @@ function hideTagAC() {
 }
 
 function confirmTag(context, tagsArray) {
-  const val = (getTagInput(context) || '').trim().replace(/,/g, '').toLowerCase();
-  if (!val || tagsArray.includes(val)) { setTagInput(context, ''); return; }
+  const val = (getTagInput(context) || '').trim().replace(/,/g, '');
+  if (!val || tagsArray.some(t => t.toLowerCase() === val.toLowerCase())) { setTagInput(context, ''); return; }
   tagsArray.push(val);
   setTagInput(context, '');
   tagAC.value = { show: false, context: null, suggestions: [], activeIndex: -1 };
