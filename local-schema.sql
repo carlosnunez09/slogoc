@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS Donations (
     donor_name TEXT NOT NULL DEFAULT 'Anonymous',
     amount REAL NOT NULL,
     goal_id INTEGER,
-    kofi_transaction_id TEXT,
+    kofi_transaction_id TEXT UNIQUE,
     message TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (goal_id) REFERENCES DonationGoals(id) ON DELETE SET NULL

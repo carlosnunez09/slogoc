@@ -46,7 +46,7 @@ export async function onRequestPost(context) {
   const goalId = goalRow ? goalRow.id : null;
 
   await env.DB.prepare(
-    'INSERT INTO Donations (donor_name, amount, goal_id, kofi_transaction_id, message) VALUES (?, ?, ?, ?, ?)'
+    'INSERT OR IGNORE INTO Donations (donor_name, amount, goal_id, kofi_transaction_id, message) VALUES (?, ?, ?, ?, ?)'
   ).bind(donorName, amount, goalId, kofiTransactionId, message).run();
 
   return new Response('OK', { status: 200 });
