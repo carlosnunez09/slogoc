@@ -1,0 +1,213 @@
+import { checkAdminPasscode } from './auth';
+
+/**
+ * GET /api/coupons — Admin only
+ * List all coupons with redemption counts.
+ */
+export async function onRequestGet({ request, env }) {
+    try {
+        const auth = await checkAdminPasscode(request, env);
+        if (!auth.authorized) return auth.response;
+
+        const { results } = await env.DB.prepare(`
+            SELECT c.*,
+                   COUNT(r.id) AS redemption_count
+            FROM Coupons c
+            LEFT JOIN CouponRedemptions r ON r.coupon_id = c.id
+            GROUP BY c.id
+            ORDER BY c.created_at DESC
+        `).all();
+
+        return new Response(JSON.stringify(results), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+        });
+    } catch (err) {
+        return new Response(JSON.stringify({ error: err.message }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' }
+        });
+    }
+}
+
+/**
+ * POST /api/coupons — Admin only
+ * Create a new coupon.
+ * Body: { code, discount_type, discount_value, max_uses, expires_at, notes }
+ */
+export async function onRequestPost({ request, env }) {
+    try {
+        const auth = await checkAdminPasscode(request, env);
+        if (!auth.authorized) return auth.response;
+
+        const body = await request.json();
+        const { code, discount_type, discount_value, max_uses, expires_at, notes } = body;
+
+        if (!code || !code.trim()) {
+            return new Response(JSON.stringify({ error: 'Coupon code is required.' }), {
+                status: 400, headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        const cleanCode = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        if (cleanCode.length < 2 || cleanCode.length > 32) {
+            return new Response(JSON.stringify({ error: 'Code must be 2–32 alphanumeric characters.' }), {
+                status: 400, headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        if (!['percentage', 'amount', 'free'].includes(discount_type)) {
+            return new Response(JSON.stringify({ error: 'discount_type must be "percentage", "amount", or "free".' }), {
+                status: 400, headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        if (discount_type === 'percentage') {
+            const val = parseFloat(discount_value);
+            if (isNaN(val) || val <= 0 || val > 100) {
+                return new Response(JSON.stringify({ error: 'discount_value must be 1–100 for percentage discounts.' }), {
+                    status: 400, headers: { 'Content-Type': 'application/json' }
+                });
+            }
+        }
+
+        if (discount_type === 'amount') {
+            const val = parseFloat(discount_value);
+            if (isNaN(val) || val <= 0) {
+                return new Response(JSON.stringify({ error: 'discount_value must be a positive dollar amount.' }), {
+                    status: 400, headers: { 'Content-Type': 'application/json' }
+                });
+            }
+        }
+
+        const maxUsesVal = max_uses ? parseInt(max_uses, 10) : null;
+        const expiresAtVal = expires_at ? expires_at : null;
+
+        const result = await env.DB.prepare(`
+            INSERT INTO Coupons (code, discount_type, discount_value, max_uses, expires_at, notes)
+            VALUES (?, ?, ?, ?, ?, ?)
+            RETURNING *
+        `).bind(
+            cleanCode,
+            discount_type,
+            ['percentage', 'amount'].includes(discount_type) ? parseFloat(discount_value) : null,
+            maxUsesVal,
+            expiresAtVal,
+            notes?.trim() || null
+        ).first();
+
+        return new Response(JSON.stringify({ success: true, coupon: result }), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' }
+        });
+    } catch (err) {
+        if (err.message?.includes('UNIQUE')) {
+            return new Response(JSON.stringify({ error: 'A coupon with that code already exists.' }), {
+                status: 409, headers: { 'Content-Type': 'application/json' }
+            });
+        }
+        return new Response(JSON.stringify({ error: err.message }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' }
+        });
+    }
+}
+
+/**
+ * PATCH /api/coupons?id=<id> — Admin only
+ * Update a coupon's active state or notes.
+ * Body: { active?, notes? }
+ */
+export async function onRequestPatch({ request, env }) {
+    try {
+        const auth = await checkAdminPasscode(request, env);
+        if (!auth.authorized) return auth.response;
+
+        const url = new URL(request.url);
+        const id = url.searchParams.get('id');
+        if (!id) {
+            return new Response(JSON.stringify({ error: 'Coupon ID is required.' }), {
+                status: 400, headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        const body = await request.json();
+        const updates = [];
+        const values = [];
+
+        if (body.active !== undefined) {
+            updates.push('active = ?');
+            values.push(body.active ? 1 : 0);
+        }
+        if (body.notes !== undefined) {
+            updates.push('notes = ?');
+            values.push(body.notes?.trim() || null);
+        }
+
+        if (updates.length === 0) {
+            return new Response(JSON.stringify({ error: 'Nothing to update.' }), {
+                status: 400, headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        values.push(id);
+        const result = await env.DB.prepare(
+            `UPDATE Coupons SET ${updates.join(', ')} WHERE id = ? RETURNING *`
+        ).bind(...values).first();
+
+        if (!result) {
+            return new Response(JSON.stringify({ error: 'Coupon not found.' }), {
+                status: 404, headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        return new Response(JSON.stringify({ success: true, coupon: result }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+        });
+    } catch (err) {
+        return new Response(JSON.stringify({ error: err.message }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' }
+        });
+    }
+}
+
+/**
+ * DELETE /api/coupons?id=<id> — Admin only
+ * Permanently delete a coupon and its redemption history.
+ */
+export async function onRequestDelete({ request, env }) {
+    try {
+        const auth = await checkAdminPasscode(request, env);
+        if (!auth.authorized) return auth.response;
+
+        const url = new URL(request.url);
+        const id = url.searchParams.get('id');
+        if (!id) {
+            return new Response(JSON.stringify({ error: 'Coupon ID is required.' }), {
+                status: 400, headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        const result = await env.DB.prepare(
+            'DELETE FROM Coupons WHERE id = ? RETURNING id'
+        ).bind(id).first();
+
+        if (!result) {
+            return new Response(JSON.stringify({ error: 'Coupon not found.' }), {
+                status: 404, headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        return new Response(JSON.stringify({ success: true }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+        });
+    } catch (err) {
+        return new Response(JSON.stringify({ error: err.message }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' }
+        });
+    }
+}

@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS Commissions (
     deleted_at TEXT DEFAULT NULL,
     review_token TEXT,
     finished_at TEXT DEFAULT NULL,
+    coupon_code TEXT,
+    discount_applied TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -85,4 +87,26 @@ CREATE TABLE IF NOT EXISTS Donations (
     message TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (goal_id) REFERENCES DonationGoals(id) ON DELETE SET NULL
+);
+
+-- Coupons — created by admin, redeemable on commission requests
+CREATE TABLE IF NOT EXISTS Coupons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    discount_type TEXT NOT NULL CHECK(discount_type IN ('percentage', 'amount', 'free')),
+    discount_value REAL,
+    max_uses INTEGER,
+    uses_count INTEGER NOT NULL DEFAULT 0,
+    expires_at TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- CouponRedemptions — audit trail of every coupon use
+CREATE TABLE IF NOT EXISTS CouponRedemptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    coupon_id INTEGER NOT NULL REFERENCES Coupons(id) ON DELETE CASCADE,
+    commission_id INTEGER REFERENCES Commissions(id) ON DELETE SET NULL,
+    redeemed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

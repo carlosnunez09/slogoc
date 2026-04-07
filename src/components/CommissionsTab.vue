@@ -227,6 +227,7 @@ async function submitCommission() {
     formData.append('commission_type', `${selectedStyleLabel.value} - ${selectedSizeLabel.value} - ${selectedBackgroundLabel.value}`);
     formData.append('commission_style', form.value.commission_style);
     formData.append('estimated_price', selectedPrice.value);
+    if (appliedCoupon.value) formData.append('coupon_code', appliedCoupon.value.code);
     formData.append('description', form.value.description.trim());
     formData.append('website', form.value.website); // honeypot
     formData.append('gallery_agreed', galleryAgreed.value ? 'yes' : 'no');
@@ -275,6 +276,45 @@ function resetForm() {
   submitError.value = '';
   commissionId.value = null;
   formStep.value = 1;
+  clearCoupon();
+}
+
+// ─── Coupon State ────────────────────────────────────────────────────────────
+const couponInput = ref('');
+const appliedCoupon = ref(null); // { code, discount_type, discount_value, description }
+const couponError = ref('');
+const couponLoading = ref(false);
+
+async function validateCoupon() {
+  const code = couponInput.value.trim().toUpperCase();
+  if (!code) return;
+  couponLoading.value = true;
+  couponError.value = '';
+  appliedCoupon.value = null;
+  try {
+    const res = await fetch('/api/coupons/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code })
+    });
+    const data = await res.json();
+    if (data.valid) {
+      appliedCoupon.value = data;
+      couponError.value = '';
+    } else {
+      couponError.value = data.error || 'Invalid coupon code.';
+    }
+  } catch {
+    couponError.value = 'Could not validate coupon. Please try again.';
+  } finally {
+    couponLoading.value = false;
+  }
+}
+
+function clearCoupon() {
+  couponInput.value = '';
+  appliedCoupon.value = null;
+  couponError.value = '';
 }
 
 // ─── Computed Helpers ───────────────────────────────────────────────────────
@@ -299,6 +339,24 @@ const selectedPrice = computed(() => {
   const baseNum = parseInt(base.replace('$', ''));
   return `$${baseNum + bgPrice}`;
 });
+
+const discountedPrice = computed(() => {
+  if (!appliedCoupon.value || selectedPrice.value === '$-') return null;
+  if (appliedCoupon.value.discount_type === 'free') return '$0';
+  if (appliedCoupon.value.discount_type === 'percentage') {
+    const baseNum = parseInt(selectedPrice.value.replace('$', ''), 10) || 0;
+    const discounted = Math.max(0, Math.round(baseNum * (1 - appliedCoupon.value.discount_value / 100)));
+    return `$${discounted}`;
+  }
+  if (appliedCoupon.value.discount_type === 'amount') {
+    const baseNum = parseInt(selectedPrice.value.replace('$', ''), 10) || 0;
+    const discounted = Math.max(0, baseNum - appliedCoupon.value.discount_value);
+    return `$${discounted}`;
+  }
+  return null;
+});
+
+const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
 
 // Issue #39 fix: do not reset commission_size when commission_style changes
 </script>
@@ -344,7 +402,9 @@ const selectedPrice = computed(() => {
         <div class="selection-summary" v-if="formStep === 1 && selectedPrice !== '$-'">
           <div class="summary-label">Selected</div>
           <div class="summary-value">{{ selectedStyleLabel }} · {{ selectedSizeLabel }}{{ selectedBackgroundLabel ? ` · ${selectedBackgroundLabel}` : '' }}</div>
-          <div class="summary-price">{{ selectedPrice }}</div>
+          <div v-if="discountedPrice" class="summary-price-original">{{ selectedPrice }}</div>
+          <div class="summary-price" :class="{ 'price-discounted': discountedPrice }">{{ finalPrice }}</div>
+          <div v-if="appliedCoupon" class="summary-coupon">🏷 {{ appliedCoupon.description }}</div>
         </div>
         <div class="selection-placeholder" v-else-if="formStep === 1">
           Select a type and size to see pricing
@@ -559,6 +619,31 @@ const selectedPrice = computed(() => {
             </label>
           </div>
 
+          <!-- Coupon Code -->
+          <div class="form-field coupon-field">
+            <label for="comm-coupon">Coupon Code <span class="optional">(optional)</span></label>
+            <div v-if="!appliedCoupon" class="coupon-input-row">
+              <input
+                type="text"
+                id="comm-coupon"
+                v-model="couponInput"
+                placeholder="Enter code…"
+                maxlength="32"
+                :disabled="couponLoading"
+                @keydown.enter.prevent="validateCoupon"
+                class="coupon-input"
+              />
+              <button type="button" class="coupon-apply-btn" @click="validateCoupon" :disabled="couponLoading || !couponInput.trim()">
+                {{ couponLoading ? '…' : 'Apply' }}
+              </button>
+            </div>
+            <div v-else class="coupon-applied">
+              <span class="coupon-tag">🏷 {{ appliedCoupon.code }} — {{ appliedCoupon.description }}</span>
+              <button type="button" class="coupon-remove-btn" @click="clearCoupon">✕ Remove</button>
+            </div>
+            <span v-if="couponError" class="field-error">{{ couponError }}</span>
+          </div>
+
           <button type="submit" class="form-btn primary-btn" id="commission-review-btn" @click="haptic()">Review Request →</button>
         </form>
       </div>
@@ -573,7 +658,14 @@ const selectedPrice = computed(() => {
           <div class="review-row"><span class="review-label">Type</span><span class="review-value">{{ selectedStyleLabel }}</span></div>
           <div class="review-row"><span class="review-label">Size</span><span class="review-value">{{ selectedSizeLabel }}</span></div>
           <div class="review-row"><span class="review-label">Background</span><span class="review-value">{{ selectedBackgroundLabel }}</span></div>
-          <div class="review-row"><span class="review-label">Price</span><span class="review-value review-price">{{ selectedPrice }}</span></div>
+          <div class="review-row">
+            <span class="review-label">Price</span>
+            <span class="review-value review-price">
+              <span v-if="discountedPrice" class="review-price-original">{{ selectedPrice }}</span>
+              {{ finalPrice }}
+              <span v-if="appliedCoupon" class="review-coupon-tag">🏷 {{ appliedCoupon.description }}</span>
+            </span>
+          </div>
           <div class="review-row"><span class="review-label">Description</span><span class="review-value review-desc">{{ form.description }}</span></div>
         </div>
 
@@ -611,7 +703,7 @@ const selectedPrice = computed(() => {
         <div class="success-details">
           <div class="success-detail-row">
             <span>Type:</span>
-            <span>{{ selectedStyleLabel }} · {{ selectedSizeLabel }} — {{ selectedPrice }}</span>
+            <span>{{ selectedStyleLabel }} · {{ selectedSizeLabel }} — {{ finalPrice }}</span>
           </div>
         </div>
         <button class="form-btn secondary-btn" @click="haptic(); resetForm()" id="commission-new-btn">Submit Another Request</button>
@@ -1560,5 +1652,105 @@ const selectedPrice = computed(() => {
   color: rgba(255,255,255,0.5);
   min-width: 40px;
   text-align: center;
+}
+
+/* ═══ Coupon Field ═══════════════════════════════════════════════════════════ */
+.coupon-field label { margin-bottom: 0.35rem; }
+
+.coupon-input-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.coupon-input {
+  flex: 1;
+  background: var(--bg-lighter);
+  border: 1px solid var(--bg-lighter);
+  color: #fff;
+  padding: 0.7rem;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  transition: border-color 0.2s;
+}
+.coupon-input:focus {
+  outline: none;
+  border-color: var(--accent-light);
+}
+
+.coupon-apply-btn {
+  background: var(--accent-base);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 0 1.1rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+  font-weight: bold;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.coupon-apply-btn:hover:not(:disabled) { background: #7a6aaa; }
+.coupon-apply-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.coupon-applied {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: rgba(93, 221, 93, 0.08);
+  border: 1px solid rgba(93, 221, 93, 0.35);
+  border-radius: 6px;
+  padding: 0.6rem 0.9rem;
+}
+
+.coupon-tag {
+  color: #5ddd5d;
+  font-size: 0.9rem;
+  font-weight: bold;
+  flex: 1;
+}
+
+.coupon-remove-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255,255,255,0.4);
+  cursor: pointer;
+  font-size: 0.8rem;
+  padding: 0;
+  transition: color 0.15s;
+}
+.coupon-remove-btn:hover { color: #ff8888; }
+
+/* Pricing summary coupon display */
+.summary-price-original {
+  color: #666;
+  text-decoration: line-through;
+  font-size: 1rem;
+  margin-top: 0.2rem;
+}
+.summary-price.price-discounted {
+  color: #5ddd5d;
+}
+.summary-coupon {
+  color: #aaffaa;
+  font-size: 0.78rem;
+  margin-top: 0.15rem;
+}
+
+/* Review step coupon display */
+.review-price-original {
+  color: #666;
+  text-decoration: line-through;
+  margin-right: 0.4rem;
+  font-size: 0.9em;
+}
+.review-coupon-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  color: #5ddd5d;
+  font-size: 0.82rem;
+  font-weight: normal;
 }
 </style>

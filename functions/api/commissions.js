@@ -33,7 +33,7 @@ function escHtml(str) {
  * - Notification to the owner
  * Fails silently if resend is not configured.
  */
-async function sendEmails(env, { name, name_platform, email, commission_type, description, price, commissionId, discord, gallery_agreed }) {
+async function sendEmails(env, { name, name_platform, email, commission_type, description, price, commissionId, discord, gallery_agreed, originalPrice, discountApplied }) {
     try {
         if (!env.RESEND_API_KEY) {
             console.log('RESEND_API_KEY not set — skipping email.');
@@ -112,7 +112,10 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
           </td></tr>
           <tr><td colspan="2" style="padding:0.5rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Price</div>
-            <div style="color:#aaaaff;font-weight:bold;">${price}</div>
+            ${discountApplied ? `
+            <div style="color:#888;text-decoration:line-through;font-size:0.9em;">${escHtml(originalPrice)}</div>
+            <div style="color:#5ddd5d;font-weight:bold;">${escHtml(price)} <span style="color:#aaffaa;font-size:0.85em;">(${escHtml(discountApplied)})</span></div>
+            ` : `<div style="color:#aaaaff;font-weight:bold;">${escHtml(price)}</div>`}
           </td></tr>
           <tr><td colspan="2" style="padding:0.5rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Description</div>
@@ -192,7 +195,10 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
           </td></tr>
           <tr><td colspan="2" style="padding:0.4rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Price</div>
-            <div style="color:#aaaaff;font-weight:bold;">${price}</div>
+            ${discountApplied ? `
+            <div style="color:#888;text-decoration:line-through;font-size:0.9em;">${escHtml(originalPrice)}</div>
+            <div style="color:#5ddd5d;font-weight:bold;">${escHtml(price)} <span style="color:#aaffaa;font-size:0.85em;">(${escHtml(discountApplied)})</span></div>
+            ` : `<div style="color:#aaaaff;font-weight:bold;">${escHtml(price)}</div>`}
           </td></tr>
           <tr><td colspan="2" style="padding:0.4rem 0;">
             <div style="color:#888;margin-bottom:0.3rem;">Gallery Consent</div>
@@ -362,6 +368,7 @@ export async function onRequestPost({ request, env }) {
         const website = formData.get('website');
         const estimated_price = formData.get('estimated_price') || null;
         const gallery_agreed = formData.get('gallery_agreed') === 'yes' ? 'yes' : 'no';
+        const coupon_code_raw = (formData.get('coupon_code') || '').trim().toUpperCase();
 
         // --- Honeypot check ---
         if (website) {
@@ -398,8 +405,41 @@ export async function onRequestPost({ request, env }) {
             return new Response(JSON.stringify({ error: 'Description must be 2000 characters or fewer.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
         }
 
-        // --- Use price sent from the frontend ---
-        const price = estimated_price || 'Custom';
+        // --- Validate and apply coupon (if provided) ---
+        let appliedCoupon = null;
+        let price = estimated_price || 'Custom';
+        let originalPrice = price;
+        let discountApplied = null;
+        let coupon_code = null;
+
+        if (coupon_code_raw) {
+            const coupon = await env.DB.prepare(
+                'SELECT * FROM Coupons WHERE code = ? AND active = 1'
+            ).bind(coupon_code_raw).first();
+
+            const isExpired = coupon?.expires_at && new Date(coupon.expires_at) < new Date();
+            const isExhausted = coupon?.max_uses !== null && coupon?.uses_count >= coupon?.max_uses;
+
+            if (coupon && !isExpired && !isExhausted) {
+                appliedCoupon = coupon;
+                coupon_code = coupon.code;
+
+                if (coupon.discount_type === 'free') {
+                    discountApplied = `Free Service (${coupon.code})`;
+                    price = '$0';
+                } else if (coupon.discount_type === 'percentage') {
+                    discountApplied = `${coupon.discount_value}% off (${coupon.code})`;
+                    const baseNum = parseInt((estimated_price || '0').replace(/[^0-9]/g, ''), 10) || 0;
+                    const discounted = Math.max(0, Math.round(baseNum * (1 - coupon.discount_value / 100)));
+                    price = `$${discounted}`;
+                } else if (coupon.discount_type === 'amount') {
+                    discountApplied = `$${coupon.discount_value} off (${coupon.code})`;
+                    const baseNum = parseInt((estimated_price || '0').replace(/[^0-9]/g, ''), 10) || 0;
+                    const discounted = Math.max(0, baseNum - coupon.discount_value);
+                    price = `$${discounted}`;
+                }
+            }
+        }
 
         // --- Find the lowest available ID (fill gaps before extending) ---
         const nextIdRow = await env.DB.prepare(`
@@ -416,8 +456,8 @@ export async function onRequestPost({ request, env }) {
 
         // --- Insert into D1 with the chosen ID ---
         await env.DB.prepare(
-            `INSERT INTO Commissions (id, name, name_platform, email, discord, commission_type, commission_style, description, reference_urls, budget, gallery_agreed, ip_address)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO Commissions (id, name, name_platform, email, discord, commission_type, commission_style, description, reference_urls, budget, gallery_agreed, ip_address, coupon_code, discount_applied)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
             commissionId,
             name,
@@ -428,9 +468,11 @@ export async function onRequestPost({ request, env }) {
             commission_style,
             description,
             null,   // images uploaded next, keyed by this ID
-            price,  // store price in budget column
+            price,  // store discounted price in budget column
             gallery_agreed,
-            ip
+            ip,
+            coupon_code,
+            discountApplied
         ).run();
 
         // --- Upload reference images to R2 under commissions/{id}/ ---
@@ -464,9 +506,24 @@ export async function onRequestPost({ request, env }) {
         // --- Increment rate limit counter (1 hour TTL) ---
         await env.RATE_LIMITS.put(rateLimitKey, (submissions + 1).toString(), { expirationTtl: 3600 });
 
+        // --- Record coupon redemption and increment usage count ---
+        if (appliedCoupon) {
+            try {
+                await env.DB.prepare(
+                    'INSERT INTO CouponRedemptions (coupon_id, commission_id) VALUES (?, ?)'
+                ).bind(appliedCoupon.id, commissionId).run();
+                await env.DB.prepare(
+                    'UPDATE Coupons SET uses_count = uses_count + 1 WHERE id = ?'
+                ).bind(appliedCoupon.id).run();
+            } catch (couponErr) {
+                console.error('Failed to record coupon redemption:', couponErr.message);
+            }
+        }
+
         // --- Send emails (receipt to user + notification to owner) ---
         await sendEmails(env, {
-            name, name_platform, email, discord, commission_type, description, price, commissionId, gallery_agreed
+            name, name_platform, email, discord, commission_type, description,
+            price, commissionId, gallery_agreed, originalPrice, discountApplied
         });
 
         return new Response(JSON.stringify({

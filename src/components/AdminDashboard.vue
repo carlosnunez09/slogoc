@@ -1,12 +1,12 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent } from 'vue';
-import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings, Heart } from '@iconoir/vue';
+import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings, Heart, Tag } from '@iconoir/vue';
 const ReviewPage = defineAsyncComponent(() => import('./ReviewPage.vue'));
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
 
-const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'donations', 'trash', 'preview', 'settings'];
+const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'donations', 'coupons', 'trash', 'preview', 'settings'];
 const _savedTab = localStorage.getItem('admin_active_tab');
 const activeTab = ref(VALID_TABS.includes(_savedTab) ? _savedTab : 'art');
 watch(activeTab, tab => localStorage.setItem('admin_active_tab', tab));
@@ -1040,6 +1040,85 @@ function fmtDonorDate(iso) {
 
 const isDev = import.meta.env.DEV;
 
+// ── Coupons state ──────────────────────────────────────────────
+const couponsList = ref([]);
+const loadingCoupons = ref(false);
+const couponsError = ref('');
+const newCoupon = ref({ code: '', discount_type: 'percentage', discount_value: '', max_uses: '', expires_at: '', notes: '' });
+const creatingCoupon = ref(false);
+const couponCreateError = ref('');
+
+async function loadCoupons() {
+  loadingCoupons.value = true;
+  couponsError.value = '';
+  try {
+    const res = await fetch('/api/coupons', {
+      headers: { 'x-admin-passcode': apiPasscode.value }
+    });
+    if (res.status === 401) { couponsError.value = 'Invalid passcode.'; return; }
+    if (res.ok) couponsList.value = await res.json();
+    else couponsError.value = 'Failed to load coupons.';
+  } catch { couponsError.value = 'Network error.'; }
+  finally { loadingCoupons.value = false; }
+}
+
+async function createCoupon() {
+  couponCreateError.value = '';
+  if (!newCoupon.value.code.trim()) { couponCreateError.value = 'Code is required.'; return; }
+  if (newCoupon.value.discount_type === 'percentage' && (!newCoupon.value.discount_value || parseFloat(newCoupon.value.discount_value) <= 0)) {
+    couponCreateError.value = 'Enter a discount value (1–100).';
+    return;
+  }
+  if (newCoupon.value.discount_type === 'amount' && (!newCoupon.value.discount_value || parseFloat(newCoupon.value.discount_value) <= 0)) {
+    couponCreateError.value = 'Enter a dollar amount to discount.';
+    return;
+  }
+  creatingCoupon.value = true;
+  try {
+    const res = await fetch('/api/coupons', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({
+        code: newCoupon.value.code.trim(),
+        discount_type: newCoupon.value.discount_type,
+        discount_value: newCoupon.value.discount_type === 'percentage' ? parseFloat(newCoupon.value.discount_value) : null,
+        max_uses: newCoupon.value.max_uses ? parseInt(newCoupon.value.max_uses, 10) : null,
+        expires_at: newCoupon.value.expires_at || null,
+        notes: newCoupon.value.notes || null
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) { couponCreateError.value = data.error || 'Failed to create coupon.'; return; }
+    newCoupon.value = { code: '', discount_type: 'percentage', discount_value: '', max_uses: '', expires_at: '', notes: '' };
+    await loadCoupons();
+  } catch { couponCreateError.value = 'Network error.'; }
+  finally { creatingCoupon.value = false; }
+}
+
+async function toggleCouponActive(coupon) {
+  await fetch(`/api/coupons?id=${coupon.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+    body: JSON.stringify({ active: coupon.active ? 0 : 1 })
+  });
+  await loadCoupons();
+}
+
+async function deleteCoupon(coupon) {
+  if (!confirm(`Delete coupon "${coupon.code}"? This cannot be undone.`)) return;
+  await fetch(`/api/coupons?id=${coupon.id}`, {
+    method: 'DELETE',
+    headers: { 'x-admin-passcode': apiPasscode.value }
+  });
+  await loadCoupons();
+}
+
+function fmtCouponExpiry(iso) {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  return d < new Date() ? `Expired ${d.toLocaleDateString()}` : d.toLocaleDateString();
+}
+
 // ── Preview tab state ─────────────────────────────────────────
 const previewData = ref({
   name: 'ExampleClient',
@@ -1241,6 +1320,11 @@ const sectionTitle = computed(() => ({
         <button class="nav-item" :class="{ active: activeTab === 'donations' }" @click="activeTab = 'donations'; loadDonations()">
           <Heart class="nav-icon" />
           <span class="nav-label">Donations</span>
+        </button>
+        <button class="nav-item" :class="{ active: activeTab === 'coupons' }" @click="activeTab = 'coupons'; loadCoupons()">
+          <Tag class="nav-icon" />
+          <span class="nav-label">Coupons</span>
+          <span v-if="couponsList.length > 0" class="nav-badge">{{ couponsList.length }}</span>
         </button>
         <button class="nav-item" :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'; loadTrashed()">
           <Trash class="nav-icon" />
@@ -1649,6 +1733,10 @@ const sectionTitle = computed(() => ({
                 <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
                 <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
                 <div class="detail-row"><span class="detail-label">Price</span><input class="price-input" v-model="c.budget" placeholder="e.g. $25" /></div>
+                <div class="detail-row" v-if="c.coupon_code">
+                  <span class="detail-label">Coupon</span>
+                  <span class="detail-value" style="color:#5ddd5d">{{ c.discount_applied }}</span>
+                </div>
                 <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
                 <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
                 <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
@@ -1762,6 +1850,10 @@ const sectionTitle = computed(() => ({
                 <div class="detail-row" v-if="c.discord"><span class="detail-label">Discord</span><span class="detail-value">{{ c.discord }}</span></div>
                 <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">{{ typeLabel(c.commission_type) }}</span></div>
                 <div class="detail-row"><span class="detail-label">Price</span><input class="price-input" v-model="c.budget" placeholder="e.g. $25" /></div>
+                <div class="detail-row" v-if="c.coupon_code">
+                  <span class="detail-label">Coupon</span>
+                  <span class="detail-value" style="color:#5ddd5d">{{ c.discount_applied }}</span>
+                </div>
                 <div class="detail-row"><span class="detail-label">Gallery Consent</span><span class="detail-value" :style="c.gallery_agreed === 'yes' ? 'color:#5ddd5d;font-weight:bold' : 'color:#ff8888;font-weight:bold'">{{ c.gallery_agreed === 'yes' ? '✅ Yes' : '❌ No' }}</span></div>
                 <div class="detail-row"><span class="detail-label">Description</span><span class="detail-value desc-value">{{ c.description }}</span></div>
                 <div class="detail-row" v-if="c.reference_urls && c.reference_urls.length > 0">
@@ -2040,6 +2132,87 @@ const sectionTitle = computed(() => ({
               </div>
             </li>
           </ul>
+        </section>
+
+      </div>
+
+      <!-- ═══ COUPONS TAB ═══════════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'coupons'" class="coupons-tab">
+
+        <!-- Create Coupon -->
+        <section class="coupons-section">
+          <h3 class="coupons-section-title">New Coupon</h3>
+          <div class="coupon-form">
+            <div class="coupon-form-row">
+              <input v-model="newCoupon.code" class="coupon-input-field" placeholder="Code (e.g. SAVE20)" maxlength="32" style="text-transform:uppercase" />
+              <select v-model="newCoupon.discount_type" class="coupon-select">
+                <option value="percentage">Percentage Off</option>
+                <option value="amount">Amount Off ($)</option>
+                <option value="free">Free Service</option>
+              </select>
+              <input
+                v-if="newCoupon.discount_type === 'percentage'"
+                v-model="newCoupon.discount_value"
+                type="number" min="1" max="100" step="1"
+                class="coupon-input-field coupon-value-input"
+                placeholder="% off (e.g. 20)"
+              />
+              <input
+                v-if="newCoupon.discount_type === 'amount'"
+                v-model="newCoupon.discount_value"
+                type="number" min="1" step="1"
+                class="coupon-input-field coupon-value-input"
+                placeholder="$ off (e.g. 10)"
+              />
+            </div>
+            <div class="coupon-form-row">
+              <input v-model="newCoupon.max_uses" type="number" min="1" class="coupon-input-field" placeholder="Max uses (leave blank = unlimited)" />
+              <input v-model="newCoupon.expires_at" type="date" class="coupon-input-field" title="Expiry date (optional)" />
+            </div>
+            <input v-model="newCoupon.notes" class="coupon-input-field" placeholder="Internal notes (optional)" />
+            <div v-if="couponCreateError" class="coupons-error">{{ couponCreateError }}</div>
+            <button class="submit-btn" :disabled="creatingCoupon" @click="createCoupon">
+              {{ creatingCoupon ? 'Creating…' : 'Create Coupon' }}
+            </button>
+          </div>
+        </section>
+
+        <!-- Coupon List -->
+        <section class="coupons-section">
+          <div class="coupons-section-header">
+            <h3 class="coupons-section-title">All Coupons</h3>
+            <button class="refresh-btn" @click="loadCoupons()" :disabled="loadingCoupons">↻ Refresh</button>
+          </div>
+          <div v-if="loadingCoupons" class="coupon-empty">Loading…</div>
+          <div v-else-if="couponsError" class="coupons-error">{{ couponsError }}</div>
+          <div v-else-if="couponsList.length === 0" class="coupon-empty">No coupons yet.</div>
+          <div v-else class="coupon-list">
+            <div v-for="c in couponsList" :key="c.id" class="coupon-card" :class="{ 'coupon-inactive': !c.active }">
+              <div class="coupon-card-header">
+                <span class="coupon-code-badge">{{ c.code }}</span>
+                <span v-if="c.active" class="coupon-status-badge active">Active</span>
+                <span v-else class="coupon-status-badge inactive">Inactive</span>
+              </div>
+              <div class="coupon-card-body">
+                <div class="coupon-meta">
+                  <span class="coupon-discount">
+                    {{ c.discount_type === 'free' ? 'Free Service' : c.discount_type === 'amount' ? `$${c.discount_value} off` : `${c.discount_value}% off` }}
+                  </span>
+                  <span class="coupon-uses">{{ c.uses_count }}{{ c.max_uses ? ` / ${c.max_uses}` : '' }} uses</span>
+                  <span class="coupon-expiry" :class="{ expired: c.expires_at && new Date(c.expires_at) < new Date() }">
+                    Expires: {{ fmtCouponExpiry(c.expires_at) }}
+                  </span>
+                </div>
+                <p v-if="c.notes" class="coupon-notes">{{ c.notes }}</p>
+              </div>
+              <div class="coupon-card-actions">
+                <button class="action-btn" @click="toggleCouponActive(c)">
+                  {{ c.active ? 'Deactivate' : 'Activate' }}
+                </button>
+                <button class="action-btn danger" @click="deleteCoupon(c)">Delete</button>
+              </div>
+            </div>
+          </div>
         </section>
 
       </div>
@@ -4052,4 +4225,164 @@ const sectionTitle = computed(() => ({
   transition: color 0.15s;
 }
 .del-btn:hover { color: #ff6666; }
+
+/* ═══ Coupons Tab ════════════════════════════════════════════════════════════ */
+.coupons-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding-bottom: 2rem;
+}
+
+.coupons-section {
+  background: var(--bg-panel);
+  border: 1px solid var(--bg-lighter);
+  border-radius: 10px;
+  padding: 1.2rem 1.5rem;
+}
+
+.coupons-section-title {
+  margin: 0 0 1rem;
+  font-size: 0.95rem;
+  color: var(--accent-light);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.coupons-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+.coupons-section-header .coupons-section-title { margin: 0; }
+
+.coupon-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.coupon-form-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.coupon-input-field {
+  background: var(--bg-lighter);
+  border: 1px solid var(--bg-lighter);
+  color: #fff;
+  padding: 0.55rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  flex: 1;
+  min-width: 120px;
+  transition: border-color 0.2s;
+}
+.coupon-input-field:focus {
+  outline: none;
+  border-color: var(--accent-light);
+}
+.coupon-value-input { max-width: 130px; }
+
+.coupon-select {
+  background: var(--bg-lighter);
+  border: 1px solid var(--bg-lighter);
+  color: #fff;
+  padding: 0.55rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  flex: 1;
+  min-width: 150px;
+}
+.coupon-select:focus { outline: none; border-color: var(--accent-light); }
+
+.coupons-error {
+  color: #ff8888;
+  font-size: 0.85rem;
+  background: #3a1a1a;
+  border: 1px solid #5a2a2a;
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+
+.coupon-empty {
+  color: #555;
+  font-size: 0.88rem;
+  text-align: center;
+  padding: 1.5rem;
+}
+
+.coupon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.coupon-card {
+  background: var(--bg-dark);
+  border: 1px solid var(--bg-lighter);
+  border-radius: 8px;
+  padding: 0.9rem 1.1rem;
+  transition: opacity 0.2s;
+}
+.coupon-card.coupon-inactive { opacity: 0.55; }
+
+.coupon-card-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.coupon-code-badge {
+  font-family: monospace;
+  font-size: 1rem;
+  font-weight: bold;
+  color: #fff;
+  letter-spacing: 0.08em;
+  background: var(--bg-lighter);
+  padding: 0.2rem 0.6rem;
+  border-radius: 4px;
+}
+
+.coupon-status-badge {
+  font-size: 0.7rem;
+  font-weight: bold;
+  padding: 0.15rem 0.55rem;
+  border-radius: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.coupon-status-badge.active { background: rgba(93,221,93,0.15); color: #5ddd5d; border: 1px solid rgba(93,221,93,0.3); }
+.coupon-status-badge.inactive { background: rgba(150,150,150,0.1); color: #888; border: 1px solid #444; }
+
+.coupon-card-body { margin-bottom: 0.75rem; }
+
+.coupon-meta {
+  display: flex;
+  gap: 1.2rem;
+  flex-wrap: wrap;
+  font-size: 0.83rem;
+}
+
+.coupon-discount { color: var(--accent-light); font-weight: bold; }
+.coupon-uses { color: #888; }
+.coupon-expiry { color: #888; }
+.coupon-expiry.expired { color: #ff8888; }
+
+.coupon-notes {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  color: #666;
+  font-style: italic;
+}
+
+.coupon-card-actions {
+  display: flex;
+  gap: 0.5rem;
+}
 </style>
