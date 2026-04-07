@@ -30,7 +30,10 @@
       "Bash(npx wrangler:*)",
       "Bash(grep:*)",
       "Bash(gh issue:*)",
-      "Bash(node:*)"
+      "Bash(node:*)",
+      "Bash(chmod +x:*)",
+      "Bash(/Users/carlosnunez/.claude/statusline.sh)",
+      "Bash(git rebase:*)"
     ]
   }
 }
