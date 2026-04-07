@@ -630,6 +630,18 @@ export async function onRequestPatch({ request, env }) {
 
         const { status, admin_notes, budget } = body;
 
+        // Read current emails_sent before building the update so we can decide
+        // whether to send an email and whether to generate a new review token.
+        const currentRow = await env.DB.prepare(
+            'SELECT emails_sent FROM Commissions WHERE id = ?'
+        ).bind(id).first();
+        if (!currentRow) {
+            return new Response(JSON.stringify({ error: 'Commission not found' }), {
+                status: 404, headers: { 'Content-Type': 'application/json' }
+            });
+        }
+        const emailsSent = JSON.parse(currentRow.emails_sent || '[]');
+
         // Build dynamic update
         const updates = [];
         const values = [];
@@ -659,17 +671,32 @@ export async function onRequestPatch({ request, env }) {
             values.push(budget || null);
         }
 
-        // Generate a one-time review token when marking finished
+        // Only generate a review token the first time 'finished' is reached —
+        // reopening and re-finishing should not produce a second review request.
         let reviewToken = null;
-        if (status === 'finished') {
+        if (status === 'finished' && !emailsSent.includes('finished')) {
             reviewToken = crypto.randomUUID();
             updates.push('review_token = ?');
             values.push(reviewToken);
         }
 
         // Record the finished timestamp when commission is completed
-        if ((status === 'finished' || status === 'completed') ) {
+        if (status === 'finished' || status === 'completed') {
             updates.push("finished_at = datetime('now')");
+        }
+
+        // Decide whether to send an email for this status transition.
+        // STATUS_SUBJECT is defined above — statuses not in it (e.g. w_* waiting
+        // stages, pending) never trigger emails.
+        const shouldEmail = status !== undefined &&
+            STATUS_SUBJECT[status] !== undefined &&
+            !emailsSent.includes(status);
+
+        if (shouldEmail) {
+            // Record this status so re-advancing after a reopen doesn't resend.
+            const updatedEmailsSent = [...emailsSent, status];
+            updates.push('emails_sent = ?');
+            values.push(JSON.stringify(updatedEmailsSent));
         }
 
         if (updates.length === 0) {
@@ -693,8 +720,8 @@ export async function onRequestPatch({ request, env }) {
             });
         }
 
-        // Send threaded status update email to client if status changed
-        if (status !== undefined) {
+        // Send email only if this is the first time we're hitting this status.
+        if (shouldEmail) {
             await sendStatusUpdateEmail(env, {
                 name:            result.name,
                 email:           result.email,

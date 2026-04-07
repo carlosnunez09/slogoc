@@ -282,7 +282,6 @@ async function updateCommission(commission) {
         'x-admin-passcode': apiPasscode.value
       },
       body: JSON.stringify({
-        status: commission.status,
         admin_notes: commission.admin_notes || '',
         budget: commission.budget || ''
       })
@@ -1834,7 +1833,7 @@ const sectionTitle = computed(() => ({
                         'node-done':    pipelineStageIndex(c) > i,
                         'node-future':  pipelineStageIndex(c) < i && c.status !== stage.id,
                       }"
-                      @click="c.status = stage.id"
+                      @click.stop="quickStatus(c, stage.id)"
                       :title="stage.label"
                     >
                       <div class="node-circle">{{ stage.waiting ? 'W' : '' }}</div>
@@ -1943,7 +1942,7 @@ const sectionTitle = computed(() => ({
               <div class="admin-controls">
                 <div class="control-row">
                   <label>Stage</label>
-                  <select v-model="c.status">
+                  <select :value="c.status" @change="quickStatus(c, $event.target.value)" :disabled="savingCommission === c.id">
                     <template v-if="commissionPipeline(c)">
                       <option v-for="stage in commissionPipeline(c)" :key="stage.id" :value="stage.id">
                         {{ stage.waiting ? '⏸ Waiting' : stage.label }}
