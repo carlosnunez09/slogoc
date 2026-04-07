@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent } from 'vue';
-import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings, Heart, Tag } from '@iconoir/vue';
+import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings, Heart, Percentage } from '@iconoir/vue';
 const ReviewPage = defineAsyncComponent(() => import('./ReviewPage.vue'));
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -1322,7 +1322,7 @@ const sectionTitle = computed(() => ({
           <span class="nav-label">Donations</span>
         </button>
         <button class="nav-item" :class="{ active: activeTab === 'coupons' }" @click="activeTab = 'coupons'; loadCoupons()">
-          <Tag class="nav-icon" />
+          <Percentage class="nav-icon" />
           <span class="nav-label">Coupons</span>
           <span v-if="couponsList.length > 0" class="nav-badge">{{ couponsList.length }}</span>
         </button>

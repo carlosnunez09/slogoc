@@ -29,7 +29,8 @@
       "Bash(kill:*)",
       "Bash(npx wrangler:*)",
       "Bash(grep:*)",
-      "Bash(gh issue:*)"
+      "Bash(gh issue:*)",
+      "Bash(node:*)"
     ]
   }
 }
