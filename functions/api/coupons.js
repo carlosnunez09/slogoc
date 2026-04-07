@@ -41,7 +41,7 @@ export async function onRequestPost({ request, env }) {
         if (!auth.authorized) return auth.response;
 
         const body = await request.json();
-        const { code, discount_type, discount_value, max_uses, expires_at, notes } = body;
+        const { code, discount_type, discount_value, max_uses, expires_at, notes, locked_style, locked_size } = body;
 
         if (!code || !code.trim()) {
             return new Response(JSON.stringify({ error: 'Coupon code is required.' }), {
@@ -80,12 +80,16 @@ export async function onRequestPost({ request, env }) {
             }
         }
 
+        const VALID_STYLES = ['lineart', 'flat_color', 'full_render'];
+        const VALID_SIZES = ['bust', 'halfbody', 'fullbody'];
+        const lockedStyleVal = locked_style && VALID_STYLES.includes(locked_style) ? locked_style : null;
+        const lockedSizeVal = locked_size && VALID_SIZES.includes(locked_size) ? locked_size : null;
         const maxUsesVal = max_uses ? parseInt(max_uses, 10) : null;
         const expiresAtVal = expires_at ? expires_at : null;
 
         const result = await env.DB.prepare(`
-            INSERT INTO Coupons (code, discount_type, discount_value, max_uses, expires_at, notes)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO Coupons (code, discount_type, discount_value, max_uses, expires_at, notes, locked_style, locked_size)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING *
         `).bind(
             cleanCode,
@@ -93,7 +97,9 @@ export async function onRequestPost({ request, env }) {
             ['percentage', 'amount'].includes(discount_type) ? parseFloat(discount_value) : null,
             maxUsesVal,
             expiresAtVal,
-            notes?.trim() || null
+            notes?.trim() || null,
+            lockedStyleVal,
+            lockedSizeVal
         ).first();
 
         return new Response(JSON.stringify({ success: true, coupon: result }), {
@@ -142,6 +148,47 @@ export async function onRequestPatch({ request, env }) {
         if (body.notes !== undefined) {
             updates.push('notes = ?');
             values.push(body.notes?.trim() || null);
+        }
+        if (body.code !== undefined) {
+            const cleanCode = body.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+            if (cleanCode.length < 2 || cleanCode.length > 32) {
+                return new Response(JSON.stringify({ error: 'Code must be 2–32 alphanumeric characters.' }), {
+                    status: 400, headers: { 'Content-Type': 'application/json' }
+                });
+            }
+            updates.push('code = ?');
+            values.push(cleanCode);
+        }
+        if (body.discount_type !== undefined) {
+            if (!['percentage', 'amount', 'free'].includes(body.discount_type)) {
+                return new Response(JSON.stringify({ error: 'Invalid discount_type.' }), {
+                    status: 400, headers: { 'Content-Type': 'application/json' }
+                });
+            }
+            updates.push('discount_type = ?');
+            values.push(body.discount_type);
+        }
+        if (body.discount_value !== undefined) {
+            updates.push('discount_value = ?');
+            values.push(body.discount_value !== null && body.discount_value !== '' ? parseFloat(body.discount_value) : null);
+        }
+        if (body.max_uses !== undefined) {
+            updates.push('max_uses = ?');
+            values.push(body.max_uses !== null && body.max_uses !== '' ? parseInt(body.max_uses, 10) : null);
+        }
+        if (body.expires_at !== undefined) {
+            updates.push('expires_at = ?');
+            values.push(body.expires_at || null);
+        }
+        if (body.locked_style !== undefined) {
+            const VALID_STYLES = ['lineart', 'flat_color', 'full_render'];
+            updates.push('locked_style = ?');
+            values.push(body.locked_style && VALID_STYLES.includes(body.locked_style) ? body.locked_style : null);
+        }
+        if (body.locked_size !== undefined) {
+            const VALID_SIZES = ['bust', 'halfbody', 'fullbody'];
+            updates.push('locked_size = ?');
+            values.push(body.locked_size && VALID_SIZES.includes(body.locked_size) ? body.locked_size : null);
         }
 
         if (updates.length === 0) {

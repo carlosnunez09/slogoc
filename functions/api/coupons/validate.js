@@ -39,11 +39,16 @@ export async function onRequestPost({ request, env }) {
             });
         }
 
-        // Check expiry
-        if (coupon.expires_at && new Date(coupon.expires_at) < new Date()) {
-            return new Response(JSON.stringify({ valid: false, error: 'This coupon has expired.' }), {
-                status: 200, headers: { 'Content-Type': 'application/json' }
-            });
+        // Check expiry — compare date strings to avoid timezone issues
+        // A coupon with expires_at "2026-04-16" is valid through that entire day
+        if (coupon.expires_at) {
+            const expiryDate = coupon.expires_at.split('T')[0];
+            const today = new Date().toISOString().split('T')[0];
+            if (expiryDate < today) {
+                return new Response(JSON.stringify({ valid: false, error: 'This coupon has expired.' }), {
+                    status: 200, headers: { 'Content-Type': 'application/json' }
+                });
+            }
         }
 
         // Check usage limit
@@ -64,6 +69,8 @@ export async function onRequestPost({ request, env }) {
             code: coupon.code,
             discount_type: coupon.discount_type,
             discount_value: coupon.discount_value,
+            locked_style: coupon.locked_style || null,
+            locked_size: coupon.locked_size || null,
             description,
         }), {
             status: 200,

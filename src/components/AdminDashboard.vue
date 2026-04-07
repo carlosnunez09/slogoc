@@ -1044,9 +1044,13 @@ const isDev = import.meta.env.DEV;
 const couponsList = ref([]);
 const loadingCoupons = ref(false);
 const couponsError = ref('');
-const newCoupon = ref({ code: '', discount_type: 'percentage', discount_value: '', max_uses: '', expires_at: '', notes: '' });
+const newCoupon = ref({ code: '', discount_type: 'percentage', discount_value: '', max_uses: '', expires_at: '', notes: '', locked_style: '', locked_size: '' });
 const creatingCoupon = ref(false);
 const couponCreateError = ref('');
+const editingCouponId = ref(null);
+const editCouponData = ref({});
+const savingCoupon = ref(false);
+const couponEditError = ref('');
 
 async function loadCoupons() {
   loadingCoupons.value = true;
@@ -1081,15 +1085,17 @@ async function createCoupon() {
       body: JSON.stringify({
         code: newCoupon.value.code.trim(),
         discount_type: newCoupon.value.discount_type,
-        discount_value: newCoupon.value.discount_type === 'percentage' ? parseFloat(newCoupon.value.discount_value) : null,
+        discount_value: ['percentage', 'amount'].includes(newCoupon.value.discount_type) ? parseFloat(newCoupon.value.discount_value) : null,
         max_uses: newCoupon.value.max_uses ? parseInt(newCoupon.value.max_uses, 10) : null,
         expires_at: newCoupon.value.expires_at || null,
-        notes: newCoupon.value.notes || null
+        notes: newCoupon.value.notes || null,
+        locked_style: newCoupon.value.locked_style || null,
+        locked_size: newCoupon.value.locked_size || null
       })
     });
     const data = await res.json();
     if (!res.ok) { couponCreateError.value = data.error || 'Failed to create coupon.'; return; }
-    newCoupon.value = { code: '', discount_type: 'percentage', discount_value: '', max_uses: '', expires_at: '', notes: '' };
+    newCoupon.value = { code: '', discount_type: 'percentage', discount_value: '', max_uses: '', expires_at: '', notes: '', locked_style: '', locked_size: '' };
     await loadCoupons();
   } catch { couponCreateError.value = 'Network error.'; }
   finally { creatingCoupon.value = false; }
@@ -1113,10 +1119,69 @@ async function deleteCoupon(coupon) {
   await loadCoupons();
 }
 
+function startEditCoupon(c) {
+  editingCouponId.value = c.id;
+  editCouponData.value = {
+    code: c.code,
+    discount_type: c.discount_type,
+    discount_value: c.discount_value ?? '',
+    max_uses: c.max_uses ?? '',
+    expires_at: c.expires_at ?? '',
+    notes: c.notes ?? '',
+    locked_style: c.locked_style ?? '',
+    locked_size: c.locked_size ?? '',
+  };
+  couponEditError.value = '';
+}
+
+function cancelEditCoupon() {
+  editingCouponId.value = null;
+  editCouponData.value = {};
+  couponEditError.value = '';
+}
+
+async function saveEditCoupon(couponId) {
+  couponEditError.value = '';
+  savingCoupon.value = true;
+  try {
+    const res = await fetch(`/api/coupons?id=${couponId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({
+        code: editCouponData.value.code,
+        discount_type: editCouponData.value.discount_type,
+        discount_value: ['percentage', 'amount'].includes(editCouponData.value.discount_type) ? editCouponData.value.discount_value : null,
+        max_uses: editCouponData.value.max_uses !== '' ? editCouponData.value.max_uses : null,
+        expires_at: editCouponData.value.expires_at || null,
+        notes: editCouponData.value.notes || null,
+        locked_style: editCouponData.value.locked_style || null,
+        locked_size: editCouponData.value.locked_size || null,
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) { couponEditError.value = data.error || 'Failed to save.'; return; }
+    editingCouponId.value = null;
+    await loadCoupons();
+  } catch { couponEditError.value = 'Network error.'; }
+  finally { savingCoupon.value = false; }
+}
+
+function parseCouponDate(iso) {
+  if (!iso) return null;
+  const [y, m, d] = iso.split('T')[0].split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function isCouponExpired(iso) {
+  if (!iso) return false;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return parseCouponDate(iso) < today;
+}
+
 function fmtCouponExpiry(iso) {
   if (!iso) return 'Never';
-  const d = new Date(iso);
-  return d < new Date() ? `Expired ${d.toLocaleDateString()}` : d.toLocaleDateString();
+  const d = parseCouponDate(iso);
+  return isCouponExpired(iso) ? `Expired ${d.toLocaleDateString()}` : d.toLocaleDateString();
 }
 
 // ── Preview tab state ─────────────────────────────────────────
@@ -2169,6 +2234,20 @@ const sectionTitle = computed(() => ({
               <input v-model="newCoupon.max_uses" type="number" min="1" class="coupon-input-field" placeholder="Max uses (leave blank = unlimited)" />
               <input v-model="newCoupon.expires_at" type="date" class="coupon-input-field" title="Expiry date (optional)" />
             </div>
+            <div class="coupon-form-row">
+              <select v-model="newCoupon.locked_style" class="coupon-select" title="Lock to commission style (optional)">
+                <option value="">Any Style</option>
+                <option value="lineart">Lineart only</option>
+                <option value="flat_color">Flat Color only</option>
+                <option value="full_render">Full Render only</option>
+              </select>
+              <select v-model="newCoupon.locked_size" class="coupon-select" title="Lock to commission size (optional)">
+                <option value="">Any Size</option>
+                <option value="bust">Bust only</option>
+                <option value="halfbody">Halfbody only</option>
+                <option value="fullbody">Fullbody only</option>
+              </select>
+            </div>
             <input v-model="newCoupon.notes" class="coupon-input-field" placeholder="Internal notes (optional)" />
             <div v-if="couponCreateError" class="coupons-error">{{ couponCreateError }}</div>
             <button class="submit-btn" :disabled="creatingCoupon" @click="createCoupon">
@@ -2188,29 +2267,90 @@ const sectionTitle = computed(() => ({
           <div v-else-if="couponsList.length === 0" class="coupon-empty">No coupons yet.</div>
           <div v-else class="coupon-list">
             <div v-for="c in couponsList" :key="c.id" class="coupon-card" :class="{ 'coupon-inactive': !c.active }">
-              <div class="coupon-card-header">
-                <span class="coupon-code-badge">{{ c.code }}</span>
-                <span v-if="c.active" class="coupon-status-badge active">Active</span>
-                <span v-else class="coupon-status-badge inactive">Inactive</span>
-              </div>
-              <div class="coupon-card-body">
-                <div class="coupon-meta">
-                  <span class="coupon-discount">
-                    {{ c.discount_type === 'free' ? 'Free Service' : c.discount_type === 'amount' ? `$${c.discount_value} off` : `${c.discount_value}% off` }}
-                  </span>
-                  <span class="coupon-uses">{{ c.uses_count }}{{ c.max_uses ? ` / ${c.max_uses}` : '' }} uses</span>
-                  <span class="coupon-expiry" :class="{ expired: c.expires_at && new Date(c.expires_at) < new Date() }">
-                    Expires: {{ fmtCouponExpiry(c.expires_at) }}
-                  </span>
+              <!-- View mode -->
+              <template v-if="editingCouponId !== c.id">
+                <div class="coupon-card-header">
+                  <span class="coupon-code-badge">{{ c.code }}</span>
+                  <span v-if="c.active" class="coupon-status-badge active">Active</span>
+                  <span v-else class="coupon-status-badge inactive">Inactive</span>
                 </div>
-                <p v-if="c.notes" class="coupon-notes">{{ c.notes }}</p>
-              </div>
-              <div class="coupon-card-actions">
-                <button class="action-btn" @click="toggleCouponActive(c)">
-                  {{ c.active ? 'Deactivate' : 'Activate' }}
-                </button>
-                <button class="action-btn danger" @click="deleteCoupon(c)">Delete</button>
-              </div>
+                <div class="coupon-card-body">
+                  <div class="coupon-meta">
+                    <span class="coupon-discount">
+                      {{ c.discount_type === 'free' ? 'Free Service' : c.discount_type === 'amount' ? `$${c.discount_value} off` : `${c.discount_value}% off` }}
+                    </span>
+                    <span v-if="c.locked_style || c.locked_size" class="coupon-locked-type">
+                      Locked: {{ [c.locked_style, c.locked_size].filter(Boolean).map(v => v.replace('_', ' ')).join(' / ') }}
+                    </span>
+                    <span class="coupon-uses">{{ c.uses_count }}{{ c.max_uses ? ` / ${c.max_uses}` : '' }} uses</span>
+                    <span class="coupon-expiry" :class="{ expired: isCouponExpired(c.expires_at) }">
+                      Expires: {{ fmtCouponExpiry(c.expires_at) }}
+                    </span>
+                  </div>
+                  <p v-if="c.notes" class="coupon-notes">{{ c.notes }}</p>
+                </div>
+                <div class="coupon-card-actions">
+                  <button class="action-btn" @click="startEditCoupon(c)">Edit</button>
+                  <button class="action-btn" @click="toggleCouponActive(c)">
+                    {{ c.active ? 'Deactivate' : 'Activate' }}
+                  </button>
+                  <button class="action-btn danger" @click="deleteCoupon(c)">Delete</button>
+                </div>
+              </template>
+
+              <!-- Edit mode -->
+              <template v-else>
+                <div class="coupon-edit-form">
+                  <div class="coupon-form-row">
+                    <input v-model="editCouponData.code" class="coupon-input-field" placeholder="Code" maxlength="32" style="text-transform:uppercase" />
+                    <select v-model="editCouponData.discount_type" class="coupon-select">
+                      <option value="percentage">Percentage Off</option>
+                      <option value="amount">Amount Off ($)</option>
+                      <option value="free">Free Service</option>
+                    </select>
+                    <input
+                      v-if="editCouponData.discount_type === 'percentage'"
+                      v-model="editCouponData.discount_value"
+                      type="number" min="1" max="100" step="1"
+                      class="coupon-input-field coupon-value-input"
+                      placeholder="% off"
+                    />
+                    <input
+                      v-if="editCouponData.discount_type === 'amount'"
+                      v-model="editCouponData.discount_value"
+                      type="number" min="1" step="1"
+                      class="coupon-input-field coupon-value-input"
+                      placeholder="$ off"
+                    />
+                  </div>
+                  <div class="coupon-form-row">
+                    <input v-model="editCouponData.max_uses" type="number" min="1" class="coupon-input-field" placeholder="Max uses (blank = unlimited)" />
+                    <input v-model="editCouponData.expires_at" type="date" class="coupon-input-field" />
+                  </div>
+                  <div class="coupon-form-row">
+                    <select v-model="editCouponData.locked_style" class="coupon-select">
+                      <option value="">Any Style</option>
+                      <option value="lineart">Lineart only</option>
+                      <option value="flat_color">Flat Color only</option>
+                      <option value="full_render">Full Render only</option>
+                    </select>
+                    <select v-model="editCouponData.locked_size" class="coupon-select">
+                      <option value="">Any Size</option>
+                      <option value="bust">Bust only</option>
+                      <option value="halfbody">Halfbody only</option>
+                      <option value="fullbody">Fullbody only</option>
+                    </select>
+                  </div>
+                  <input v-model="editCouponData.notes" class="coupon-input-field" placeholder="Internal notes (optional)" />
+                  <div v-if="couponEditError" class="coupons-error">{{ couponEditError }}</div>
+                  <div class="coupon-card-actions">
+                    <button class="action-btn" :disabled="savingCoupon" @click="saveEditCoupon(c.id)">
+                      {{ savingCoupon ? 'Saving…' : 'Save' }}
+                    </button>
+                    <button class="action-btn" @click="cancelEditCoupon">Cancel</button>
+                  </div>
+                </div>
+              </template>
             </div>
           </div>
         </section>
@@ -4383,6 +4523,23 @@ const sectionTitle = computed(() => ({
 
 .coupon-card-actions {
   display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.coupon-locked-type {
+  font-size: 0.78rem;
+  color: #a98eff;
+  background: rgba(169,142,255,0.1);
+  border: 1px solid rgba(169,142,255,0.25);
+  border-radius: 4px;
+  padding: 1px 6px;
+  text-transform: capitalize;
+}
+
+.coupon-edit-form {
+  display: flex;
+  flex-direction: column;
   gap: 0.5rem;
 }
 </style>

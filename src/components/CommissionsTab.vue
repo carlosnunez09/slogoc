@@ -301,6 +301,9 @@ async function validateCoupon() {
     if (data.valid) {
       appliedCoupon.value = data;
       couponError.value = '';
+      // Lock commission type fields if coupon requires specific style/size
+      if (data.locked_style) form.value.commission_style = data.locked_style;
+      if (data.locked_size) form.value.commission_size = data.locked_size;
     } else {
       couponError.value = data.error || 'Invalid coupon code.';
     }
@@ -526,8 +529,10 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
           </div>
 
           <div class="form-field">
-            <label for="comm-style">Commission Type <span class="required">*</span></label>
-            <select id="comm-style" v-model="form.commission_style" :class="{ 'input-error': validationErrors.commission_style }">
+            <label for="comm-style">Commission Type <span class="required">*</span>
+              <span v-if="appliedCoupon?.locked_style" class="coupon-lock-badge">🏷 Locked by coupon</span>
+            </label>
+            <select id="comm-style" v-model="form.commission_style" :class="{ 'input-error': validationErrors.commission_style }" :disabled="!!appliedCoupon?.locked_style">
               <option value="" disabled>Select a type…</option>
               <option v-for="s in commissionStyles" :key="s.value" :value="s.value">{{ s.label }}</option>
             </select>
@@ -535,8 +540,10 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
           </div>
 
           <div class="form-field">
-            <label for="comm-size">Size <span class="required">*</span></label>
-            <select id="comm-size" v-model="form.commission_size" :class="{ 'input-error': validationErrors.commission_size }">
+            <label for="comm-size">Size <span class="required">*</span>
+              <span v-if="appliedCoupon?.locked_size" class="coupon-lock-badge">🏷 Locked by coupon</span>
+            </label>
+            <select id="comm-size" v-model="form.commission_size" :class="{ 'input-error': validationErrors.commission_size }" :disabled="!!appliedCoupon?.locked_size">
               <option value="" disabled>Select a size…</option>
               <option v-for="s in commissionSizes" :key="s.value" :value="s.value">{{ s.label }}</option>
             </select>
@@ -1655,6 +1662,13 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
 }
 
 /* ═══ Coupon Field ═══════════════════════════════════════════════════════════ */
+.coupon-lock-badge {
+  font-size: 0.72rem;
+  color: #a98eff;
+  font-weight: normal;
+  margin-left: 0.4rem;
+}
+
 .coupon-field label { margin-bottom: 0.35rem; }
 
 .coupon-input-row {
