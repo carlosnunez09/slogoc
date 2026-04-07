@@ -71,6 +71,7 @@ export async function onRequestPost({ request, env }) {
             discount_value: coupon.discount_value,
             locked_style: coupon.locked_style || null,
             locked_size: coupon.locked_size || null,
+            locked_background: coupon.locked_background || null,
             description,
         }), {
             status: 200,

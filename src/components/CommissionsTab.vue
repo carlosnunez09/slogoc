@@ -227,6 +227,7 @@ async function submitCommission() {
     formData.append('commission_type', `${selectedStyleLabel.value} - ${selectedSizeLabel.value} - ${selectedBackgroundLabel.value}`);
     formData.append('commission_style', form.value.commission_style);
     formData.append('commission_size', form.value.commission_size);
+    formData.append('commission_background', form.value.commission_background);
     formData.append('estimated_price', selectedPrice.value);
     if (appliedCoupon.value) formData.append('coupon_code', appliedCoupon.value.code);
     formData.append('description', form.value.description.trim());
@@ -302,9 +303,10 @@ async function validateCoupon() {
     if (data.valid) {
       appliedCoupon.value = data;
       couponError.value = '';
-      // Lock commission type fields if coupon requires specific style/size
+      // Lock commission type fields if coupon requires specific style/size/background
       if (data.locked_style) form.value.commission_style = data.locked_style;
       if (data.locked_size) form.value.commission_size = data.locked_size;
+      if (data.locked_background) form.value.commission_background = data.locked_background;
     } else {
       couponError.value = data.error || 'Invalid coupon code.';
     }
@@ -319,6 +321,7 @@ function clearCoupon() {
   // Reset any fields the coupon locked so the user starts fresh.
   if (appliedCoupon.value?.locked_style) form.value.commission_style = '';
   if (appliedCoupon.value?.locked_size) form.value.commission_size = '';
+  if (appliedCoupon.value?.locked_background) form.value.commission_background = '';
   couponInput.value = '';
   appliedCoupon.value = null;
   couponError.value = '';
@@ -556,7 +559,8 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
 
           <div class="form-field">
             <label for="comm-background">Background <span class="required">*</span></label>
-            <select id="comm-background" v-model="form.commission_background" :class="{ 'input-error': validationErrors.commission_background }">
+              <span v-if="appliedCoupon?.locked_background" class="coupon-lock-badge">🏷 Locked by coupon</span>
+            <select id="comm-background" v-model="form.commission_background" :class="{ 'input-error': validationErrors.commission_background }" :disabled="!!appliedCoupon?.locked_background">
               <option value="" disabled>Select a background…</option>
               <option v-for="b in commissionBackgrounds" :key="b.value" :value="b.value">{{ b.label }}{{ b.price > 0 ? ` (+$${b.price})` : ' (+$0)' }}</option>
             </select>

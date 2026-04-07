@@ -1067,7 +1067,7 @@ const isDev = import.meta.env.DEV;
 const couponsList = ref([]);
 const loadingCoupons = ref(false);
 const couponsError = ref('');
-const newCoupon = ref({ code: '', discount_type: 'percentage', discount_value: '', max_uses: '', expires_at: '', notes: '', locked_style: '', locked_size: '' });
+const newCoupon = ref({ code: '', discount_type: 'percentage', discount_value: '', max_uses: '', expires_at: '', notes: '', locked_style: '', locked_size: '', locked_background: '' });
 const creatingCoupon = ref(false);
 const couponCreateError = ref('');
 const editingCouponId = ref(null);
@@ -1113,12 +1113,13 @@ async function createCoupon() {
         expires_at: newCoupon.value.expires_at || null,
         notes: newCoupon.value.notes || null,
         locked_style: newCoupon.value.locked_style || null,
-        locked_size: newCoupon.value.locked_size || null
+        locked_size: newCoupon.value.locked_size || null,
+        locked_background: newCoupon.value.locked_background || null
       })
     });
     const data = await res.json();
     if (!res.ok) { couponCreateError.value = data.error || 'Failed to create coupon.'; return; }
-    newCoupon.value = { code: '', discount_type: 'percentage', discount_value: '', max_uses: '', expires_at: '', notes: '', locked_style: '', locked_size: '' };
+    newCoupon.value = { code: '', discount_type: 'percentage', discount_value: '', max_uses: '', expires_at: '', notes: '', locked_style: '', locked_size: '', locked_background: '' };
     await loadCoupons();
   } catch { couponCreateError.value = 'Network error.'; }
   finally { creatingCoupon.value = false; }
@@ -1153,6 +1154,7 @@ function startEditCoupon(c) {
     notes: c.notes ?? '',
     locked_style: c.locked_style ?? '',
     locked_size: c.locked_size ?? '',
+    locked_background: c.locked_background ?? '',
   };
   couponEditError.value = '';
 }
@@ -1179,6 +1181,7 @@ async function saveEditCoupon(couponId) {
         notes: editCouponData.value.notes || null,
         locked_style: editCouponData.value.locked_style || null,
         locked_size: editCouponData.value.locked_size || null,
+        locked_background: editCouponData.value.locked_background || null,
       })
     });
     const data = await res.json();
@@ -2270,6 +2273,12 @@ const sectionTitle = computed(() => ({
                 <option value="halfbody">Halfbody only</option>
                 <option value="fullbody">Fullbody only</option>
               </select>
+              <select v-model="newCoupon.locked_background" class="coupon-select" title="Lock to background (optional)">
+                <option value="">Any Background</option>
+                <option value="transparent">Transparent/Simple only</option>
+                <option value="flat_color">Flat Color only</option>
+                <option value="detailed">Detailed only</option>
+              </select>
             </div>
             <input v-model="newCoupon.notes" class="coupon-input-field" placeholder="Internal notes (optional)" />
             <div v-if="couponCreateError" class="coupons-error">{{ couponCreateError }}</div>
@@ -2362,6 +2371,12 @@ const sectionTitle = computed(() => ({
                       <option value="bust">Bust only</option>
                       <option value="halfbody">Halfbody only</option>
                       <option value="fullbody">Fullbody only</option>
+                    </select>
+                    <select v-model="editCouponData.locked_background" class="coupon-select">
+                      <option value="">Any Background</option>
+                      <option value="transparent">Transparent/Simple only</option>
+                      <option value="flat_color">Flat Color only</option>
+                      <option value="detailed">Detailed only</option>
                     </select>
                   </div>
                   <input v-model="editCouponData.notes" class="coupon-input-field" placeholder="Internal notes (optional)" />

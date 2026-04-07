@@ -365,6 +365,7 @@ export async function onRequestPost({ request, env }) {
         const commission_type = formData.get('commission_type');
         const commission_style = formData.get('commission_style') || null;
         const commission_size = formData.get('commission_size') || null;
+        const commission_background = formData.get('commission_background') || null;
         const description = formData.get('description');
         const website = formData.get('website');
         const estimated_price = formData.get('estimated_price') || null;
@@ -434,6 +435,12 @@ export async function onRequestPost({ request, env }) {
                 const VALID_SIZES = ['bust', 'halfbody', 'fullbody'];
                 if (coupon.locked_size && VALID_SIZES.includes(coupon.locked_size) && commission_size !== coupon.locked_size) {
                     return new Response(JSON.stringify({ error: 'This coupon is only valid for a specific commission size.' }), {
+                        status: 400, headers: { 'Content-Type': 'application/json' }
+                    });
+                }
+                const VALID_BACKGROUNDS = ['transparent', 'flat_color', 'detailed'];
+                if (coupon.locked_background && VALID_BACKGROUNDS.includes(coupon.locked_background) && commission_background !== coupon.locked_background) {
+                    return new Response(JSON.stringify({ error: 'This coupon is only valid for a specific background option.' }), {
                         status: 400, headers: { 'Content-Type': 'application/json' }
                     });
                 }

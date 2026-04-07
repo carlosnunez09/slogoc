@@ -41,7 +41,7 @@ export async function onRequestPost({ request, env }) {
         if (!auth.authorized) return auth.response;
 
         const body = await request.json();
-        const { code, discount_type, discount_value, max_uses, expires_at, notes, locked_style, locked_size } = body;
+        const { code, discount_type, discount_value, max_uses, expires_at, notes, locked_style, locked_size, locked_background } = body;
 
         if (!code || !code.trim()) {
             return new Response(JSON.stringify({ error: 'Coupon code is required.' }), {
@@ -82,14 +82,16 @@ export async function onRequestPost({ request, env }) {
 
         const VALID_STYLES = ['lineart', 'flat_color', 'full_render'];
         const VALID_SIZES = ['bust', 'halfbody', 'fullbody'];
+        const VALID_BACKGROUNDS = ['transparent', 'flat_color', 'detailed'];
         const lockedStyleVal = locked_style && VALID_STYLES.includes(locked_style) ? locked_style : null;
         const lockedSizeVal = locked_size && VALID_SIZES.includes(locked_size) ? locked_size : null;
+        const lockedBackgroundVal = locked_background && VALID_BACKGROUNDS.includes(locked_background) ? locked_background : null;
         const maxUsesVal = max_uses ? parseInt(max_uses, 10) : null;
         const expiresAtVal = expires_at ? expires_at : null;
 
         const result = await env.DB.prepare(`
-            INSERT INTO Coupons (code, discount_type, discount_value, max_uses, expires_at, notes, locked_style, locked_size)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO Coupons (code, discount_type, discount_value, max_uses, expires_at, notes, locked_style, locked_size, locked_background)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING *
         `).bind(
             cleanCode,
@@ -99,7 +101,8 @@ export async function onRequestPost({ request, env }) {
             expiresAtVal,
             notes?.trim() || null,
             lockedStyleVal,
-            lockedSizeVal
+            lockedSizeVal,
+            lockedBackgroundVal
         ).first();
 
         return new Response(JSON.stringify({ success: true, coupon: result }), {
@@ -189,6 +192,11 @@ export async function onRequestPatch({ request, env }) {
             const VALID_SIZES = ['bust', 'halfbody', 'fullbody'];
             updates.push('locked_size = ?');
             values.push(body.locked_size && VALID_SIZES.includes(body.locked_size) ? body.locked_size : null);
+        }
+        if (body.locked_background !== undefined) {
+            const VALID_BACKGROUNDS = ['transparent', 'flat_color', 'detailed'];
+            updates.push('locked_background = ?');
+            values.push(body.locked_background && VALID_BACKGROUNDS.includes(body.locked_background) ? body.locked_background : null);
         }
 
         if (updates.length === 0) {
