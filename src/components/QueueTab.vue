@@ -2,6 +2,13 @@
 import { ref, computed, onMounted } from 'vue';
 import { getPipeline, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES } from '../utils/pipelines.js';
 
+// SQLite timestamps are UTC but lack a 'Z' suffix — append it so the JS parser
+// treats them as UTC and toLocaleDateString() converts to the viewer's timezone.
+function parseUTC(ts) {
+  if (!ts) return new Date(NaN);
+  return new Date(ts.replace(' ', 'T') + (ts.includes('Z') || ts.includes('+') ? '' : 'Z'));
+}
+
 const queue = ref([]);
 const reviews = ref([]);
 const loading = ref(true);
@@ -35,7 +42,7 @@ const activeQueue = computed(() =>
 
 const finishedQueue = computed(() =>
   queue.value.filter(c => c.status === 'completed' || c.status === 'finished')
-    .sort((a, b) => new Date(b.finished_at || b.updated_at) - new Date(a.finished_at || a.updated_at))
+    .sort((a, b) => parseUTC(b.finished_at || b.updated_at) - parseUTC(a.finished_at || a.updated_at))
 );
 
 function statusColor(status) {
@@ -128,7 +135,7 @@ function stars(n) {
               <div class="queue-info-col">
                 <div class="queue-name">{{ item.name }}</div>
                 <div class="queue-type">{{ typeLabel(item.commission_type) }}</div>
-                <div class="queue-date">Submitted {{ new Date(item.created_at).toLocaleDateString() }}</div>
+                <div class="queue-date">Submitted {{ parseUTC(item.created_at).toLocaleDateString() }}</div>
                 <!-- Pipeline timeline for styled commissions -->
                 <div v-if="commissionPipeline(item)" class="queue-pipeline">
                   <template v-for="(stage, idx) in commissionPipeline(item)" :key="stage.id">
@@ -171,8 +178,8 @@ function stars(n) {
               <div class="queue-info-col">
                 <div class="queue-name">{{ item.name }}</div>
                 <div class="queue-type">{{ typeLabel(item.commission_type) }}</div>
-                <div class="queue-date">Submitted {{ new Date(item.created_at).toLocaleDateString() }}</div>
-                <div class="queue-finished-date">Date Finished: {{ new Date(item.finished_at || item.updated_at).toLocaleDateString() }}</div>
+                <div class="queue-date">Submitted {{ parseUTC(item.created_at).toLocaleDateString() }}</div>
+                <div class="queue-finished-date">Date Finished: {{ parseUTC(item.finished_at || item.updated_at).toLocaleDateString() }}</div>
                 <!-- Approved review -->
                 <div v-if="reviewsByCommission[item.id]" class="queue-review">
                   <div class="review-stars-row">

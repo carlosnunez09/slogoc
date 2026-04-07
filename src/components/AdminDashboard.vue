@@ -50,7 +50,7 @@ async function togglePin(post) {
   });
   if (res.ok) {
     post.pinned = newPinned;
-    blogList.value.sort((a, b) => b.pinned - a.pinned || new Date(b.created_at) - new Date(a.created_at));
+    blogList.value.sort((a, b) => b.pinned - a.pinned || parseUTC(b.created_at) - parseUTC(a.created_at));
   }
 }
 
@@ -776,7 +776,7 @@ const activeCommissions = computed(() =>
 const finishedCommissions = computed(() =>
   commissionsList.value
     .filter(c => FINISHED_STAGES.has(c.status) && matchesSearch(c))
-    .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
+    .sort((a, b) => parseUTC(b.updated_at) - parseUTC(a.updated_at))
 );
 
 // ─── Pending count for badge ──────────────────────────────────────────────────
@@ -1034,8 +1034,16 @@ async function simulateDonation() {
   }
 }
 
+// SQLite CURRENT_TIMESTAMP stores UTC without a 'Z' suffix. Appending 'Z' (or
+// replacing the space separator with 'T') tells the JS Date parser to treat the
+// value as UTC, so it then converts correctly to the viewer's local timezone.
+function parseUTC(ts) {
+  if (!ts) return new Date(NaN);
+  return new Date(ts.replace(' ', 'T') + (ts.includes('Z') || ts.includes('+') ? '' : 'Z'));
+}
+
 function fmtDonorDate(iso) {
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return parseUTC(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 const isDev = import.meta.env.DEV;
@@ -1701,7 +1709,7 @@ const sectionTitle = computed(() => ({
               <template v-if="editingBlogId !== post.id">
                 <div class="list-item-info">
                   <span class="list-item-title">{{ post.title }}</span>
-                  <span class="list-item-meta">ID: {{ post.id }} · {{ new Date(post.created_at).toLocaleDateString() }}</span>
+                  <span class="list-item-meta">ID: {{ post.id }} · {{ parseUTC(post.created_at).toLocaleDateString() }}</span>
                   <span class="list-item-meta content-preview">{{ post.content.slice(0, 120) }}{{ post.content.length > 120 ? '…' : '' }}</span>
                 </div>
                 <div class="item-btns">
@@ -1751,7 +1759,7 @@ const sectionTitle = computed(() => ({
                 </span>
                 <span class="commission-name">{{ c.name }}</span>
                 <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
-                <span class="commission-date">Submitted {{ new Date(c.created_at).toLocaleDateString() }}</span>
+                <span class="commission-date">Submitted {{ parseUTC(c.created_at).toLocaleDateString() }}</span>
               </div>
               <div class="commission-header-right">
                 <div class="commission-quick-actions" @click.stop>
@@ -1811,7 +1819,7 @@ const sectionTitle = computed(() => ({
                     <button class="download-all-btn" @click="downloadAll(c)">⬇ Download All</button>
                   </div>
                 </div>
-                <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
+                <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ parseUTC(c.created_at).toLocaleString() }}</span></div>
                 <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
               </div>
               <div v-if="commissionPipeline(c)" class="pipeline-block">
@@ -1892,7 +1900,7 @@ const sectionTitle = computed(() => ({
                 </span>
                 <span class="commission-name">{{ c.name }}</span>
                 <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
-                <span class="commission-date finished-date">Finished {{ new Date(c.updated_at).toLocaleDateString() }}</span>
+                <span class="commission-date finished-date">Finished {{ parseUTC(c.updated_at).toLocaleDateString() }}</span>
               </div>
               <div class="commission-header-right">
                 <div class="commission-quick-actions" @click.stop>
@@ -1928,8 +1936,8 @@ const sectionTitle = computed(() => ({
                     <button class="download-all-btn" @click="downloadAll(c)">⬇ Download All</button>
                   </div>
                 </div>
-                <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ new Date(c.created_at).toLocaleString() }}</span></div>
-                <div class="detail-row"><span class="detail-label">Finished</span><span class="detail-value" style="color:#aa66ff;font-weight:bold">{{ new Date(c.updated_at).toLocaleString() }}</span></div>
+                <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ parseUTC(c.created_at).toLocaleString() }}</span></div>
+                <div class="detail-row"><span class="detail-label">Finished</span><span class="detail-value" style="color:#aa66ff;font-weight:bold">{{ parseUTC(c.updated_at).toLocaleString() }}</span></div>
                 <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
               </div>
               <div class="admin-controls">
@@ -1985,8 +1993,8 @@ const sectionTitle = computed(() => ({
                 </span>
                 <span class="commission-name">{{ c.name }}</span>
                 <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
-                <span class="commission-date">{{ new Date(c.created_at).toLocaleDateString() }}</span>
-                <span class="trash-deleted-at">Deleted {{ new Date(c.deleted_at).toLocaleDateString() }}</span>
+                <span class="commission-date">{{ parseUTC(c.created_at).toLocaleDateString() }}</span>
+                <span class="trash-deleted-at">Deleted {{ parseUTC(c.deleted_at).toLocaleDateString() }}</span>
               </div>
               <button
                 class="restore-btn"
@@ -2014,7 +2022,7 @@ const sectionTitle = computed(() => ({
                 <span class="review-admin-stars">{{ reviewStars(r.overall_rating) }}</span>
                 <strong class="review-admin-nickname">{{ r.nickname }}</strong>
                 <span class="review-admin-commission">Commission #{{ r.commission_id }} — {{ r.client_name }}</span>
-                <span class="review-admin-date">{{ new Date(r.created_at).toLocaleDateString() }}</span>
+                <span class="review-admin-date">{{ parseUTC(r.created_at).toLocaleDateString() }}</span>
               </div>
               <div class="review-admin-actions">
                 <span

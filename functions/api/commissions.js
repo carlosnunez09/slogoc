@@ -364,6 +364,7 @@ export async function onRequestPost({ request, env }) {
         const discord = formData.get('discord');
         const commission_type = formData.get('commission_type');
         const commission_style = formData.get('commission_style') || null;
+        const commission_size = formData.get('commission_size') || null;
         const description = formData.get('description');
         const website = formData.get('website');
         const estimated_price = formData.get('estimated_price') || null;
@@ -417,10 +418,26 @@ export async function onRequestPost({ request, env }) {
                 'SELECT * FROM Coupons WHERE code = ? AND active = 1'
             ).bind(coupon_code_raw).first();
 
-            const isExpired = coupon?.expires_at && new Date(coupon.expires_at) < new Date();
+            // Use date-string comparison (UTC) so expiry is inclusive of the expiry day,
+            // matching the behaviour of the /validate endpoint.
+            const today = new Date().toISOString().split('T')[0];
+            const isExpired = coupon?.expires_at && coupon.expires_at.split('T')[0] < today;
             const isExhausted = coupon?.max_uses !== null && coupon?.uses_count >= coupon?.max_uses;
 
             if (coupon && !isExpired && !isExhausted) {
+                // Enforce locked style/size — reject if the submitted values don't match.
+                if (coupon.locked_style && commission_style !== coupon.locked_style) {
+                    return new Response(JSON.stringify({ error: 'This coupon is only valid for a specific commission style.' }), {
+                        status: 400, headers: { 'Content-Type': 'application/json' }
+                    });
+                }
+                const VALID_SIZES = ['bust', 'halfbody', 'fullbody'];
+                if (coupon.locked_size && VALID_SIZES.includes(coupon.locked_size) && commission_size !== coupon.locked_size) {
+                    return new Response(JSON.stringify({ error: 'This coupon is only valid for a specific commission size.' }), {
+                        status: 400, headers: { 'Content-Type': 'application/json' }
+                    });
+                }
+
                 appliedCoupon = coupon;
                 coupon_code = coupon.code;
 
@@ -441,25 +458,11 @@ export async function onRequestPost({ request, env }) {
             }
         }
 
-        // --- Find the lowest available ID (fill gaps before extending) ---
-        const nextIdRow = await env.DB.prepare(`
-            SELECT CASE
-                WHEN NOT EXISTS (SELECT 1 FROM Commissions WHERE id = 1) THEN 1
-                ELSE (
-                    SELECT MIN(c1.id + 1)
-                    FROM Commissions c1
-                    WHERE NOT EXISTS (SELECT 1 FROM Commissions c2 WHERE c2.id = c1.id + 1)
-                )
-            END AS next_id
-        `).first();
-        const commissionId = nextIdRow?.next_id ?? 1;
-
-        // --- Insert into D1 with the chosen ID ---
-        await env.DB.prepare(
-            `INSERT INTO Commissions (id, name, name_platform, email, discord, commission_type, commission_style, description, reference_urls, budget, gallery_agreed, ip_address, coupon_code, discount_applied)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        // --- Insert — let AUTOINCREMENT assign the ID atomically ---
+        const insertResult = await env.DB.prepare(
+            `INSERT INTO Commissions (name, name_platform, email, discord, commission_type, commission_style, description, reference_urls, budget, gallery_agreed, ip_address, coupon_code, discount_applied)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
         ).bind(
-            commissionId,
             name,
             name_platform || null,
             email,
@@ -473,7 +476,8 @@ export async function onRequestPost({ request, env }) {
             ip,
             coupon_code,
             discountApplied
-        ).run();
+        ).first();
+        const commissionId = insertResult.id;
 
         // --- Upload reference images to R2 under commissions/{id}/ ---
         const referenceKeys = [];

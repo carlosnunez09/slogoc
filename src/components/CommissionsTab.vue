@@ -226,6 +226,7 @@ async function submitCommission() {
     formData.append('email', form.value.email.trim());
     formData.append('commission_type', `${selectedStyleLabel.value} - ${selectedSizeLabel.value} - ${selectedBackgroundLabel.value}`);
     formData.append('commission_style', form.value.commission_style);
+    formData.append('commission_size', form.value.commission_size);
     formData.append('estimated_price', selectedPrice.value);
     if (appliedCoupon.value) formData.append('coupon_code', appliedCoupon.value.code);
     formData.append('description', form.value.description.trim());
@@ -315,6 +316,9 @@ async function validateCoupon() {
 }
 
 function clearCoupon() {
+  // Reset any fields the coupon locked so the user starts fresh.
+  if (appliedCoupon.value?.locked_style) form.value.commission_style = '';
+  if (appliedCoupon.value?.locked_size) form.value.commission_size = '';
   couponInput.value = '';
   appliedCoupon.value = null;
   couponError.value = '';
