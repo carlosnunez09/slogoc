@@ -9,7 +9,24 @@ import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGE
 const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'donations', 'coupons', 'trash', 'preview', 'settings'];
 const _savedTab = localStorage.getItem('admin_active_tab');
 const activeTab = ref(VALID_TABS.includes(_savedTab) ? _savedTab : 'art');
-watch(activeTab, tab => localStorage.setItem('admin_active_tab', tab));
+
+// Load the right data whenever the active tab changes, and persist the choice.
+// This replaces the per-button inline loadX() calls and ensures the correct
+// data is fetched on initial load (including after a page refresh).
+function loadTab(tab) {
+  switch (tab) {
+    case 'art':                   loadArtList();     break;
+    case 'blog':                  loadBlogList();    break;
+    case 'commissions':
+    case 'finished':              loadCommissions(); break;
+    case 'reviews':               loadReviews();     break;
+    case 'donations':             loadDonations();   break;
+    case 'coupons':               loadCoupons();     break;
+    case 'trash':                 loadTrashed();     break;
+    // 'preview' and 'settings' have no async data to load
+  }
+}
+watch(activeTab, tab => { localStorage.setItem('admin_active_tab', tab); loadTab(tab); });
 
 document.title = 'Slogoc | Admin';
 onUnmounted(() => { document.title = 'Slogoc | Portfolio'; });
@@ -338,8 +355,7 @@ async function loadWatermarkImage() {
 }
 
 onMounted(() => {
-  loadArtList();
-  loadBlogList();
+  loadTab(activeTab.value);
   loadWatermarkImage();
 });
 
@@ -1374,31 +1390,31 @@ const sectionTitle = computed(() => ({
           <span class="nav-label">Blog</span>
           <span v-if="blogList.length" class="nav-badge">{{ blogList.length }}</span>
         </button>
-        <button class="nav-item" :class="{ active: activeTab === 'commissions' }" @click="activeTab = 'commissions'; loadCommissions()">
+        <button class="nav-item" :class="{ active: activeTab === 'commissions' }" @click="activeTab = 'commissions'">
           <Mail class="nav-icon" />
           <span class="nav-label">Commissions</span>
           <span v-if="pendingCount > 0" class="nav-badge urgent">{{ pendingCount }}</span>
         </button>
-        <button class="nav-item" :class="{ active: activeTab === 'finished' }" @click="activeTab = 'finished'; loadCommissions()">
+        <button class="nav-item" :class="{ active: activeTab === 'finished' }" @click="activeTab = 'finished'">
           <CheckCircle class="nav-icon" />
           <span class="nav-label">Finished</span>
           <span v-if="finishedCommissions.length > 0" class="nav-badge">{{ finishedCommissions.length }}</span>
         </button>
-        <button class="nav-item" :class="{ active: activeTab === 'reviews' }" @click="activeTab = 'reviews'; loadReviews()">
+        <button class="nav-item" :class="{ active: activeTab === 'reviews' }" @click="activeTab = 'reviews'">
           <BrightStar class="nav-icon" />
           <span class="nav-label">Reviews</span>
           <span v-if="pendingReviewCount > 0" class="nav-badge urgent">{{ pendingReviewCount }}</span>
         </button>
-        <button class="nav-item" :class="{ active: activeTab === 'donations' }" @click="activeTab = 'donations'; loadDonations()">
+        <button class="nav-item" :class="{ active: activeTab === 'donations' }" @click="activeTab = 'donations'">
           <Heart class="nav-icon" />
           <span class="nav-label">Donations</span>
         </button>
-        <button class="nav-item" :class="{ active: activeTab === 'coupons' }" @click="activeTab = 'coupons'; loadCoupons()">
+        <button class="nav-item" :class="{ active: activeTab === 'coupons' }" @click="activeTab = 'coupons'">
           <Percentage class="nav-icon" />
           <span class="nav-label">Coupons</span>
           <span v-if="couponsList.length > 0" class="nav-badge">{{ couponsList.length }}</span>
         </button>
-        <button class="nav-item" :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'; loadTrashed()">
+        <button class="nav-item" :class="{ active: activeTab === 'trash' }" @click="activeTab = 'trash'">
           <Trash class="nav-icon" />
           <span class="nav-label">Trash</span>
           <span v-if="trashedList.length > 0" class="nav-badge muted">{{ trashedList.length }}</span>
