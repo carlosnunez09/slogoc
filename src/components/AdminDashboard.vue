@@ -357,6 +357,13 @@ async function loadWatermarkImage() {
 onMounted(() => {
   loadTab(activeTab.value);
   loadWatermarkImage();
+
+  // Fire-and-forget: notify Discord that admin panel was opened (IP rate-limited, 48h)
+  fetch('/api/discord-ping', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+    body: JSON.stringify({ type: 'admin_visit' }),
+  }).catch(() => {}); // silent failure
 });
 
 // ─── File staging ────────────────────────────────────────────────────────────
