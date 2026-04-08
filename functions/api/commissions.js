@@ -372,6 +372,7 @@ async function notifyDiscord(env, { commissionId, name, name_platform, email, co
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+                content: '@everyone',
                 embeds: [{
                     title: `New Commission #${commissionId}`,
                     color: 0x7c3aed,
