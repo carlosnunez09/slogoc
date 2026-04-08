@@ -61,6 +61,22 @@ function run(cmd) {
     return r;
 }
 
+function extractCreatedTables(sql) {
+    const names = [];
+    const seen = new Set();
+    const re = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([A-Za-z_][\w$]*))/gi;
+
+    let match;
+    while ((match = re.exec(sql)) !== null) {
+        const name = match[1] || match[2] || match[3] || match[4];
+        if (!name || name.startsWith('sqlite_') || seen.has(name)) continue;
+        seen.add(name);
+        names.push(name);
+    }
+
+    return names;
+}
+
 // ── S3 SigV4 helpers ──────────────────────────────────────────────────────────
 
 function hmac(key, data) {
@@ -156,11 +172,19 @@ async function pullD1() {
         return;
     }
 
-    // Drop local tables in FK-safe order so the remote schema applies cleanly
-    const drops = ['Reviews', 'Commissions', 'Artworks', 'BlogPosts'];
+    // Drop all tables defined in the export so local schema drift does not break import.
+    const exportSql = readFileSync(exportFile, 'utf8');
+    const drops = extractCreatedTables(exportSql).reverse();
+
+    if (drops.length === 0) {
+        throw new Error(`No CREATE TABLE statements found in export: ${exportFile}`);
+    }
+
+    run(`npx wrangler d1 execute ${DB_NAME} --local --command "PRAGMA foreign_keys = OFF"`);
     for (const t of drops) {
         run(`npx wrangler d1 execute ${DB_NAME} --local --command "DROP TABLE IF EXISTS ${t}"`);
     }
+    run(`npx wrangler d1 execute ${DB_NAME} --local --command "PRAGMA foreign_keys = ON"`);
 
     console.log('  Applying remote schema + data to local D1...');
     run(`npx wrangler d1 execute ${DB_NAME} --local --file="${exportFile}"`);
