@@ -1,29 +1,31 @@
-# Slogoc — Vault Index
+# Slogoc - Vault Index
 
-Artist portfolio and commission management platform at [slogoc.com](https://slogoc.com).
+Artist portfolio and commission platform for [slogoc.com](https://slogoc.com).
+
+## Start Here
+
+| Note | Description |
+|---|---|
+| [[Repository Snapshot]] | Latest upstream git snapshot, repo layout, and recent commits |
+| [[Architecture]] | Stack, routes, tabs, API surface, bindings, and integrations |
+| [[Commission System]] | Public request flow, coupons, review lifecycle, and admin workflow |
+| [[Database Schema]] | Current tables, important columns, and migration drift to watch |
+| [[Development Commands]] | NPM scripts, Wrangler commands, local DB workflow, and runtime env notes |
 
 ## Flowcharts
 
 | Note | Description |
 |---|---|
-| [[Flowcharts/Project Overview]] | Full system architecture map — start here |
-| [[Flowcharts/Commission Lifecycle Flow]] | End-to-end commission journey + pipeline stages |
+| [[Flowcharts/Project Overview]] | High-level system map |
+| [[Flowcharts/Commission Lifecycle Flow]] | End-to-end commission journey and stage transitions |
 | [[Flowcharts/Review Token Flow]] | One-time review link generation and submission |
-| [[Flowcharts/Admin Auth Flow]] | Passcode check + KV rate limiting |
-| [[Flowcharts/Image Upload & Gallery Flow]] | Artwork upload, R2 storage, gallery rendering |
-| [[Flowcharts/Data Flow & API Map]] | All API endpoints + ER diagram |
-
-## Issues
-
-| Note | Description |
-|---|---|
-| [[Issues — Open]] | All open GitHub issues by category |
+| [[Flowcharts/Admin Auth Flow]] | Passcode checks and KV-backed lockout flow |
+| [[Flowcharts/Image Upload & Gallery Flow]] | Artwork upload, watermarking, R2 storage, and gallery rendering |
+| [[Flowcharts/Data Flow & API Map]] | API endpoints, data movement, and ER diagram |
 
 ## Reference
 
 | Note | Description |
 |---|---|
-| [[Architecture]] | Stack, frontend routes, backend bindings |
-| [[Commission System]] | Pipeline stages, form fields, admin capabilities |
-| [[Database Schema]] | All tables, columns, indexes, query patterns |
-| [[Development Commands]] | Local dev, DB reset, Wrangler, build |
+| [[Issues — Open]] | Open issue snapshot kept in the vault |
+| [[Welcome]] | Minimal landing page for the vault |

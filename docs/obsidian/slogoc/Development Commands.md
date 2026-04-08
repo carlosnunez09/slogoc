@@ -1,66 +1,96 @@
 # Development Commands
 
-## Running Locally
+## NPM Scripts
+
+From `package.json`:
 
 ```bash
-# Full stack (recommended) — runs Vite + Wrangler concurrently
-npm run dev:local
-
-# Frontend only (Vite on port 5173)
+# Frontend only
 npm run dev
 
-# Backend only (Wrangler proxies to Vite on 5173)
+# Cloudflare Pages Functions proxy for the frontend dev server
 npm run dev:api
-```
 
-## Database
+# Recommended local full stack: Vite + Wrangler together
+npm run dev:local
 
-```bash
-# Initialize local D1 schema
+# Local D1 setup
 npm run dev:db:init
-
-# Load seed data
 npm run dev:db:seed
-
-# Full reset (schema + seed)
 npm run dev:db:reset
 
-# Run raw SQL against local DB
-wrangler d1 execute slogoc-db --local --command "SELECT * FROM Commissions;"
+# Utility scripts
+npm run pull:remote
+npm run gen:watermark
 
-# Run SQL against production DB
-wrangler d1 execute slogoc-db --command "SELECT * FROM Commissions;"
-```
-
-## Build & Deploy
-
-```bash
-# Production build (outputs to dist/)
+# Production bundle / local preview
 npm run build
-
-# Deploy via Cloudflare Pages (auto-deploy on push to main via GitHub Actions)
+npm run preview
 ```
 
-## Wrangler Utilities
+## Local Database Workflow
 
 ```bash
-# List R2 bucket contents
+# Initialize the local D1 schema snapshot
+npm run dev:db:init
+
+# Seed it
+npm run dev:db:seed
+
+# Reset both
+npm run dev:db:reset
+
+# Query local D1 directly
+wrangler d1 execute slogoc-db --local --command "SELECT * FROM Commissions;"
+```
+
+## Production / Shared DB Utilities
+
+```bash
+# Query the remote D1 database
+wrangler d1 execute slogoc-db --command "SELECT * FROM Commissions;"
+
+# Apply a migration file
+wrangler d1 execute slogoc-db --file migrations/relax-review-ratings.sql
+```
+
+If the target DB predates coupons or Ko-fi support, also check the supplemental migration files before assuming the schema is current.
+
+## R2 and KV Utilities
+
+```bash
+# List media objects
 wrangler r2 object list slogoc-media
 
-# Upload file to R2
+# Upload a specific object
 wrangler r2 object put slogoc-media/2025/filename.webp --file ./local-file.webp
 
-# View KV keys
+# Inspect rate-limit keys
 wrangler kv key list --binding RATE_LIMITS
 ```
 
-## Environment Variables
+## Current Runtime Expectations
 
-Local dev requires `.dev.vars` in project root:
+Do not copy secrets into notes. Keep `.dev.vars` local only.
 
+The current code expects environment variables such as:
+
+```bash
+ADMIN_PASSCODE=...
+RESEND_API_KEY=...
+KOFI_VERIFICATION_TOKEN=...
 ```
-ADMIN_PASSCODE=your-secret-here
-RESEND_API_KEY=re_xxxxxxxxxxxxx
+
+Cloudflare bindings injected by Wrangler / Pages:
+
+```bash
+DB
+MEDIA_BUCKET
+RATE_LIMITS
 ```
 
-Cloudflare bindings (`DB`, `MEDIA_BUCKET`, `RATE_LIMITS`) are auto-injected by Wrangler in both local and production.
+## Important Corrections
+
+- The current code sends mail through Resend, not MailChannels.
+- Latest upstream is moving SQL files into `migrations/` and the Obsidian vault into `docs/obsidian/slogoc/`.
+- If you are validating "latest repo state", fetch `origin/main` first before trusting local snapshots.

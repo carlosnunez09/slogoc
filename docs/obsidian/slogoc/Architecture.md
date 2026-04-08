@@ -1,112 +1,143 @@
-# Slogoc — Architecture
+# Slogoc - Architecture
 
 ## Stack
 
-| Layer          | Technology                 |
-| -------------- | -------------------------- |
-| Frontend       | Vue 3 + Vite               |
-| Hosting        | Cloudflare Pages           |
-| Backend        | Cloudflare Pages Functions |
-| Database       | Cloudflare D1 (SQLite)     |
-| Object Storage | Cloudflare R2              |
-| Rate Limiting  | Cloudflare KV              |
-| Email          | Resend API                 |
+| Layer | Technology |
+|---|---|
+| Frontend | Vue 3 + Vite |
+| Hosting | Cloudflare Pages |
+| Backend | Cloudflare Pages Functions |
+| Database | Cloudflare D1 (SQLite) |
+| Object Storage | Cloudflare R2 |
+| Rate Limiting | Cloudflare KV |
+| Email Delivery | Resend API |
+| Donations | Ko-fi webhook + D1 tracking |
 
-## Frontend (`src/`)
+## Repo Layout
 
-Single-page application. Root router mounts at `/`. Layout is a tabbed interface in `MainLayout.vue`.
+| Path | Purpose |
+|---|---|
+| `src/` | Vue SPA, public pages, admin dashboard |
+| `functions/` | Cloudflare Pages Functions API |
+| `docs/` | Project docs and the canonical in-repo Obsidian vault on upstream |
+| `migrations/` | SQL snapshots and migrations in the latest upstream layout |
+| `public/` | Static assets copied directly at build time |
+
+## Frontend
+
+The app uses Vue Router for top-level routes, but the main public site is hash-tab driven inside `MainLayout.vue`.
 
 ### Routes
 
 | Path | Component | Notes |
 |---|---|---|
-| `/` | `MainLayout.vue` | Tabs: Home, Gallery, Commissions, Queue, Contact |
-| `/admin` | `AdminDashboard.vue` | Full commission/gallery/review management |
-| `/tos` | `TosPage.vue` | Terms of Service |
-| `/review` | `ReviewPage.vue` | Commission review via one-time token |
+| `/` | `MainLayout.vue` | Public shell with hash tabs |
+| `/admin` | `AdminDashboard.vue` | Dedicated admin route |
+| `/tos` | `TosPage.vue` | Terms of service |
+| `/review` | `ReviewPage.vue` | One-time review link entry point |
+
+### Public Tabs Inside `MainLayout.vue`
+
+- `home`
+- `gallery`
+- `commissions`
+- `queue`
+- `contact`
+- `donors`
+- internal `admin` hash support still exists for owner deep links, but the dedicated route is `/admin`
 
 ### Key Components
 
-- **`AdminDashboard.vue`** (~108KB) — Manages commissions, gallery uploads, review approvals. Most complex component.
-- **`CommissionsTab.vue`** (~44KB) — Public commission request form with field validation and pipeline context.
-- **`QueueTab.vue`** — Public read-only view of active commissions.
-- **`GalleryTab.vue`** — Artwork grid pulling from R2 via `/api/art`.
+- `AdminDashboard.vue`: largest operational surface; art upload, blog, commissions, finished queue, reviews, donations, coupons, trash, preview, and planned settings.
+- `CommissionsTab.vue`: multi-step commission request flow, price calculation, coupon validation, review step, reference image upload.
+- `GalleryTab.vue`: searchable and tag-filtered gallery with infinite loading.
+- `QueueTab.vue`: public commission queue plus approved review display for finished items.
+- `HomeTab.vue`: donation goal widget, blog feed, and recent finished work.
+- `ReviewPage.vue`: token-based review submission form with preview mode for admin email testing.
 
-### Utils
+### Shared Utilities
 
-- **`src/utils/pipelines.js`** — Defines the three commission pipelines (Lineart, Flat Color, Full Render) and stage metadata.
-- **`src/composables/useHaptics.js`** — Haptic feedback composable for mobile interactions.
+- `src/utils/pipelines.js`: stage definitions, labels, and helper functions for pipeline-aware UI.
+- `src/composables/useHaptics.js`: vibration wrapper for supported mobile browsers.
 
----
+## Backend
 
-## Backend (`functions/api/`)
+Cloudflare injects runtime bindings via `context.env`. Most handlers use method-specific exports.
 
-Each file exports an `onRequest` handler (or method-specific `onRequestGet`, `onRequestPost`, etc.). Cloudflare injects bindings via `context.env`.
+### API Surface
 
-### API Endpoints
+| Endpoint | Methods | File | Purpose |
+|---|---|---|---|
+| `/api/art` | `GET`, `PATCH`, `DELETE` | `functions/api/art.js` | Gallery reads and admin art maintenance |
+| `/api/auth` | `POST` | `functions/api/auth.js` | Admin passcode verification helpers |
+| `/api/blog` | `GET`, `POST`, `PATCH`, `DELETE` | `functions/api/blog.js` | Announcements and pinning |
+| `/api/commissions` | `GET`, `POST`, `PATCH`, `DELETE` | `functions/api/commissions.js` | Commission intake and lifecycle |
+| `/api/contact` | `POST` | `functions/api/contact.js` | Public contact form |
+| `/api/coupons` | `GET`, `POST`, `PATCH`, `DELETE` | `functions/api/coupons.js` | Admin coupon management |
+| `/api/coupons/validate` | `POST` | `functions/api/coupons/validate.js` | Public coupon validation |
+| `/api/donations` | `GET`, `POST`, `PATCH`, `DELETE` | `functions/api/donations.js` | Public donation data plus admin goal management |
+| `/api/kofi-webhook` | `POST` | `functions/api/kofi-webhook.js` | Ko-fi donation ingestion |
+| `/api/queue` | `GET` | `functions/api/queue.js` | Public queue data |
+| `/api/reviews` | `GET`, `PATCH` | `functions/api/reviews.js` | Public approved reviews and admin moderation |
+| `/api/reviews/submit` | `POST` | `functions/api/reviews/submit.js` | One-time review submission |
+| `/api/upload` | `POST` | `functions/api/upload.js` | Admin artwork upload |
+| `/api/image/[filename]` | `GET` | `functions/api/image/[filename].js` | Direct image fetch path |
+| `/api/image/[[path]]` | `GET` | `functions/api/image/[[path]].js` | Nested image path fetch |
+| `/sitemap.xml` | `GET` | `functions/sitemap.xml.js` | SEO sitemap |
 
-| Endpoint | File | Purpose |
-|---|---|---|
-| `GET/PATCH/DELETE /api/art` | `art.js` | Artwork CRUD |
-| `POST /api/auth` | `auth.js` | Admin passcode check |
-| `GET/POST/PATCH /api/commissions` | `commissions.js` | Commission lifecycle |
-| `POST /api/contact` | `contact.js` | Contact form |
-| `GET /api/queue` | `queue.js` | Public queue view |
-| `GET/PATCH /api/reviews` | `reviews.js` | Review management |
-| `POST /api/reviews/submit` | `reviews/submit.js` | Token-based review submission |
-| `POST /api/upload` | `upload.js` | R2 image upload |
-| `GET /api/image/[[path]]` | `image/[[path]].js` | R2 image serving |
-| `GET /sitemap.xml` | `sitemap.xml.js` | SEO sitemap |
+## Data and Integrations
 
----
+### D1
 
-## Storage
+Primary tables:
 
-### D1 Database
+- `Artworks`
+- `BlogPosts`
+- `Commissions`
+- `Reviews`
+- `DonationGoals`
+- `Donations`
+- `Coupons`
+- `CouponRedemptions`
 
-**`Artworks`** — Gallery items with R2 filename, captions, and JSON tag array.
+### R2
 
-**`Commissions`** — Full commission record. Key fields:
-- `status` — pipeline stage
-- `deleted_at` — soft delete
-- `review_token` — UUID for one-time review link
-- `finished_at` — when marked finished
-
-**`Reviews`** — Client feedback linked to commissions. Has `pending`/`approved` status.
-
-**`BlogPosts`** — Rarely used. Title + content + timestamp.
-
-### R2 Bucket (`slogoc-media`)
-
-Images stored at `<year>/<filename>`. Served via `/api/image/[[path]]` with 1-year immutable cache headers and WebP fallback logic.
+- Gallery images and commission reference files
+- public art commonly stored under year-based keys
+- commission references stored under `commissions/{id}/...`
 
 ### KV (`RATE_LIMITS`)
 
-| Key Pattern | TTL | Limit |
-|---|---|---|
-| `ratelimit:<ip>` | 15 min | 5 admin attempts |
-| `contact_ratelimit:<ip>` | 1 hour | 5 submissions |
-| `review_ratelimit:<ip>` | 1 hour | 3 submissions |
+Observed keys in current code:
 
----
+- `ratelimit:<ip>` for admin passcode failures
+- `commission_ratelimit:<ip>` for commission submissions
+- `contact_ratelimit:<ip>` for contact form submissions
+- `review_ratelimit:<ip>` for review submissions
+- `coupon_validate:<ip>` for coupon validation attempts
 
-## Commission Pipeline
+### External Services
 
-Defined in `src/utils/pipelines.js`. Three pipelines share the same pending/accepted/sketching/w_sketch prefix.
+- Resend API for customer receipts, owner notifications, and status emails
+- Ko-fi webhook for donation ingestion
 
+## Pipeline Model
+
+Defined in `src/utils/pipelines.js`.
+
+```text
+Lineart:     pending -> accepted -> sketching -> w_sketch -> lining -> w_lining -> finished
+Flat Color:  pending -> accepted -> sketching -> w_sketch -> coloring -> w_coloring -> finished
+Full Render: pending -> accepted -> sketching -> w_sketch -> coloring -> w_coloring -> rendering -> w_rendering -> finished
 ```
-Lineart:      pending → accepted → sketching → w_sketch → lining → w_lining → finished
-Flat Color:   pending → accepted → sketching → w_sketch → coloring → w_coloring → finished
-Full Render:  pending → accepted → sketching → w_sketch → coloring → w_coloring → rendering → w_rendering → finished
-```
 
-`w_` prefixed stages are internal holds — no client email fired, not shown in public queue as "active work".
+`w_` stages are internal waiting states. They are still visible in admin and queue logic, but they do not trigger client-facing progress emails.
 
----
+## Security and Guardrails
 
-## Security
-
-- **Admin auth** — `x-admin-passcode` header, checked in `auth.js`. KV-backed 5-attempt / 15-min IP lockout.
-- **Review tokens** — UUID v4, one-time use, nulled after submission.
-- **Input sanitization** — HTML-escaped in email bodies. Honeypot field on contact/commission forms.
-- **Domain redirect** — `_middleware.js` redirects `*.slogoc.pages.dev` → `slogoc.com`.
+- Admin actions use the `x-admin-passcode` header.
+- Failed admin auth attempts are rate-limited in KV.
+- Review links are one-time tokens stored on the commission row and cleared after use.
+- Contact and commission forms both use honeypot fields.
+- Email bodies escape user-supplied values before rendering HTML.
+- `_middleware.js` handles canonical-host redirect behavior.
