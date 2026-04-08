@@ -33,6 +33,25 @@ onUnmounted(() => { document.title = 'Slogoc | Portfolio'; });
 const apiPasscode = ref(localStorage.getItem('admin_passcode') || '');
 watch(apiPasscode, v => localStorage.setItem('admin_passcode', v));
 
+const discordPingState = ref('idle'); // 'idle' | 'loading' | 'success' | 'error'
+
+async function pingDiscordBot() {
+  if (discordPingState.value === 'loading') return;
+  discordPingState.value = 'loading';
+  try {
+    const res = await fetch('/api/discord-ping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({ type: 'test' }),
+    });
+    const data = await res.json();
+    discordPingState.value = data.ok ? 'success' : 'error';
+  } catch {
+    discordPingState.value = 'error';
+  }
+  setTimeout(() => { discordPingState.value = 'idle'; }, 3000);
+}
+
 // ─── Art Upload State (staging queue) ─────────────────────────────────────
 const stagedFiles = ref([]); // [{ id, file, previewUrl, caption, tags, status, error }]
 const publishingAll = ref(false);
@@ -2516,6 +2535,30 @@ const sectionTitle = computed(() => ({
           </div>
         </section>
 
+        <!-- Discord -->
+        <section class="settings-section">
+          <h3 class="settings-section-title">Discord</h3>
+          <div class="settings-group">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-label">Ping Discord Bot</span>
+                <span class="settings-row-desc">Send a test ping to verify the Discord webhook is configured and working.</span>
+              </div>
+              <button
+                class="ping-btn"
+                :class="discordPingState"
+                :disabled="discordPingState === 'loading'"
+                @click="pingDiscordBot"
+              >
+                <span v-if="discordPingState === 'idle'">Ping</span>
+                <span v-else-if="discordPingState === 'loading'">Pinging…</span>
+                <span v-else-if="discordPingState === 'success'">Sent!</span>
+                <span v-else>Failed</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
       </div>
 
       </div>
@@ -4196,6 +4239,37 @@ const sectionTitle = computed(() => ({
   background: rgba(100,100,180,0.15);
   color: rgba(180,180,255,0.6);
   border: 1px solid rgba(100,100,180,0.25);
+}
+
+.ping-btn {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.3rem 0.85rem;
+  border-radius: 6px;
+  border: 1px solid rgba(124,58,237,0.4);
+  background: rgba(124,58,237,0.15);
+  color: var(--accent-light);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.ping-btn:hover:not(:disabled) {
+  background: rgba(124,58,237,0.3);
+  border-color: rgba(124,58,237,0.7);
+}
+.ping-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.ping-btn.success {
+  background: rgba(34,197,94,0.15);
+  border-color: rgba(34,197,94,0.4);
+  color: #86efac;
+}
+.ping-btn.error {
+  background: rgba(239,68,68,0.15);
+  border-color: rgba(239,68,68,0.4);
+  color: #fca5a5;
 }
 
 /* Sidebar bottom slot */
