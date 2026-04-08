@@ -28,4 +28,5 @@ Artist portfolio and commission platform for [slogoc.com](https://slogoc.com).
 | Note | Description |
 |---|---|
 | [[Issues — Open]] | Open issue snapshot kept in the vault |
+| [[Discord Webhook Alerts]] | How to set up Discord new-commission notifications via Incoming Webhooks |
 | [[Welcome]] | Minimal landing page for the vault |
