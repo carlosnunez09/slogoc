@@ -338,6 +338,55 @@ async function sendStatusUpdateEmail(env, { name, email, commissionId, status, c
 }
 
 /**
+ * POST a rich embed to the Discord Incoming Webhook configured in DISCORD_WEBHOOK_URL.
+ * No-ops silently if the env var is absent or the request fails.
+ */
+async function notifyDiscord(env, { commissionId, name, name_platform, email, commission_type, commission_style, commission_size, commission_background, description, price, coupon_code, discountApplied, refCount }) {
+    const webhookUrl = env.DISCORD_WEBHOOK_URL;
+    if (!webhookUrl) return;
+
+    const typeLabel = TYPE_LABELS[commission_type] || commission_type || '—';
+    const styleLabel = { lineart: 'Lineart', flat_color: 'Flat Color', full_render: 'Full Render' }[commission_style] || commission_style || '—';
+    const sizeLabel  = { bust: 'Bust', halfbody: 'Half Body', fullbody: 'Full Body' }[commission_size] || commission_size || '—';
+    const bgLabel    = { transparent: 'Transparent', flat_color: 'Flat Color', detailed: 'Detailed' }[commission_background] || commission_background || '—';
+
+    const fields = [
+        { name: 'Name',       value: name,                         inline: true  },
+        { name: 'Platform',   value: name_platform || '—',         inline: true  },
+        { name: 'Email',      value: email,                        inline: false },
+        { name: 'Type',       value: typeLabel,                    inline: true  },
+        { name: 'Style',      value: styleLabel,                   inline: true  },
+        { name: 'Size',       value: sizeLabel,                    inline: true  },
+        { name: 'Background', value: bgLabel,                      inline: true  },
+        { name: 'Price',      value: price || '—',                 inline: true  },
+        { name: 'References', value: refCount > 0 ? `${refCount} image${refCount !== 1 ? 's' : ''}` : 'None', inline: true },
+        { name: 'Description', value: description.length > 1024 ? description.slice(0, 1021) + '…' : description },
+    ];
+
+    if (coupon_code) {
+        fields.push({ name: 'Coupon', value: `${coupon_code}${discountApplied ? ` — ${discountApplied}` : ''}`, inline: true });
+    }
+
+    try {
+        await fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                embeds: [{
+                    title: `New Commission #${commissionId}`,
+                    color: 0x7c3aed,
+                    fields,
+                    footer: { text: 'slogoc.com/commissions' },
+                    timestamp: new Date().toISOString(),
+                }]
+            }),
+        });
+    } catch (err) {
+        console.error('[discord-webhook] failed to notify:', err);
+    }
+}
+
+/**
  * POST /api/commissions — Public (rate-limited)
  * Submit a new commission request. Accepts FormData with optional reference images.
  */
@@ -535,6 +584,15 @@ export async function onRequestPost({ request, env }) {
         await sendEmails(env, {
             name, name_platform, email, discord, commission_type, description,
             price, commissionId, gallery_agreed, originalPrice, discountApplied
+        });
+
+        // --- Notify Discord ---
+        await notifyDiscord(env, {
+            commissionId, name, name_platform, email,
+            commission_type, commission_style, commission_size, commission_background,
+            description, price, coupon_code: coupon_code_raw || null,
+            discountApplied: discountApplied || null,
+            refCount: referenceKeys.length,
         });
 
         return new Response(JSON.stringify({
