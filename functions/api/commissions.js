@@ -1,4 +1,5 @@
 import { checkAdminPasscode } from './auth';
+import { findNextCommissionIdD1 } from './commission-id.js';
 
 // ─── Pricing Map ────────────────────────────────────────────────────────────
 const PRICING = {
@@ -515,11 +516,13 @@ export async function onRequestPost({ request, env }) {
             }
         }
 
-        // --- Insert — let AUTOINCREMENT assign the ID atomically ---
-        const insertResult = await env.DB.prepare(
-            `INSERT INTO Commissions (name, name_platform, email, discord, commission_type, commission_style, description, reference_urls, budget, gallery_agreed, ip_address, coupon_code, discount_applied)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+        // --- Insert with gap-fill ID (fills lowest available gap, e.g. 4 before 5) ---
+        const commissionId = await findNextCommissionIdD1(env.DB);
+        await env.DB.prepare(
+            `INSERT INTO Commissions (id, name, name_platform, email, discord, commission_type, commission_style, description, reference_urls, budget, gallery_agreed, ip_address, coupon_code, discount_applied)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
+            commissionId,
             name,
             name_platform || null,
             email,
@@ -533,8 +536,7 @@ export async function onRequestPost({ request, env }) {
             ip,
             coupon_code,
             discountApplied
-        ).first();
-        const commissionId = insertResult.id;
+        ).run();
 
         // --- Upload reference images to R2 under commissions/{id}/ ---
         const referenceKeys = [];
