@@ -1,4 +1,4 @@
--- Drop AUTOINCREMENT from Commissions so explicit IDs can be inserted freely.
+-- Drop AUTOINCREMENT from Commissions so explicit gap-fill IDs can be inserted.
 -- SQLite requires a full table rebuild to remove AUTOINCREMENT.
 
 PRAGMA foreign_keys = OFF;
@@ -6,22 +6,26 @@ PRAGMA foreign_keys = OFF;
 CREATE TABLE Commissions_new (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
-    name_platform TEXT,
     email TEXT NOT NULL,
     discord TEXT,
     commission_type TEXT NOT NULL,
-    commission_style TEXT,
     description TEXT NOT NULL,
     reference_urls TEXT,
     budget TEXT,
     status TEXT DEFAULT 'pending',
     admin_notes TEXT,
-    gallery_agreed TEXT DEFAULT 'no',
-    coupon_code TEXT,
-    discount_applied TEXT,
     ip_address TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    gallery_agreed TEXT DEFAULT 'no',
+    name_platform TEXT,
+    deleted_at TEXT DEFAULT NULL,
+    commission_style TEXT DEFAULT NULL,
+    review_token TEXT,
+    finished_at TEXT DEFAULT NULL,
+    coupon_code TEXT,
+    discount_applied TEXT,
+    emails_sent TEXT
 );
 
 INSERT INTO Commissions_new SELECT * FROM Commissions;
