@@ -67,15 +67,23 @@ const commissionSizes = [
 ];
 
 const commissionBackgrounds = [
-  { value: 'transparent', label: 'Transparent/Simple/Photo Background', price: 0  },
-  { value: 'flat_color',  label: 'Flat Color/Blurred Detailed Background', price: 10 },
-  { value: 'detailed',    label: 'Detailed Background', price: 20 },
+  { value: 'transparent', label: 'Transparent/Simple/Photo Background' },
+  { value: 'flat_color',  label: 'Flat Color/Blurred Detailed Background' },
+  { value: 'detailed',    label: 'Detailed Background' },
 ];
 
+// Background add-on price is determined by commission style, not background type.
+// Transparent is always free; any other background costs the style-based price.
+const backgroundPriceByStyle = {
+  lineart:     0,
+  flat_color:  15,
+  full_render: 30,
+};
+
 const pricingMatrix = {
-  lineart:     { bust: '$3',  halfbody: '$5',  fullbody: '$8'  },
-  flat_color:  { bust: '$5',  halfbody: '$8',  fullbody: '$10' },
-  full_render: { bust: '$8',  halfbody: '$10', fullbody: '$15' },
+  lineart:     { bust: '$5',  halfbody: '$10', fullbody: '$15' },
+  flat_color:  { bust: '$10', halfbody: '$15', fullbody: '$20' },
+  full_render: { bust: '$15', halfbody: '$20', fullbody: '$30' },
 };
 
 // ─── Commission Form State ──────────────────────────────────────────────────
@@ -344,8 +352,8 @@ const selectedPrice = computed(() => {
   if (!form.value.commission_style || !form.value.commission_size) return '$-';
   const base = pricingMatrix[form.value.commission_style]?.[form.value.commission_size];
   if (!base) return '$-';
-  const bg = commissionBackgrounds.find(b => b.value === form.value.commission_background);
-  const bgPrice = bg ? bg.price : 0;
+  const hasBackground = form.value.commission_background && form.value.commission_background !== 'transparent';
+  const bgPrice = hasBackground ? (backgroundPriceByStyle[form.value.commission_style] ?? 0) : 0;
   const baseNum = parseInt(base.replace('$', ''));
   return `$${baseNum + bgPrice}`;
 });
@@ -405,6 +413,14 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
               }"
             >{{ pricingMatrix[style.value][size.value] }}</div>
           </template>
+          <!-- Background add-on row -->
+          <div class="pricing-size-label">Background</div>
+          <div
+            v-for="style in commissionStyles"
+            :key="style.value"
+            class="pricing-cell"
+            :class="{ 'col-active': form.commission_style === style.value }"
+          >+${{ backgroundPriceByStyle[style.value] }}</div>
         </div>
         </div>
 
@@ -562,7 +578,7 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
               <span v-if="appliedCoupon?.locked_background" class="coupon-lock-badge">🏷 Locked by coupon</span>
             <select id="comm-background" v-model="form.commission_background" :class="{ 'input-error': validationErrors.commission_background }" :disabled="!!appliedCoupon?.locked_background">
               <option value="" disabled>Select a background…</option>
-              <option v-for="b in commissionBackgrounds" :key="b.value" :value="b.value">{{ b.label }}{{ b.price > 0 ? ` (+$${b.price})` : ' (+$0)' }}</option>
+              <option v-for="b in commissionBackgrounds" :key="b.value" :value="b.value">{{ b.label }}{{ b.value !== 'transparent' && form.commission_style ? ` (+$${backgroundPriceByStyle[form.commission_style] ?? 0})` : ' (+$0)' }}</option>
             </select>
             <span v-if="validationErrors.commission_background" class="field-error">{{ validationErrors.commission_background }}</span>
           </div>
