@@ -67,18 +67,10 @@ const commissionSizes = [
 ];
 
 const commissionBackgrounds = [
-  { value: 'transparent', label: 'Transparent/Simple/Photo Background' },
-  { value: 'flat_color',  label: 'Flat Color/Blurred Detailed Background' },
-  { value: 'detailed',    label: 'Detailed Background' },
+  { value: 'transparent', label: 'Transparent/Simple/Photo Background', price: 0  },
+  { value: 'flat_color',  label: 'Flat Color/Blurred Detailed Background', price: 15 },
+  { value: 'detailed',    label: 'Detailed Background', price: 30 },
 ];
-
-// Background add-on price is determined by commission style, not background type.
-// Transparent is always free; any other background costs the style-based price.
-const backgroundPriceByStyle = {
-  lineart:     0,
-  flat_color:  15,
-  full_render: 30,
-};
 
 const pricingMatrix = {
   lineart:     { bust: '$5',  halfbody: '$10', fullbody: '$15' },
@@ -352,8 +344,8 @@ const selectedPrice = computed(() => {
   if (!form.value.commission_style || !form.value.commission_size) return '$-';
   const base = pricingMatrix[form.value.commission_style]?.[form.value.commission_size];
   if (!base) return '$-';
-  const hasBackground = form.value.commission_background && form.value.commission_background !== 'transparent';
-  const bgPrice = hasBackground ? (backgroundPriceByStyle[form.value.commission_style] ?? 0) : 0;
+  const bg = commissionBackgrounds.find(b => b.value === form.value.commission_background);
+  const bgPrice = bg ? bg.price : 0;
   const baseNum = parseInt(base.replace('$', ''));
   return `$${baseNum + bgPrice}`;
 });
@@ -413,15 +405,11 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
               }"
             >{{ pricingMatrix[style.value][size.value] }}</div>
           </template>
-          <!-- Background add-on row -->
-          <div class="pricing-size-label">Background</div>
-          <div
-            v-for="style in commissionStyles"
-            :key="style.value"
-            class="pricing-cell"
-            :class="{ 'col-active': form.commission_style === style.value }"
-          >+${{ backgroundPriceByStyle[style.value] }}</div>
         </div>
+        </div>
+        <div class="bg-pricing-note">
+          Background add-ons:
+          <span v-for="(bg, i) in commissionBackgrounds" :key="bg.value">{{ bg.label.split('/')[0] }} +${{ bg.price }}<span v-if="i < commissionBackgrounds.length - 1"> · </span></span>
         </div>
 
         <!-- Current Selection Summary -->
@@ -578,7 +566,7 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
               <span v-if="appliedCoupon?.locked_background" class="coupon-lock-badge">🏷 Locked by coupon</span>
             <select id="comm-background" v-model="form.commission_background" :class="{ 'input-error': validationErrors.commission_background }" :disabled="!!appliedCoupon?.locked_background">
               <option value="" disabled>Select a background…</option>
-              <option v-for="b in commissionBackgrounds" :key="b.value" :value="b.value">{{ b.label }}{{ b.value !== 'transparent' && form.commission_style ? ` (+$${backgroundPriceByStyle[form.commission_style] ?? 0})` : ' (+$0)' }}</option>
+              <option v-for="b in commissionBackgrounds" :key="b.value" :value="b.value">{{ b.label }} (+${{ b.price }})</option>
             </select>
             <span v-if="validationErrors.commission_background" class="field-error">{{ validationErrors.commission_background }}</span>
           </div>
@@ -831,6 +819,12 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
 .pricing-corner {
   background: rgba(0,0,0,0.2);
   padding: 0.4rem;
+}
+.bg-pricing-note {
+  font-size: 0.72rem;
+  color: #aaa;
+  margin-top: 0.4rem;
+  padding: 0 0.25rem;
 }
 
 .pricing-style-header {
