@@ -348,7 +348,7 @@ async function notifyDiscord(env, { commissionId, name, name_platform, email, co
 
     const typeLabel = TYPE_LABELS[commission_type] || commission_type || '—';
     const styleLabel = { lineart: 'Lineart', flat_color: 'Flat Color', full_render: 'Full Render' }[commission_style] || commission_style || '—';
-    const sizeLabel  = { bust: 'Bust', halfbody: 'Half Body', fullbody: 'Full Body' }[commission_size] || commission_size || '—';
+    const sizeLabel  = { bust: 'Bust', halfbody: 'Half Body', fullbody: 'Full Body', standard_ref_sheet: 'Standard Reference Sheet', custom_ref_sheet: 'Custom Reference Sheet', multiple_characters: 'Multiple Characters' }[commission_size] || commission_size || '—';
     const bgLabel    = { transparent: 'Transparent', flat_color: 'Flat Color', detailed: 'Detailed' }[commission_background] || commission_background || '—';
 
     const fields = [
@@ -483,7 +483,7 @@ export async function onRequestPost({ request, env }) {
                         status: 400, headers: { 'Content-Type': 'application/json' }
                     });
                 }
-                const VALID_SIZES = ['bust', 'halfbody', 'fullbody'];
+                const VALID_SIZES = ['bust', 'halfbody', 'fullbody', 'standard_ref_sheet', 'custom_ref_sheet', 'multiple_characters'];
                 if (coupon.locked_size && VALID_SIZES.includes(coupon.locked_size) && commission_size !== coupon.locked_size) {
                     return new Response(JSON.stringify({ error: 'This coupon is only valid for a specific commission size.' }), {
                         status: 400, headers: { 'Content-Type': 'application/json' }

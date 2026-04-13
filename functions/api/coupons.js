@@ -81,7 +81,7 @@ export async function onRequestPost({ request, env }) {
         }
 
         const VALID_STYLES = ['lineart', 'flat_color', 'full_render'];
-        const VALID_SIZES = ['bust', 'halfbody', 'fullbody'];
+        const VALID_SIZES = ['bust', 'halfbody', 'fullbody', 'standard_ref_sheet', 'custom_ref_sheet', 'multiple_characters'];
         const VALID_BACKGROUNDS = ['transparent', 'flat_color', 'detailed'];
         const lockedStyleVal = locked_style && VALID_STYLES.includes(locked_style) ? locked_style : null;
         const lockedSizeVal = locked_size && VALID_SIZES.includes(locked_size) ? locked_size : null;
@@ -189,7 +189,7 @@ export async function onRequestPatch({ request, env }) {
             values.push(body.locked_style && VALID_STYLES.includes(body.locked_style) ? body.locked_style : null);
         }
         if (body.locked_size !== undefined) {
-            const VALID_SIZES = ['bust', 'halfbody', 'fullbody'];
+            const VALID_SIZES = ['bust', 'halfbody', 'fullbody', 'standard_ref_sheet', 'custom_ref_sheet', 'multiple_characters'];
             updates.push('locked_size = ?');
             values.push(body.locked_size && VALID_SIZES.includes(body.locked_size) ? body.locked_size : null);
         }

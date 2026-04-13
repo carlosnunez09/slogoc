@@ -61,9 +61,12 @@ const commissionStyles = [
 ];
 
 const commissionSizes = [
-  { value: 'bust',     label: 'Bust'     },
-  { value: 'halfbody', label: 'Halfbody' },
-  { value: 'fullbody', label: 'Fullbody' },
+  { value: 'bust',                  label: 'Bust'                     },
+  { value: 'halfbody',              label: 'Halfbody'                  },
+  { value: 'fullbody',              label: 'Fullbody'                  },
+  { value: 'standard_ref_sheet',    label: 'Standard Reference Sheet'  },
+  { value: 'custom_ref_sheet',      label: 'Custom Reference Sheet',   tbd: true },
+  { value: 'multiple_characters',   label: 'Multiple Characters',      tbd: true },
 ];
 
 const commissionBackgrounds = [
@@ -73,9 +76,9 @@ const commissionBackgrounds = [
 ];
 
 const pricingMatrix = {
-  lineart:     { bust: '$5',  halfbody: '$10', fullbody: '$15' },
-  flat_color:  { bust: '$10', halfbody: '$15', fullbody: '$20' },
-  full_render: { bust: '$15', halfbody: '$20', fullbody: '$30' },
+  lineart:     { bust: '$5',  halfbody: '$10', fullbody: '$15', standard_ref_sheet: '$30', custom_ref_sheet: 'TBD', multiple_characters: 'TBD' },
+  flat_color:  { bust: '$10', halfbody: '$15', fullbody: '$20', standard_ref_sheet: '$45', custom_ref_sheet: 'TBD', multiple_characters: 'TBD' },
+  full_render: { bust: '$15', halfbody: '$20', fullbody: '$30', standard_ref_sheet: '$70', custom_ref_sheet: 'TBD', multiple_characters: 'TBD' },
 };
 
 // ─── Commission Form State ──────────────────────────────────────────────────
@@ -344,6 +347,7 @@ const selectedPrice = computed(() => {
   if (!form.value.commission_style || !form.value.commission_size) return '$-';
   const base = pricingMatrix[form.value.commission_style]?.[form.value.commission_size];
   if (!base) return '$-';
+  if (base === 'TBD') return 'TBD';
   const bg = commissionBackgrounds.find(b => b.value === form.value.commission_background);
   const bgPrice = bg ? bg.price : 0;
   const baseNum = parseInt(base.replace('$', ''));
@@ -351,7 +355,7 @@ const selectedPrice = computed(() => {
 });
 
 const discountedPrice = computed(() => {
-  if (!appliedCoupon.value || selectedPrice.value === '$-') return null;
+  if (!appliedCoupon.value || selectedPrice.value === '$-' || selectedPrice.value === 'TBD') return null;
   if (appliedCoupon.value.discount_type === 'free') return '$0';
   if (appliedCoupon.value.discount_type === 'percentage') {
     const baseNum = parseInt(selectedPrice.value.replace('$', ''), 10) || 0;
@@ -367,6 +371,28 @@ const discountedPrice = computed(() => {
 });
 
 const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
+
+const sizeNotes = {
+  standard_ref_sheet: {
+    lines: [
+      'Lineart: $30 · Flat Color: $45 · Full Render: $70',
+      'Includes 2 full bodies (front & back), 1 headshot/expression, up to 3 details, color palette, name + basic info/notes, simple background.',
+    ],
+  },
+  custom_ref_sheet: {
+    lines: [
+      'Price is always TBD — determined after discussing your request.',
+      'You decide what goes on your sheet; it can include more or less than what the standard package offers.',
+    ],
+  },
+  multiple_characters: {
+    lines: [
+      'Price is always TBD — use this when your commission involves more than one character.',
+    ],
+  },
+};
+
+const selectedSizeNote = computed(() => sizeNotes[form.value.commission_size] || null);
 
 // Issue #39 fix: do not reset commission_size when commission_style changes
 </script>
@@ -395,15 +421,26 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
           <!-- Size rows -->
           <template v-for="size in commissionSizes" :key="size.value">
             <div class="pricing-size-label" :class="{ 'size-active': form.commission_size === size.value }">{{ size.label }}</div>
-            <div
-              v-for="style in commissionStyles"
-              :key="style.value"
-              class="pricing-cell"
-              :class="{
-                'col-active': form.commission_style === style.value,
-                'cell-active': form.commission_style === style.value && form.commission_size === size.value
-              }"
-            >{{ pricingMatrix[style.value][size.value] }}</div>
+            <!-- TBD rows: single merged cell spanning all style columns -->
+            <template v-if="size.tbd">
+              <div
+                class="pricing-cell tbd-cell"
+                :class="{ 'cell-active': form.commission_size === size.value }"
+                :style="`grid-column: span ${commissionStyles.length}`"
+              >TBD</div>
+            </template>
+            <!-- Normal rows: one cell per style -->
+            <template v-else>
+              <div
+                v-for="style in commissionStyles"
+                :key="style.value"
+                class="pricing-cell"
+                :class="{
+                  'col-active': form.commission_style === style.value,
+                  'cell-active': form.commission_style === style.value && form.commission_size === size.value
+                }"
+              >{{ pricingMatrix[style.value][size.value] }}</div>
+            </template>
           </template>
         </div>
         </div>
@@ -559,6 +596,11 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
               <option v-for="s in commissionSizes" :key="s.value" :value="s.value">{{ s.label }}</option>
             </select>
             <span v-if="validationErrors.commission_size" class="field-error">{{ validationErrors.commission_size }}</span>
+            <Transition name="size-note-fade" mode="out-in">
+              <div v-if="selectedSizeNote" :key="form.commission_size" class="size-note">
+                <p v-for="(line, i) in selectedSizeNote.lines" :key="i">{{ line }}</p>
+              </div>
+            </Transition>
           </div>
 
           <div class="form-field">
@@ -877,6 +919,17 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
   font-weight: bold;
 }
 
+.pricing-cell.tbd-cell {
+  color: rgba(255,255,255,0.35);
+  font-style: italic;
+  letter-spacing: 0.05em;
+}
+
+.pricing-cell.tbd-cell.cell-active {
+  color: rgba(255,255,255,0.7);
+  font-style: italic;
+}
+
 .selection-summary {
   margin-top: 1rem;
   padding-top: 1rem;
@@ -1096,6 +1149,45 @@ const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
 .field-error {
   color: #ff8888;
   font-size: 0.82rem;
+}
+
+.size-note {
+  margin-top: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  background: rgba(170, 170, 255, 0.07);
+  border-left: 3px solid var(--accent-base);
+  border-radius: 0 4px 4px 0;
+}
+
+.size-note p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.6);
+  line-height: 1.45;
+}
+
+.size-note p + p {
+  margin-top: 0.3rem;
+}
+
+.size-note-fade-enter-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.size-note-fade-leave-active {
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.size-note-fade-enter-from {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+.size-note-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+.size-note-fade-enter-to,
+.size-note-fade-leave-from {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 /* ═══ Image Upload Dropzone ══════════════════════════════════════════════════ */
