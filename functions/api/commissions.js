@@ -698,10 +698,10 @@ export async function onRequestPatch({ request, env }) {
 
         const { status, admin_notes, budget } = body;
 
-        // Read current emails_sent before building the update so we can decide
-        // whether to send an email and whether to generate a new review token.
+        // Read current emails_sent, budget, and commission_type before building
+        // the update so we can snapshot the exact values sent in each email.
         const currentRow = await env.DB.prepare(
-            'SELECT emails_sent FROM Commissions WHERE id = ?'
+            'SELECT emails_sent, budget, commission_type FROM Commissions WHERE id = ?'
         ).bind(id).first();
         if (!currentRow) {
             return new Response(JSON.stringify({ error: 'Commission not found' }), {
@@ -709,6 +709,11 @@ export async function onRequestPatch({ request, env }) {
             });
         }
         const emailsSent = JSON.parse(currentRow.emails_sent || '[]');
+
+        // Support both legacy string entries ["accepted"] and new snapshot objects
+        // [{ key, sentAt, budget, commission_type }] in the same array.
+        const emailKeyOf = e => (typeof e === 'string' ? e : e.key);
+        const alreadySent = key => emailsSent.some(e => emailKeyOf(e) === key);
 
         // Build dynamic update
         const updates = [];
@@ -742,7 +747,7 @@ export async function onRequestPatch({ request, env }) {
         // Only generate a review token the first time 'finished' is reached —
         // reopening and re-finishing should not produce a second review request.
         let reviewToken = null;
-        if (status === 'finished' && !emailsSent.includes('finished')) {
+        if (status === 'finished' && !alreadySent('finished')) {
             reviewToken = crypto.randomUUID();
             updates.push('review_token = ?');
             values.push(reviewToken);
@@ -758,13 +763,22 @@ export async function onRequestPatch({ request, env }) {
         // stages, pending) never trigger emails.
         const shouldEmail = status !== undefined &&
             STATUS_SUBJECT[status] !== undefined &&
-            !emailsSent.includes(status);
+            !alreadySent(status);
 
         if (shouldEmail) {
-            // Record this status so re-advancing after a reopen doesn't resend.
-            const updatedEmailsSent = [...emailsSent, status];
+            // Snapshot the values actually sent so the admin preview always
+            // shows what the client received, even if price changes later.
+            // budget: prefer the incoming value (being set right now), fall
+            // back to what's currently stored.
+            const snapshotBudget = budget !== undefined ? budget : currentRow.budget;
+            const snapshot = {
+                key:             status,
+                sentAt:          new Date().toISOString(),
+                budget:          snapshotBudget ?? null,
+                commission_type: currentRow.commission_type,
+            };
             updates.push('emails_sent = ?');
-            values.push(JSON.stringify(updatedEmailsSent));
+            values.push(JSON.stringify([...emailsSent, snapshot]));
         }
 
         if (updates.length === 0) {

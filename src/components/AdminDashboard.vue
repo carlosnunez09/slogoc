@@ -139,6 +139,107 @@ function closeLightbox() { lightbox.value.open = false; }
 function lightboxPrev() { if (lightbox.value.index > 0) lightbox.value.index--; }
 function lightboxNext() { if (lightbox.value.index < lightbox.value.images.length - 1) lightbox.value.index++; }
 
+// ─── Email Preview State ──────────────────────────────────────────────────────
+const EMAIL_LABEL = {
+  accepted:    'Accepted',
+  sketching:   'Sketching Started',
+  lining:      'Lining Phase',
+  coloring:    'Clean Up Phase',
+  rendering:   'Rendering Phase',
+  finished:    'Complete',
+  declined:    'Declined',
+  in_progress: 'In Progress',
+  completed:   'Completed',
+};
+
+const SENT_EMAIL_SUBJECT = {
+  accepted:    'Your commission has been accepted!',
+  sketching:   'Work has started on your commission!',
+  lining:      'Your commission has moved to the lining phase!',
+  coloring:    'Your commission has moved to the clean up phase!',
+  rendering:   'Your commission is in the rendering phase!',
+  finished:    'Your commission is complete!',
+  declined:    'An update on your commission request',
+  in_progress: 'Work has started on your commission!',
+  completed:   'Your commission is complete!',
+};
+
+const SENT_EMAIL_MESSAGE = {
+  accepted:    'Great news — your commission request has been <strong style="color:#5ddd5d;">accepted</strong>! I\'ll be in touch as work progresses.',
+  sketching:   'Work has officially <strong style="color:#6699ff;">started</strong> on your commission — it\'s now in the sketching phase!',
+  lining:      'Your commission has moved to the <strong style="color:#6699ff;">lining phase</strong>!',
+  coloring:    'Your commission has moved to the <strong style="color:#66aaff;">clean up phase</strong>!',
+  rendering:   'Your commission is now in the <strong style="color:#9966ff;">rendering phase</strong>!',
+  finished:    'Your commission is <strong style="color:#aaaaff;">complete</strong>! Check your inbox — the final files will follow in a separate email.',
+  declined:    'Unfortunately I\'m unable to take on your commission request at this time. Feel free to reach out if you\'d like to discuss further.',
+  in_progress: 'Work has officially <strong style="color:#6699ff;">started</strong> on your commission! I\'ll send you progress updates along the way.',
+  completed:   'Your commission is <strong style="color:#aaaaff;">complete</strong>! Check your inbox — the final files will follow in a separate email.',
+};
+
+const sentEmailPreview = ref(null); // { commission, entry }
+
+// entry can be a legacy string key or a snapshot object { key, sentAt, budget, commission_type }
+function emailEntryKey(entry) {
+  return typeof entry === 'string' ? entry : entry.key;
+}
+
+function openSentEmailPreview(commission, entry) {
+  sentEmailPreview.value = { commission, entry };
+}
+
+function closeSentEmailPreview() {
+  sentEmailPreview.value = null;
+}
+
+function buildEmailHtml(commission, entry) {
+  const key     = emailEntryKey(entry);
+  const subject = SENT_EMAIL_SUBJECT[key] || key;
+  const message = SENT_EMAIL_MESSAGE[key] || '';
+  const name    = commission.name || 'Client';
+  const id      = commission.id;
+  // Use snapshot values when available so the preview reflects what was actually sent.
+  const type    = (typeof entry === 'object' && entry.commission_type) || commission.commission_type || '—';
+  const budget  = (typeof entry === 'object' && entry.budget != null) ? entry.budget : commission.budget;
+  const statusDisplay = ({ coloring: 'Clean Up', declined: 'Declined' })[key]
+    ?? key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+<body style="margin:0;padding:0;background:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="max-width:560px;margin:0 auto;padding:2rem;">
+    <div style="background:#2a2a2a;border:1px solid #444;border-radius:12px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#3a3a6a,#2a2a4a);padding:1.5rem 2rem;text-align:center;">
+        <h1 style="color:#fff;margin:0;font-size:1.3rem;">${subject}</h1>
+        <p style="color:#aaaaff;margin:0.5rem 0 0;font-size:0.9rem;">Reference #${id}</p>
+      </div>
+      <div style="padding:1.5rem 2rem;color:#ccc;">
+        <p style="margin:0 0 1rem;">Hi <strong style="color:#fff;">${name}</strong>,</p>
+        <p style="margin:0 0 1.5rem;">${message}</p>
+        <table style="width:100%;border-collapse:collapse;">
+          <tr><td colspan="2" style="padding:0.5rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Type</div>
+            <div style="color:#fff;">${type}</div>
+          </td></tr>
+          <tr><td colspan="2" style="padding:0.5rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Status</div>
+            <div style="color:#aaaaff;font-weight:bold;">${statusDisplay}</div>
+          </td></tr>${budget ? `
+          <tr><td colspan="2" style="padding:0.5rem 0;">
+            <div style="color:#888;margin-bottom:0.3rem;">Price</div>
+            <div style="color:#aaaaff;font-weight:bold;">${budget}</div>
+          </td></tr>` : ''}
+        </table>
+        <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #444;">
+          <p style="color:#aaaaff;font-size:0.85rem;margin:0;background:#1a1a3a;border:1px solid #3a3a6a;border-radius:6px;padding:0.6rem 0.8rem;">
+            💬 <strong style="color:#fff;">You can reply to this email</strong> — any questions/additions/cancellations etc. will come straight to me!
+          </p>
+        </div>
+      </div>
+    </div>
+    <p style="text-align:center;color:#666;font-size:0.75rem;margin-top:1rem;">Slogoc Commissions</p>
+  </div>
+</body></html>`;
+}
+
 function imageUrl(key) {
   // key = "commissions/42/0-ref.png"  →  /api/image/commissions/42/0-ref.png
   return `/api/image/${key}`;
@@ -259,8 +360,12 @@ async function loadCommissions() {
       commissionsError.value = 'Invalid passcode.';
       return;
     }
-    if (res.ok) commissionsList.value = await res.json();
-    else commissionsError.value = 'Failed to load commissions.';
+    if (res.ok) {
+      commissionsList.value = (await res.json()).map(c => ({
+        ...c,
+        emails_sent: c.emails_sent ? JSON.parse(c.emails_sent) : [],
+      }));
+    } else commissionsError.value = 'Failed to load commissions.';
   } catch { commissionsError.value = 'Network error.'; }
   finally { loadingCommissions.value = false; }
 }
@@ -1865,6 +1970,19 @@ const sectionTitle = computed(() => ({
                 </div>
                 <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ parseUTC(c.created_at).toLocaleString() }}</span></div>
                 <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
+                <div class="detail-row">
+                  <span class="detail-label">Emails Sent</span>
+                  <div v-if="c.emails_sent && c.emails_sent.length" class="sent-emails">
+                    <button
+                      v-for="entry in c.emails_sent"
+                      :key="emailEntryKey(entry)"
+                      class="email-chip"
+                      @click.stop="openSentEmailPreview(c, entry)"
+                      :title="typeof entry === 'object' && entry.sentAt ? 'Sent ' + parseUTC(entry.sentAt).toLocaleString() : 'Preview email'"
+                    >✉ {{ EMAIL_LABEL[emailEntryKey(entry)] || emailEntryKey(entry) }}</button>
+                  </div>
+                  <span v-else class="detail-value" style="color:#555">None yet</span>
+                </div>
               </div>
               <div v-if="commissionPipeline(c)" class="pipeline-block">
                 <div class="pipeline-label">Pipeline — <span style="color:var(--accent-light)">{{ styleLabel(c.commission_style) }}</span> · Click a stage to select it</div>
@@ -1983,6 +2101,19 @@ const sectionTitle = computed(() => ({
                 <div class="detail-row"><span class="detail-label">Submitted</span><span class="detail-value">{{ parseUTC(c.created_at).toLocaleString() }}</span></div>
                 <div class="detail-row"><span class="detail-label">Finished</span><span class="detail-value" style="color:#aa66ff;font-weight:bold">{{ parseUTC(c.updated_at).toLocaleString() }}</span></div>
                 <div class="detail-row" v-if="c.ip_address"><span class="detail-label">IP</span><span class="detail-value" style="color:#666">{{ c.ip_address }}</span></div>
+                <div class="detail-row">
+                  <span class="detail-label">Emails Sent</span>
+                  <div v-if="c.emails_sent && c.emails_sent.length" class="sent-emails">
+                    <button
+                      v-for="entry in c.emails_sent"
+                      :key="emailEntryKey(entry)"
+                      class="email-chip"
+                      @click.stop="openSentEmailPreview(c, entry)"
+                      :title="typeof entry === 'object' && entry.sentAt ? 'Sent ' + parseUTC(entry.sentAt).toLocaleString() : 'Preview email'"
+                    >✉ {{ EMAIL_LABEL[emailEntryKey(entry)] || emailEntryKey(entry) }}</button>
+                  </div>
+                  <span v-else class="detail-value" style="color:#555">None yet</span>
+                </div>
               </div>
               <div class="admin-controls">
                 <div class="control-row">
@@ -2576,6 +2707,34 @@ const sectionTitle = computed(() => ({
         <button @click="downloadSingle(lightbox.images[lightbox.index])" class="lightbox-download-btn">⬇ Download</button>
       </div>
       <button class="lightbox-nav lightbox-next" @click="lightboxNext" :disabled="lightbox.index === lightbox.images.length - 1">›</button>
+    </div>
+  </Teleport>
+
+  <!-- ═══ EMAIL PREVIEW MODAL ══════════════════════════════════════════════ -->
+  <Teleport to="body">
+    <div v-if="sentEmailPreview" class="email-preview-overlay" @click.self="closeSentEmailPreview">
+      <div class="email-preview-modal">
+        <div class="email-preview-header">
+          <span>✉ {{ EMAIL_LABEL[emailEntryKey(sentEmailPreview.entry)] || emailEntryKey(sentEmailPreview.entry) }} — #{{ sentEmailPreview.commission.id }}</span>
+          <button class="email-preview-close" @click="closeSentEmailPreview">✕</button>
+        </div>
+        <div class="email-preview-meta">
+          <span>To: <strong>{{ sentEmailPreview.commission.email }}</strong></span>
+          <span>Subject: Re: Commission Request Received — #{{ sentEmailPreview.commission.id }}</span>
+          <span v-if="typeof sentEmailPreview.entry === 'object' && sentEmailPreview.entry.sentAt">
+            Sent: <strong>{{ parseUTC(sentEmailPreview.entry.sentAt).toLocaleString() }}</strong>
+          </span>
+          <span v-if="typeof sentEmailPreview.entry === 'object' && sentEmailPreview.entry.budget">
+            Price at send time: <strong style="color:#aaaaff">{{ sentEmailPreview.entry.budget }}</strong>
+          </span>
+        </div>
+        <iframe
+          class="email-preview-frame"
+          :srcdoc="buildEmailHtml(sentEmailPreview.commission, sentEmailPreview.entry)"
+          sandbox="allow-same-origin"
+          title="Email preview"
+        ></iframe>
+      </div>
     </div>
   </Teleport>
 </template>
@@ -3636,6 +3795,104 @@ const sectionTitle = computed(() => ({
   cursor: pointer; transition: background 0.2s; white-space: nowrap;
 }
 .download-all-btn:hover { background: #3a3a7a; }
+
+/* ─── Email chips ────────────────────────────────────────── */
+.sent-emails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.email-chip {
+  background: rgba(100, 100, 200, 0.12);
+  border: 1px solid rgba(100, 100, 200, 0.3);
+  color: #aaaaff;
+  border-radius: 20px;
+  padding: 0.22rem 0.6rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.email-chip:hover {
+  background: rgba(100, 100, 200, 0.28);
+  border-color: rgba(150, 150, 255, 0.6);
+  color: #fff;
+}
+
+/* ─── Email preview modal ────────────────────────────────── */
+.email-preview-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.78);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.email-preview-modal {
+  background: #1e1e2e;
+  border: 1px solid #3a3a5a;
+  border-radius: 12px;
+  width: min(640px, 95vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+}
+
+.email-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1.2rem;
+  border-bottom: 1px solid #2e2e4e;
+  font-size: 0.88rem;
+  font-weight: bold;
+  color: #ddd;
+}
+
+.email-preview-close {
+  background: none;
+  border: none;
+  color: #666;
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  line-height: 1;
+  transition: color 0.15s, background 0.15s;
+}
+
+.email-preview-close:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.email-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  padding: 0.55rem 1.2rem;
+  background: #161622;
+  border-bottom: 1px solid #2a2a3a;
+  font-size: 0.76rem;
+  color: #666;
+}
+
+.email-preview-meta strong {
+  color: #bbb;
+}
+
+.email-preview-frame {
+  flex: 1;
+  border: none;
+  width: 100%;
+  min-height: 420px;
+  background: #1a1a1a;
+}
 
 /* ─── Lightbox ───────────────────────────────────────────── */
 .lightbox-overlay {
