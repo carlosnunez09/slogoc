@@ -157,6 +157,51 @@ async function r2ListObjects() {
     return allKeys;
 }
 
+// ── D1 SQL reorderer ──────────────────────────────────────────────────────────
+// The remote export may place tables that reference Commissions (Reviews,
+// CouponRedemptions) *before* the Commissions table.  Wrangler D1 local runs
+// each statement independently and validates FK constraints immediately, so
+// we must ensure Commissions is created + populated first.
+function reorderExportSql(sql) {
+    // Split into logical blocks: each block starts at a CREATE TABLE line.
+    // Lines before the first CREATE TABLE (e.g. PRAGMA) and lines after the
+    // last INSERT (triggers, indexes, sqlite_sequence) are kept as-is.
+    const createRe = /^CREATE TABLE/im;
+    const trailingRe = /^(DELETE FROM sqlite_sequence|CREATE (?:UNIQUE )?INDEX|CREATE TRIGGER)/im;
+
+    // Find where the trailing section begins
+    const trailingMatch = trailingRe.exec(sql);
+    const trailStart    = trailingMatch ? trailingMatch.index : sql.length;
+    const trailSection  = sql.slice(trailStart);
+    const bodySection   = sql.slice(0, trailStart);
+
+    // Find where the first CREATE TABLE begins
+    const firstCreate = createRe.exec(bodySection);
+    if (!firstCreate) return sql; // nothing to reorder
+
+    const preamble = bodySection.slice(0, firstCreate.index);
+    const tablesPart = bodySection.slice(firstCreate.index);
+
+    // Split into per-table blocks using CREATE TABLE as the delimiter.
+    // Each element: { name, sql }
+    const blockRe = /(?=^CREATE TABLE)/gim;
+    const rawBlocks = tablesPart.split(blockRe).filter(Boolean);
+
+    const blocks = rawBlocks.map(block => {
+        const nameMatch = block.match(/^CREATE TABLE\s+(?:IF NOT EXISTS\s+)?["']?(\w+)["']?/i);
+        return { name: nameMatch ? nameMatch[1] : '', sql: block };
+    });
+
+    // Move Commissions to the front so FK-referencing tables always find it.
+    const commissionsIdx = blocks.findIndex(b => b.name === 'Commissions');
+    if (commissionsIdx > 0) {
+        const [commissionsBlock] = blocks.splice(commissionsIdx, 1);
+        blocks.unshift(commissionsBlock);
+    }
+
+    return preamble + blocks.map(b => b.sql).join('') + trailSection;
+}
+
 // ── D1 Pull ───────────────────────────────────────────────────────────────────
 
 async function pullD1() {
@@ -185,6 +230,16 @@ async function pullD1() {
         run(`npx wrangler d1 execute ${DB_NAME} --local --command "DROP TABLE IF EXISTS ${t}"`);
     }
     run(`npx wrangler d1 execute ${DB_NAME} --local --command "PRAGMA foreign_keys = ON"`);
+
+    // Wrangler D1 local runs each statement independently and does not honour
+    // PRAGMA foreign_keys = OFF written inside the file.  The remote export
+    // emits Reviews + CouponRedemptions (both with FK refs to Commissions)
+    // *before* the Commissions table itself, which causes FK validation to
+    // fail at INSERT time.  Fix: reorder the SQL blocks so Commissions comes
+    // first, then all other tables, leaving trailing statements (triggers,
+    // indexes, sqlite_sequence) in place.
+    const patched = reorderExportSql(exportSql);
+    writeFileSync(exportFile, patched);
 
     console.log('  Applying remote schema + data to local D1...');
     run(`npx wrangler d1 execute ${DB_NAME} --local --file="${exportFile}"`);
