@@ -70,8 +70,8 @@ const commissionSizes = [
 ];
 
 const commissionBackgrounds = [
-  { value: 'transparent', label: 'Transparent/Simple/Photo Background', price: 0  },
-  { value: 'flat_color',  label: 'Flat Color/Blurred Detailed Background', price: 15 },
+  { value: 'transparent', label: 'Simple Background', price: 0  },
+  { value: 'flat_color',  label: 'Standard Background', price: 15 },
   { value: 'detailed',    label: 'Detailed Background', price: 30 },
 ];
 
@@ -392,7 +392,21 @@ const sizeNotes = {
   },
 };
 
+// ─── Background Notes (Issue #89) ──────────────────────────────────────────
+const backgroundNotes = {
+  transparent: {
+    lines: ['This includes flat colors (single or multi), gradient color, basic textured, transparent and photo backgrounds. You can still request 1 small prop with this background type.']
+  },
+  flat_color: {
+    lines: ['This includes a background with flat colors and minimal shading and texture, basic scenes (indoor and outdoor) and up to 3 props.']
+  },
+  detailed: {
+    lines: ['This includes a colored background with complicated texture and shading, allows multiple props and any scene type.']
+  }
+};
+
 const selectedSizeNote = computed(() => sizeNotes[form.value.commission_size] || null);
+const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commission_background] || null);
 
 // Issue #39 fix: do not reset commission_size when commission_style changes
 </script>
@@ -611,6 +625,11 @@ const selectedSizeNote = computed(() => sizeNotes[form.value.commission_size] ||
               <option v-for="b in commissionBackgrounds" :key="b.value" :value="b.value">{{ b.label }} (+${{ b.price }})</option>
             </select>
             <span v-if="validationErrors.commission_background" class="field-error">{{ validationErrors.commission_background }}</span>
+            <Transition name="size-note-fade" mode="out-in">
+              <div v-if="selectedBackgroundNote" :key="form.commission_background" class="size-note">
+                <p v-for="(line, i) in selectedBackgroundNote.lines" :key="i">{{ line }}</p>
+              </div>
+            </Transition>
           </div>
 
           <div class="form-field">

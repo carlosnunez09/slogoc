@@ -2432,8 +2432,8 @@ const sectionTitle = computed(() => ({
               </select>
               <select v-model="newCoupon.locked_background" class="coupon-select" title="Lock to background (optional)">
                 <option value="">Any Background</option>
-                <option value="transparent">Transparent/Simple only</option>
-                <option value="flat_color">Flat Color only</option>
+                <option value="transparent">Simple only</option>
+                <option value="flat_color">Standard only</option>
                 <option value="detailed">Detailed only</option>
               </select>
             </div>
@@ -2531,8 +2531,8 @@ const sectionTitle = computed(() => ({
                     </select>
                     <select v-model="editCouponData.locked_background" class="coupon-select">
                       <option value="">Any Background</option>
-                      <option value="transparent">Transparent/Simple only</option>
-                      <option value="flat_color">Flat Color only</option>
+                      <option value="transparent">Simple only</option>
+                      <option value="flat_color">Standard only</option>
                       <option value="detailed">Detailed only</option>
                     </select>
                   </div>

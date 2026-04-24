@@ -349,7 +349,8 @@ async function notifyDiscord(env, { commissionId, name, name_platform, email, co
     const typeLabel = TYPE_LABELS[commission_type] || commission_type || '—';
     const styleLabel = { lineart: 'Lineart', flat_color: 'Flat Color', full_render: 'Full Render' }[commission_style] || commission_style || '—';
     const sizeLabel  = { bust: 'Bust', halfbody: 'Half Body', fullbody: 'Full Body', standard_ref_sheet: 'Standard Reference Sheet', custom_ref_sheet: 'Custom Reference Sheet', multiple_characters: 'Multiple Characters' }[commission_size] || commission_size || '—';
-    const bgLabel    = { transparent: 'Transparent', flat_color: 'Flat Color', detailed: 'Detailed' }[commission_background] || commission_background || '—';
+    // Issue #89: Updated labels
+    const bgLabel    = { transparent: 'Simple', flat_color: 'Standard', detailed: 'Detailed' }[commission_background] || commission_background || '—';
 
     const fields = [
         { name: 'Name',       value: name,                         inline: true  },
