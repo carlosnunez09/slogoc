@@ -76,9 +76,9 @@ const commissionBackgrounds = [
 ];
 
 const pricingMatrix = {
-  lineart:     { bust: '$5',  halfbody: '$10', fullbody: '$15', standard_ref_sheet: '$30', custom_ref_sheet: 'TBD', multiple_characters: 'TBD' },
-  flat_color:  { bust: '$10', halfbody: '$15', fullbody: '$20', standard_ref_sheet: '$45', custom_ref_sheet: 'TBD', multiple_characters: 'TBD' },
-  full_render: { bust: '$15', halfbody: '$20', fullbody: '$30', standard_ref_sheet: '$70', custom_ref_sheet: 'TBD', multiple_characters: 'TBD' },
+  lineart:     { bust: '$5',  halfbody: '$10', fullbody: '$15', standard_ref_sheet: '$30', custom_ref_sheet: 'Variable', multiple_characters: 'Variable' },
+  flat_color:  { bust: '$10', halfbody: '$15', fullbody: '$20', standard_ref_sheet: '$45', custom_ref_sheet: 'Variable', multiple_characters: 'Variable' },
+  full_render: { bust: '$15', halfbody: '$20', fullbody: '$30', standard_ref_sheet: '$70', custom_ref_sheet: 'Variable', multiple_characters: 'Variable' },
 };
 
 // ─── Commission Form State ──────────────────────────────────────────────────
@@ -347,7 +347,7 @@ const selectedPrice = computed(() => {
   if (!form.value.commission_style || !form.value.commission_size) return '$-';
   const base = pricingMatrix[form.value.commission_style]?.[form.value.commission_size];
   if (!base) return '$-';
-  if (base === 'TBD') return 'TBD';
+  if (base === 'Variable') return 'Variable';
   const bg = commissionBackgrounds.find(b => b.value === form.value.commission_background);
   const bgPrice = bg ? bg.price : 0;
   const baseNum = parseInt(base.replace('$', ''));
@@ -355,7 +355,7 @@ const selectedPrice = computed(() => {
 });
 
 const discountedPrice = computed(() => {
-  if (!appliedCoupon.value || selectedPrice.value === '$-' || selectedPrice.value === 'TBD') return null;
+  if (!appliedCoupon.value || selectedPrice.value === '$-' || selectedPrice.value === 'Variable') return null;
   if (appliedCoupon.value.discount_type === 'free') return '$0';
   if (appliedCoupon.value.discount_type === 'percentage') {
     const baseNum = parseInt(selectedPrice.value.replace('$', ''), 10) || 0;
@@ -381,13 +381,13 @@ const sizeNotes = {
   },
   custom_ref_sheet: {
     lines: [
-      'Price is always TBD — determined after discussing your request.',
+      'Price is always Variable — determined after discussing your request.',
       'You decide what goes on your sheet; it can include more or less than what the standard package offers.',
     ],
   },
   multiple_characters: {
     lines: [
-      'Price is always TBD — use this when your commission involves more than one character.',
+      'Price is always Variable — use this when your commission involves more than one character.',
     ],
   },
 };
@@ -441,7 +441,7 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
                 class="pricing-cell tbd-cell"
                 :class="{ 'cell-active': form.commission_size === size.value }"
                 :style="`grid-column: span ${commissionStyles.length}`"
-              >TBD</div>
+              >Variable</div>
             </template>
             <!-- Normal rows: one cell per style -->
             <template v-else>
