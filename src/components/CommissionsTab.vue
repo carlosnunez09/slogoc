@@ -574,6 +574,31 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
             <input type="text" id="website" v-model="form.website" tabindex="-1" autocomplete="off" />
           </div>
 
+          <!-- Coupon Code -->
+          <div class="form-field coupon-field">
+            <label for="comm-coupon">Coupon Code <span class="optional">(optional)</span></label>
+            <div v-if="!appliedCoupon" class="coupon-input-row">
+              <input
+                type="text"
+                id="comm-coupon"
+                v-model="couponInput"
+                placeholder="Enter code…"
+                maxlength="32"
+                :disabled="couponLoading"
+                @keydown.enter.prevent="validateCoupon"
+                class="coupon-input"
+              />
+              <button type="button" class="coupon-apply-btn" @click="validateCoupon" :disabled="couponLoading || !couponInput.trim()">
+                {{ couponLoading ? '…' : 'Apply' }}
+              </button>
+            </div>
+            <div v-else class="coupon-applied">
+              <span class="coupon-tag">🏷 {{ appliedCoupon.code }} — {{ appliedCoupon.description }}</span>
+              <button type="button" class="coupon-remove-btn" @click="clearCoupon">✕ Remove</button>
+            </div>
+            <span v-if="couponError" class="field-error">{{ couponError }}</span>
+          </div>
+
           <div class="form-field">
             <label for="comm-name">Nickname / Username <span class="required">*</span></label>
             <input type="text" id="comm-name" v-model="form.name" placeholder="Your username or nickname" maxlength="100" :class="{ 'input-error': validationErrors.name }" />
@@ -697,31 +722,6 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
               <input type="checkbox" v-model="galleryAgreed" id="gallery-agree" />
               <span>I agree to my commission being used in Slogoc's gallery and promotional work</span>
             </label>
-          </div>
-
-          <!-- Coupon Code -->
-          <div class="form-field coupon-field">
-            <label for="comm-coupon">Coupon Code <span class="optional">(optional)</span></label>
-            <div v-if="!appliedCoupon" class="coupon-input-row">
-              <input
-                type="text"
-                id="comm-coupon"
-                v-model="couponInput"
-                placeholder="Enter code…"
-                maxlength="32"
-                :disabled="couponLoading"
-                @keydown.enter.prevent="validateCoupon"
-                class="coupon-input"
-              />
-              <button type="button" class="coupon-apply-btn" @click="validateCoupon" :disabled="couponLoading || !couponInput.trim()">
-                {{ couponLoading ? '…' : 'Apply' }}
-              </button>
-            </div>
-            <div v-else class="coupon-applied">
-              <span class="coupon-tag">🏷 {{ appliedCoupon.code }} — {{ appliedCoupon.description }}</span>
-              <button type="button" class="coupon-remove-btn" @click="clearCoupon">✕ Remove</button>
-            </div>
-            <span v-if="couponError" class="field-error">{{ couponError }}</span>
           </div>
 
           <button type="submit" class="form-btn primary-btn" id="commission-review-btn" @click="haptic()">Review Request →</button>
