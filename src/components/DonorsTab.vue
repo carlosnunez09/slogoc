@@ -146,7 +146,7 @@ function pct(goal) {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  background: #ff5e5b;
+  background: var(--accent-base);
   color: #fff;
   font-size: 0.72rem;
   font-weight: 600;
