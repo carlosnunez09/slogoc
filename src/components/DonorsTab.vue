@@ -46,7 +46,13 @@ function pct(goal) {
           <h1 class="donors-title">Donors</h1>
           <p class="donors-subtitle">Everyone who's supported the art — thank you so much.</p>
         </div>
-        <button class="donate-btn" @click="openDonate">Donate</button>
+        <div class="donate-actions">
+          <button class="donate-btn" @click="openDonate">Donate</button>
+          <a class="kofi-badge" href="https://ko-fi.com/slogoc" target="_blank" rel="noopener">
+            <img src="https://storage.ko-fi.com/cdn/cup-border.png" alt="Ko-fi" class="kofi-cup" />
+            Powered by Ko-fi
+          </a>
+        </div>
       </div>
 
       <!-- Active goal -->
@@ -114,6 +120,14 @@ function pct(goal) {
   margin: 0;
 }
 
+.donate-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
 .donate-btn {
   display: inline-block;
   background: var(--accent-light);
@@ -125,9 +139,32 @@ function pct(goal) {
   padding: 0.6rem 1.4rem;
   cursor: pointer;
   transition: background 0.2s, transform 0.15s;
-  flex-shrink: 0;
 }
 .donate-btn:hover { background: #fff; transform: scale(1.02); }
+
+.kofi-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--accent-base);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border-radius: 5px;
+  padding: 0.25rem 0.55rem;
+  text-decoration: none;
+  letter-spacing: 0.02em;
+  transition: opacity 0.15s;
+  white-space: nowrap;
+}
+.kofi-badge:hover { opacity: 0.85; }
+
+.kofi-cup {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
 
 /* Goal card */
 .goal-card {

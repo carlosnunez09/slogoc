@@ -116,11 +116,19 @@ const recentArt = computed(() => {
           <span>of {{ fmtAmount(donationGoal.target_amount) }}</span>
         </div>
         <button class="goal-donate-btn" @click="openDonate">Donate</button>
+        <a class="kofi-badge" href="https://ko-fi.com/slogoc" target="_blank" rel="noopener">
+          <img src="https://storage.ko-fi.com/cdn/cup-border.png" alt="Ko-fi" class="kofi-cup" />
+          Powered by Ko-fi
+        </a>
       </div>
       <div v-else class="goal-widget goal-widget--empty">
         <div class="goal-widget-title">Support the Art</div>
         <p class="goal-widget-desc">No active goal right now — but donations are always appreciated and go directly toward more art!</p>
         <button class="goal-donate-btn" @click="openDonate">Donate</button>
+        <a class="kofi-badge" href="https://ko-fi.com/slogoc" target="_blank" rel="noopener">
+          <img src="https://storage.ko-fi.com/cdn/cup-border.png" alt="Ko-fi" class="kofi-cup" />
+          Powered by Ko-fi
+        </a>
       </div>
 
       <h2>Blog & Announcements</h2>
@@ -266,6 +274,34 @@ const recentArt = computed(() => {
   transition: background 0.2s, transform 0.15s;
 }
 .goal-donate-btn:hover { background: #fff; transform: scale(1.02); }
+
+.kofi-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  width: 100%;
+  background: var(--accent-base);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border-radius: 5px;
+  padding: 0.25rem 0.55rem;
+  text-decoration: none;
+  letter-spacing: 0.02em;
+  transition: opacity 0.15s;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.kofi-badge:hover { opacity: 0.85; }
+
+.kofi-cup {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
 
 /* ── Blog posts ── */
 .blog-post {
