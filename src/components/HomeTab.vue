@@ -151,9 +151,7 @@ const recentArt = computed(() => {
       </div>
       
       <div v-else v-for="post in blogPosts" :key="post.id" class="blog-post">
-        <div v-if="post.pinned" class="pin-corner" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M9.828.722a.5.5 0 0 1 .354.146l5 5a.5.5 0 0 1 0 .707l-1 1a.5.5 0 0 1-.707 0L12 6.121V13.5a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5V9H6v4.5a.5.5 0 0 1-.5.5h-1a.5.5 0 0 1-.5-.5V6.121l-1.475 1.454a.5.5 0 0 1-.707 0l-1-1a.5.5 0 0 1 0-.707l5-5a.5.5 0 0 1 .354-.146h4z"/></svg>
-        </div>
+        <div v-if="post.pinned" class="pin-corner" aria-hidden="true">📌</div>
         <h3 class="blog-title">{{ post.title }}</h3>
         <div class="blog-body" v-html="renderMarkdown(post.content)"></div>
         <div class="blog-author">{{ new Date(post.created_at).toLocaleDateString() }}</div>
@@ -316,17 +314,11 @@ const recentArt = computed(() => {
 
 .pin-corner {
   position: absolute;
-  top: 0.6rem;
-  right: 0.6rem;
-  width: 14px;
-  height: 14px;
-  color: rgba(255, 255, 255, 0.4);
+  top: 0.5rem;
+  right: 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1;
   pointer-events: none;
-}
-
-.pin-corner svg {
-  width: 100%;
-  height: 100%;
 }
 
 .blog-title {

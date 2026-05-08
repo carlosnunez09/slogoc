@@ -874,7 +874,7 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
   border: 1px solid var(--bg-lighter);
   border-radius: 6px;
   overflow: hidden;
-  min-width: 280px;
+  min-width: 400px;
 }
 
 .pricing-corner {
