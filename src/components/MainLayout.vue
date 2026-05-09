@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue';
+import { ref, watch, onMounted, onUnmounted } from 'vue';
 
 import AppHeader from './AppHeader.vue';
 import HomeTab from './HomeTab.vue';
@@ -10,9 +10,7 @@ import ContactTab from './ContactTab.vue';
 import DonorsTab from './DonorsTab.vue';
 import ArtModal from './ArtModal.vue';
 
-const AdminDashboard = defineAsyncComponent(() => import('./AdminDashboard.vue'));
-
-const VALID_TABS = ['home', 'gallery', 'commissions', 'queue', 'contact', 'donors', 'admin'];
+const VALID_TABS = ['home', 'gallery', 'commissions', 'queue', 'contact', 'donors'];
 
 function tabFromHash() {
   const hash = window.location.hash.replace('#', '');
@@ -75,10 +73,6 @@ function closeModal() {
   <DonorsTab
     v-else-if="activeTab === 'donors'"
   />
-  <AdminDashboard
-    v-else-if="activeTab === 'admin'"
-  />
-
   <ArtModal 
     v-if="selectedImage" 
     :image="selectedImage" 
