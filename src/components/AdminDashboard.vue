@@ -178,6 +178,11 @@ const SENT_EMAIL_MESSAGE = {
 
 const sentEmailPreview = ref(null); // { commission, entry }
 
+const artworkPickerCommission = ref(null);
+const artworkFile = ref(null);
+const artworkPreviewUrl = ref(null);
+const sendingArtwork = ref(false);
+
 // entry can be a legacy string key or a snapshot object { key, sentAt, budget, commission_type }
 function emailEntryKey(entry) {
   return typeof entry === 'string' ? entry : entry.key;
@@ -191,8 +196,71 @@ function closeSentEmailPreview() {
   sentEmailPreview.value = null;
 }
 
+function openArtworkPicker(commission) {
+  artworkPickerCommission.value = commission;
+  artworkFile.value = null;
+  if (artworkPreviewUrl.value) { URL.revokeObjectURL(artworkPreviewUrl.value); artworkPreviewUrl.value = null; }
+}
+
+function closeArtworkPicker() {
+  artworkPickerCommission.value = null;
+  artworkFile.value = null;
+  if (artworkPreviewUrl.value) { URL.revokeObjectURL(artworkPreviewUrl.value); artworkPreviewUrl.value = null; }
+}
+
+function onArtworkFileChange(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (artworkPreviewUrl.value) URL.revokeObjectURL(artworkPreviewUrl.value);
+  artworkFile.value = file;
+  artworkPreviewUrl.value = URL.createObjectURL(file);
+}
+
+async function sendArtworkEmail() {
+  if (!artworkPickerCommission.value || !artworkFile.value) return;
+  sendingArtwork.value = true;
+  try {
+    const fd = new FormData();
+    fd.append('commissionId', artworkPickerCommission.value.id);
+    fd.append('artwork', artworkFile.value);
+    const res = await fetch('/api/commissions/send-artwork', {
+      method: 'POST',
+      headers: { 'x-admin-passcode': apiPasscode.value },
+      body: fd,
+    });
+    if (!res.ok) throw new Error((await res.json()).error);
+    closeArtworkPicker();
+    await loadCommissions();
+  } catch (e) {
+    alert('Send failed: ' + e.message);
+  } finally {
+    sendingArtwork.value = false;
+  }
+}
+
 function buildEmailHtml(commission, entry) {
-  const key     = emailEntryKey(entry);
+  const key = emailEntryKey(entry);
+
+  // Artwork delivery email preview
+  if (key.startsWith('artwork_')) {
+    const r2Key = (typeof entry === 'object' && entry.r2Key) || '';
+    const url = r2Key
+      ? `/api/image/${r2Key.split('/').map(s => encodeURIComponent(s)).join('/')}`
+      : (typeof entry === 'object' && entry.artworkUrl
+          ? entry.artworkUrl.replace('https://slogoc.com', '')
+          : '');
+    const fname = (typeof entry === 'object' && entry.filename) || 'artwork';
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+<body style="margin:0;padding:0;background:#1a1a1a;font-family:monospace;color:#aaa;">
+  <div style="max-width:600px;margin:0 auto;padding:1.5rem;">
+    <p style="margin:0 0 1rem;color:#666;font-size:0.8rem;">📎 Sent as attachment: <strong style="color:#aaa;">${fname}</strong></p>
+    ${url
+      ? `<img src="${url}" alt="${fname}" style="max-width:100%;display:block;" />`
+      : `<p style="color:#555;">(preview not available)</p>`}
+  </div>
+</body></html>`;
+  }
+
   const subject = SENT_EMAIL_SUBJECT[key] || key;
   const message = SENT_EMAIL_MESSAGE[key] || '';
   const name    = commission.name || 'Client';
@@ -1906,6 +1974,7 @@ const sectionTitle = computed(() => ({
                 <span class="commission-badge" :style="{ background: statusColor(c.status) + '22', color: statusColor(c.status), borderColor: statusColor(c.status) }">
                   {{ statusLabel(c.status) }}
                 </span>
+                <span class="commission-id">#{{ c.id }}</span>
                 <span class="commission-name">{{ c.name }}</span>
                 <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
                 <span class="commission-date">Submitted {{ parseUTC(c.created_at).toLocaleDateString() }}</span>
@@ -1949,6 +2018,7 @@ const sectionTitle = computed(() => ({
                   <div class="email-actions">
                     <button class="copy-btn" @click="copyEmail(c.email)">{{ copiedEmail === c.email ? '✓ Copied' : 'Copy' }}</button>
                     <a :href="'mailto:' + c.email" class="reply-btn">Reply ↗</a>
+                    <button class="send-artwork-btn" @click.stop="openArtworkPicker(c)" :disabled="savingCommission === c.id">✉ Send Artwork</button>
                   </div>
                 </div>
                 <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
@@ -1979,7 +2049,7 @@ const sectionTitle = computed(() => ({
                       class="email-chip"
                       @click.stop="openSentEmailPreview(c, entry)"
                       :title="typeof entry === 'object' && entry.sentAt ? 'Sent ' + parseUTC(entry.sentAt).toLocaleString() : 'Preview email'"
-                    >✉ {{ EMAIL_LABEL[emailEntryKey(entry)] || emailEntryKey(entry) }}</button>
+                    >✉ {{ EMAIL_LABEL[emailEntryKey(entry)] || (emailEntryKey(entry).startsWith('artwork_') ? ('Artwork: ' + ((typeof entry === 'object' && entry.filename) || 'file')) : emailEntryKey(entry)) }}</button>
                   </div>
                   <span v-else class="detail-value" style="color:#555">None yet</span>
                 </div>
@@ -2060,6 +2130,7 @@ const sectionTitle = computed(() => ({
                 <span class="commission-badge" :style="{ background: statusColor(c.status) + '22', color: statusColor(c.status), borderColor: statusColor(c.status) }">
                   {{ statusLabel(c.status) }}
                 </span>
+                <span class="commission-id">#{{ c.id }}</span>
                 <span class="commission-name">{{ c.name }}</span>
                 <span class="commission-type-label">{{ typeLabel(c.commission_type) }}</span>
                 <span class="commission-date finished-date">Finished {{ parseUTC(c.updated_at).toLocaleDateString() }}</span>
@@ -2079,6 +2150,7 @@ const sectionTitle = computed(() => ({
                   <div class="email-actions">
                     <button class="copy-btn" @click="copyEmail(c.email)">{{ copiedEmail === c.email ? '✓ Copied' : 'Copy' }}</button>
                     <a :href="'mailto:' + c.email" class="reply-btn">Reply ↗</a>
+                    <button class="send-artwork-btn" @click.stop="openArtworkPicker(c)" :disabled="savingCommission === c.id">✉ Send Artwork</button>
                   </div>
                 </div>
                 <div class="detail-row" v-if="c.name_platform"><span class="detail-label">Platform</span><span class="detail-value">{{ c.name_platform }}</span></div>
@@ -2110,7 +2182,7 @@ const sectionTitle = computed(() => ({
                       class="email-chip"
                       @click.stop="openSentEmailPreview(c, entry)"
                       :title="typeof entry === 'object' && entry.sentAt ? 'Sent ' + parseUTC(entry.sentAt).toLocaleString() : 'Preview email'"
-                    >✉ {{ EMAIL_LABEL[emailEntryKey(entry)] || emailEntryKey(entry) }}</button>
+                    >✉ {{ EMAIL_LABEL[emailEntryKey(entry)] || (emailEntryKey(entry).startsWith('artwork_') ? ('Artwork: ' + ((typeof entry === 'object' && entry.filename) || 'file')) : emailEntryKey(entry)) }}</button>
                   </div>
                   <span v-else class="detail-value" style="color:#555">None yet</span>
                 </div>
@@ -2710,19 +2782,56 @@ const sectionTitle = computed(() => ({
     </div>
   </Teleport>
 
+  <!-- ═══ ARTWORK SEND MODAL ═══════════════════════════════════════════════ -->
+  <Teleport to="body">
+    <div v-if="artworkPickerCommission" class="email-preview-overlay" @click.self="closeArtworkPicker">
+      <div class="artwork-send-modal">
+        <div class="artwork-send-header">
+          <span>✉ Send Artwork — #{{ artworkPickerCommission.id }} ({{ artworkPickerCommission.name }})</span>
+          <button class="email-preview-close" @click="closeArtworkPicker">✕</button>
+        </div>
+        <p class="artwork-send-meta">To: <strong>{{ artworkPickerCommission.email }}</strong></p>
+
+        <label class="artwork-drop-zone" :class="{ 'has-file': artworkFile }">
+          <input type="file" accept="image/*" @change="onArtworkFileChange" :disabled="sendingArtwork" style="display:none" />
+          <template v-if="!artworkFile">
+            <span class="artwork-drop-icon">🖼️</span>
+            <span class="artwork-drop-label">Click to choose an image file</span>
+            <span class="artwork-drop-sub">PNG, JPG, WebP, GIF</span>
+          </template>
+          <template v-else>
+            <img :src="artworkPreviewUrl" class="artwork-preview-img" alt="Preview" />
+            <span class="artwork-drop-label change-label">{{ artworkFile.name }}</span>
+            <span class="artwork-drop-sub">Click to choose a different file</span>
+          </template>
+        </label>
+
+        <div class="artwork-send-actions">
+          <button class="qa-btn confirm-cancel" @click="closeArtworkPicker" :disabled="sendingArtwork">Cancel</button>
+          <button class="qa-btn artwork send-confirm" @click="sendArtworkEmail" :disabled="!artworkFile || sendingArtwork">
+            {{ sendingArtwork ? 'Sending…' : '✉ Send to Client' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+
   <!-- ═══ EMAIL PREVIEW MODAL ══════════════════════════════════════════════ -->
   <Teleport to="body">
     <div v-if="sentEmailPreview" class="email-preview-overlay" @click.self="closeSentEmailPreview">
       <div class="email-preview-modal">
         <div class="email-preview-header">
-          <span>✉ {{ EMAIL_LABEL[emailEntryKey(sentEmailPreview.entry)] || emailEntryKey(sentEmailPreview.entry) }} — #{{ sentEmailPreview.commission.id }}</span>
+          <span>✉ {{ emailEntryKey(sentEmailPreview.entry).startsWith('artwork_') ? ('Artwork: ' + (sentEmailPreview.entry.filename || 'file')) : (EMAIL_LABEL[emailEntryKey(sentEmailPreview.entry)] || emailEntryKey(sentEmailPreview.entry)) }} — #{{ sentEmailPreview.commission.id }}</span>
           <button class="email-preview-close" @click="closeSentEmailPreview">✕</button>
         </div>
         <div class="email-preview-meta">
           <span>To: <strong>{{ sentEmailPreview.commission.email }}</strong></span>
-          <span>Subject: Re: Commission Request Received — #{{ sentEmailPreview.commission.id }}</span>
+          <span>Subject: {{ emailEntryKey(sentEmailPreview.entry).startsWith('artwork_') ? `Slogoc : Commission #${sentEmailPreview.commission.id} - Final Image` : `Re: Commission Request Received — #${sentEmailPreview.commission.id}` }}</span>
           <span v-if="typeof sentEmailPreview.entry === 'object' && sentEmailPreview.entry.sentAt">
             Sent: <strong>{{ parseUTC(sentEmailPreview.entry.sentAt).toLocaleString() }}</strong>
+          </span>
+          <span v-if="typeof sentEmailPreview.entry === 'object' && sentEmailPreview.entry.filename">
+            File: <strong>{{ sentEmailPreview.entry.filename }}</strong>
           </span>
           <span v-if="typeof sentEmailPreview.entry === 'object' && sentEmailPreview.entry.budget">
             Price at send time: <strong style="color:#aaaaff">{{ sentEmailPreview.entry.budget }}</strong>
@@ -3571,6 +3680,14 @@ const sectionTitle = computed(() => ({
 .commission-badge {
   font-size: 0.75rem; font-weight: bold; padding: 0.2rem 0.6rem;
   border-radius: 4px; border: 1px solid; white-space: nowrap;
+}
+
+.commission-id {
+  font-size: 0.75rem;
+  font-weight: bold;
+  color: #666;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .commission-name { color: #ddd; font-weight: bold; font-size: 0.95rem; }
@@ -4917,5 +5034,130 @@ const sectionTitle = computed(() => ({
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+/* ═══ Artwork send modal ════════════════════════════════════ */
+.artwork-send-modal {
+  background: #2a2a2a;
+  border: 1px solid #444;
+  border-radius: 12px;
+  width: 90%;
+  max-width: 520px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.artwork-send-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  color: #ddd;
+}
+
+.artwork-send-meta {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #888;
+}
+
+.artwork-drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 2px dashed #555;
+  border-radius: 10px;
+  padding: 2rem 1rem;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  min-height: 160px;
+}
+
+.artwork-drop-zone:hover {
+  border-color: #7777ff;
+  background: rgba(100, 100, 255, 0.05);
+}
+
+.artwork-drop-zone.has-file {
+  border-color: #5ddd5d;
+  border-style: solid;
+  padding: 1rem;
+}
+
+.artwork-drop-icon { font-size: 2.5rem; }
+
+.artwork-drop-label {
+  font-size: 0.95rem;
+  color: #ccc;
+  text-align: center;
+}
+
+.artwork-drop-label.change-label { color: #5ddd5d; font-size: 0.85rem; }
+
+.artwork-drop-sub {
+  font-size: 0.78rem;
+  color: #666;
+}
+
+.artwork-preview-img {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 8px;
+  border: 1px solid #555;
+  object-fit: contain;
+}
+
+.artwork-send-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.qa-btn.artwork {
+  background: rgba(80, 60, 180, 0.15);
+  color: #aaaaff;
+  border-color: rgba(120, 100, 220, 0.4);
+}
+
+.qa-btn.artwork:hover:not(:disabled) {
+  background: rgba(80, 60, 180, 0.3);
+  border-color: #8888ff;
+}
+
+.send-artwork-btn {
+  background: rgba(200, 160, 0, 0.12);
+  color: #ffcc44;
+  border: 1px solid rgba(200, 160, 0, 0.35);
+  padding: 0.2rem 0.6rem;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+
+.send-artwork-btn:hover:not(:disabled) {
+  background: rgba(200, 160, 0, 0.25);
+  border-color: #ffcc44;
+}
+
+.send-artwork-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.qa-btn.artwork.send-confirm {
+  background: rgba(40, 140, 40, 0.15);
+  color: #5ddd5d;
+  border-color: rgba(40, 160, 40, 0.4);
+  padding: 0.4rem 1.1rem;
+}
+
+.qa-btn.artwork.send-confirm:hover:not(:disabled) {
+  background: rgba(40, 140, 40, 0.3);
 }
 </style>

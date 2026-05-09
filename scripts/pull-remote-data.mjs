@@ -287,21 +287,48 @@ async function pullR2() {
 
     let done = 0;
     let skipped = 0;
+    const MAX_RETRIES = 3;
+    const RETRY_DELAY_MS = 1500;
 
     for (const key of toSync) {
         const tmpFile = join(tmpDir, key.replace(/\//g, '__'));
 
-        // Download from remote — skip if key no longer exists
-        const dl = spawnSync(`npx wrangler r2 object get "${R2_BUCKET}/${key}" --remote --file="${tmpFile}"`, { shell: true, encoding: 'utf8', env: process.env });
-        if (dl.status !== 0) {
-            if ((dl.stderr + dl.stdout).includes('key does not exist') || (dl.stderr + dl.stdout).includes('The specified key')) {
-                skipped++;
-                synced.add(key); // don't retry missing keys
-                process.stdout.write(`\r  ${done}/${toSync.length} synced, ${skipped} skipped...`);
-                continue;
+        // Download from remote with retries for transient failures (e.g. terminated, timeout)
+        let dl;
+        let attempt = 0;
+        while (true) {
+            dl = spawnSync(`npx wrangler r2 object get "${R2_BUCKET}/${key}" --remote --file="${tmpFile}"`, { shell: true, encoding: 'utf8', env: process.env });
+            if (dl.status === 0) break;
+
+            const output = dl.stderr + dl.stdout;
+
+            // Permanently missing — skip without retry
+            if (output.includes('key does not exist') || output.includes('The specified key')) {
+                dl = null; // signal "skip"
+                break;
             }
-            console.error(dl.stderr || dl.stdout);
-            throw new Error(`r2 get failed for ${key}`);
+
+            attempt++;
+            if (attempt >= MAX_RETRIES) break;
+
+            // Transient error — wait and retry
+            process.stdout.write(`\r  [retry ${attempt}/${MAX_RETRIES - 1}] transient error on ${key}, waiting ${RETRY_DELAY_MS}ms...`);
+            await new Promise(r => setTimeout(r, RETRY_DELAY_MS));
+        }
+
+        if (dl === null) {
+            // Key doesn't exist remotely
+            skipped++;
+            synced.add(key);
+            process.stdout.write(`\r  ${done}/${toSync.length} synced, ${skipped} skipped...`);
+            continue;
+        }
+
+        if (dl.status !== 0) {
+            // Still failing after retries — save progress and abort
+            writeFileSync(MANIFEST, JSON.stringify([...synced], null, 2));
+            console.error('\n' + (dl.stderr || dl.stdout));
+            throw new Error(`r2 get failed for ${key} after ${MAX_RETRIES} attempts (progress saved — re-run to resume)`);
         }
 
         // Detect MIME type from extension
