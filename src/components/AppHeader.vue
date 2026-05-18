@@ -205,73 +205,49 @@ function navClick(tab) {
 /* ── 900px ──────────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .nav-bar {
-    padding: 0.5rem 1rem 0.75rem;
+    padding: 0.35rem 0.75rem 0.5rem;
     height: auto;
-    min-height: 60px;
+    min-height: 0;
     flex-wrap: wrap;
     justify-content: flex-start;
   }
 
   .profile-pic-wrapper {
-    margin-left: 1rem;
-    margin-top: -50px;
-    height: 90px;
-    width: 90px;
+    margin-left: 0.75rem;
+    margin-top: -40px;
+    height: 70px;
+    width: 70px;
   }
 
   .nav-actions {
     margin-left: 0;
-    margin-top: 0.5rem;
+    margin-top: 0.35rem;
     width: 100%;
     min-width: 0;
     justify-content: center;
   }
 
   .nav-links {
-    flex-wrap: wrap;
-    justify-content: center;
+    flex-wrap: nowrap;
+    width: max-content;
+    gap: 0.5rem;
   }
 
-  .social-icons {
-    gap: 5px;
-    padding-right: 0.25rem;
-  }
-}
-
-/* ── 480px ──────────────────────────────────────────────────── */
-@media (max-width: 480px) {
-  .top-tab {
-    height: 70px;
-  }
-
-  .profile-pic-wrapper {
-    height: 72px;
-    width: 72px;
-    margin-top: -36px;
-    margin-left: 0.75rem;
-  }
-
-  .nav-btn {
-    padding: 0.4rem 0.85rem;
-    font-size: 0.85rem;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  /* Scroll is on the wrapper so the page itself never overflows */
   .nav-scroll-wrap {
     -webkit-overflow-scrolling: touch;
   }
 
-  .nav-links {
-    flex-wrap: nowrap;
-    width: max-content;
+  .nav-btn {
+    padding: 0.35rem 0.85rem;
+    font-size: 0.82rem;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
-
 
   .social-icons {
     gap: 4px;
-    padding-right: 0;
+    padding-right: 0.1rem;
+    margin-top: 0.2rem;
   }
 
   .social-icons a {
@@ -282,6 +258,31 @@ function navClick(tab) {
   .social-icons img {
     width: 13px;
     height: 13px;
+  }
+}
+
+/* ── 480px ──────────────────────────────────────────────────── */
+@media (max-width: 480px) {
+  .top-tab {
+    height: 55px;
+  }
+
+  .profile-pic-wrapper {
+    height: 56px;
+    width: 56px;
+    margin-top: -28px;
+    margin-left: 0.6rem;
+    border-width: 3px;
+  }
+
+  .nav-btn {
+    padding: 0.3rem 0.7rem;
+    font-size: 0.78rem;
+  }
+
+  .social-icons a {
+    width: 24px;
+    height: 24px;
   }
 }
 </style>
