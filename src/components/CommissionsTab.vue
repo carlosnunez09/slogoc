@@ -409,6 +409,10 @@ const selectedSizeNote = computed(() => sizeNotes[form.value.commission_size] ||
 const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commission_background] || null);
 
 // Issue #39 fix: do not reset commission_size when commission_style changes
+
+function scrollToPricing() {
+  document.getElementById('pricing-section')?.scrollIntoView({ behavior: 'smooth' });
+}
 </script>
 
 <template>
@@ -417,12 +421,12 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
     <!-- ═══ LEFT PANEL — Summary & TOS ═══ -->
     <aside class="commission-left-panel" v-if="formStep !== 3">
       <!-- Pricing Summary Card -->
-      <div class="pricing-card">
+      <div class="pricing-card" id="pricing-section">
         <h2 class="panel-title">Commission Prices</h2>
         <div class="pricing-table-scroll">
         <div
           class="pricing-table"
-          :style="`grid-template-columns: auto repeat(${commissionStyles.length}, 1fr)`"
+          :style="`grid-template-columns: auto repeat(${commissionStyles.length}, minmax(0, 1fr))`"
         >
           <!-- Header row -->
           <div class="pricing-corner"></div>
@@ -565,6 +569,11 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
         <div class="form-header">
           <h2 class="panel-title">Submit Request</h2>
           <p class="form-subtitle">Fill out the form below and I'll get back to you via email!</p>
+        </div>
+
+        <!-- Mobile-only shortcut to pricing/TOS section (visible below the form on mobile) -->
+        <div class="mobile-jump-bar">
+          <button type="button" class="mobile-jump-btn" @click="scrollToPricing">↓ Jump to Pricing / TOS</button>
         </div>
 
         <form class="commission-form" @submit.prevent="goToReview" id="commission-request-form">
@@ -863,18 +872,15 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
 }
 
 .pricing-table-scroll {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  overflow: hidden;
 }
-.pricing-table-scroll::-webkit-scrollbar { display: none; }
 
 .pricing-table {
   display: grid;
   border: 1px solid var(--bg-lighter);
   border-radius: 6px;
   overflow: hidden;
-  min-width: 400px;
+  width: 100%;
 }
 
 .pricing-corner {
@@ -897,6 +903,9 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
   color: rgba(255,255,255,0.5);
   border-left: 1px solid var(--bg-lighter);
   transition: color 0.2s, background 0.2s;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  min-width: 0;
 }
 
 .pricing-style-header.header-active {
@@ -910,6 +919,9 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
   color: rgba(255,255,255,0.6);
   border-top: 1px solid var(--bg-lighter);
   transition: color 0.2s;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  min-width: 0;
 }
 
 .pricing-size-label.size-active {
@@ -1623,6 +1635,28 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
   font-weight: bold;
 }
 
+/* ═══ Mobile Jump Button ═════════════════════════════════════════════════════ */
+.mobile-jump-bar {
+  display: none;
+}
+
+.mobile-jump-btn {
+  background: transparent;
+  border: 1px solid var(--accent-base);
+  color: var(--accent-light);
+  border-radius: 20px;
+  padding: 0.35rem 1rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.mobile-jump-btn:hover {
+  background: rgba(140, 99, 197, 0.2);
+  border-color: var(--accent-light);
+}
+
 /* ═══ Responsive ═════════════════════════════════════════════════════════════ */
 @media (max-width: 900px) {
   .commission-page {
@@ -1639,6 +1673,12 @@ const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commiss
   .commission-right-panel {
     order: 1;
     width: 100%;
+  }
+
+  .mobile-jump-bar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 0.75rem;
   }
 }
 
