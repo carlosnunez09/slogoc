@@ -20,6 +20,8 @@ export async function onRequestPost({ request, env }) {
         const file      = formData.get('image');      // watermarked copy
         const thumbnail = formData.get('thumbnail');  // 600px-wide WebP thumbnail
         const original  = formData.get('original');   // raw original (optional)
+        const thumbnail_width  = parseInt(formData.get('thumbnail_width')  || '0', 10) || null;
+        const thumbnail_height = parseInt(formData.get('thumbnail_height') || '0', 10) || null;
         const caption = formData.get('caption') || '';
         const display_caption = formData.get('display_caption') || '';
         const tags = formData.get('tags') || '[]';
@@ -76,8 +78,8 @@ export async function onRequestPost({ request, env }) {
 
         // 4. Insert into D1 Database
         const result = await env.DB.prepare(
-            'INSERT INTO Artworks (filename, thumbnail_filename, original_filename, caption, display_caption, tags) VALUES (?, ?, ?, ?, ?, ?) RETURNING *'
-        ).bind(filename, thumbnail_filename, original_filename, caption, display_caption, tags).first();
+            'INSERT INTO Artworks (filename, thumbnail_filename, thumbnail_width, thumbnail_height, original_filename, caption, display_caption, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *'
+        ).bind(filename, thumbnail_filename, thumbnail_width, thumbnail_height, original_filename, caption, display_caption, tags).first();
 
         return new Response(JSON.stringify(result), {
             headers: { 'Content-Type': 'application/json' },

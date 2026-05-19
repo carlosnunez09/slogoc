@@ -165,7 +165,7 @@ const recentArt = computed(() => {
       <div v-else class="art-grid">
         <div v-for="(art, index) in recentArt" :key="art.id" class="art-card">
           <div class="art-img-container" @click="emit('openModal', art)">
-            <img :src="art.thumbnail_url || art.url" :alt="art.display_caption || art.caption" class="art-image" :loading="index < 2 ? 'eager' : 'lazy'" :fetchpriority="index === 0 ? 'high' : 'auto'" width="600" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
+            <img :src="art.thumbnail_url || art.url" :alt="art.display_caption || art.caption" class="art-image" :loading="index < 2 ? 'eager' : 'lazy'" :fetchpriority="index === 0 ? 'high' : 'auto'" :width="art.thumbnail_width || 600" :height="art.thumbnail_height || undefined" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
           </div>
           <div class="art-caption-area">
             <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>

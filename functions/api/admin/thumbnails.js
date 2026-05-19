@@ -19,8 +19,10 @@ export async function onRequestPost({ request, env }) {
         if (!auth.authorized) return auth.response;
 
         const formData = await request.formData();
-        const id        = formData.get('id');
-        const thumbnail = formData.get('thumbnail');
+        const id               = formData.get('id');
+        const thumbnail        = formData.get('thumbnail');
+        const thumbnail_width  = parseInt(formData.get('thumbnail_width')  || '0', 10) || null;
+        const thumbnail_height = parseInt(formData.get('thumbnail_height') || '0', 10) || null;
 
         if (!id) {
             return new Response(JSON.stringify({ error: 'id is required' }), {
@@ -62,8 +64,8 @@ export async function onRequestPost({ request, env }) {
 
         // Update DB
         await env.DB.prepare(
-            'UPDATE Artworks SET thumbnail_filename = ? WHERE id = ?'
-        ).bind(newKey, id).run();
+            'UPDATE Artworks SET thumbnail_filename = ?, thumbnail_width = ?, thumbnail_height = ? WHERE id = ?'
+        ).bind(newKey, thumbnail_width, thumbnail_height, id).run();
 
         const thumbnail_url = `/api/image/${encodeR2Key(newKey)}`;
 

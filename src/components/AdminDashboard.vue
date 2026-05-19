@@ -96,13 +96,15 @@ async function regenAllThumbnails() {
       const blob = await res.blob();
 
       // Resize + compress using canvas
-      const thumbBlob = await generateThumbnail(blob, 600, quality);
+      const { blob: thumbBlob, width: thumbW, height: thumbH } = await generateThumbnail(blob, 600, quality);
 
       // Upload to server — store in R2, update DB
       const fd = new FormData();
       const thumbName = `thumb-${art.id}.webp`;
-      fd.append('thumbnail', thumbBlob, thumbName);
-      fd.append('id', String(art.id));
+      fd.append('thumbnail',        thumbBlob, thumbName);
+      fd.append('id',               String(art.id));
+      fd.append('thumbnail_width',  String(thumbW));
+      fd.append('thumbnail_height', String(thumbH));
 
       const up = await fetch('/api/admin/thumbnails', {
         method: 'POST',
@@ -748,13 +750,15 @@ const generateThumbnail = (blob, maxWidth = 600, quality = 0.75) => {
     img.onload = () => {
       URL.revokeObjectURL(url);
       const scale = Math.min(1, maxWidth / img.width);
+      const w = Math.round(img.width  * scale);
+      const h = Math.round(img.height * scale);
       const canvas = document.createElement('canvas');
-      canvas.width  = Math.round(img.width  * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.width  = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
       canvas.toBlob((b) => {
         if (!b) return reject(new Error('Thumbnail export failed'));
-        resolve(b);
+        resolve({ blob: b, width: w, height: h });
       }, 'image/webp', quality);
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load image for thumbnail')); };
@@ -772,14 +776,16 @@ const publishAll = async () => {
     try {
       item.status = 'watermarking';
       const watermarkedBlob = await applyWatermark(item.file, item.wmSettings);
-      const thumbnailBlob    = await generateThumbnail(watermarkedBlob);
+      const { blob: thumbnailBlob, width: thumbW, height: thumbH } = await generateThumbnail(watermarkedBlob);
 
       item.status = 'uploading';
       const formData = new FormData();
       const webpName = item.file.name.replace(/\.[^.]+$/, '') + '.webp';
-      formData.append('image',     watermarkedBlob, webpName);
-      formData.append('thumbnail', thumbnailBlob,   'thumb-' + webpName);
-      formData.append('original',  item.file, item.file.name);
+      formData.append('image',            watermarkedBlob, webpName);
+      formData.append('thumbnail',        thumbnailBlob,   'thumb-' + webpName);
+      formData.append('thumbnail_width',  String(thumbW));
+      formData.append('thumbnail_height', String(thumbH));
+      formData.append('original',         item.file, item.file.name);
       formData.append('caption', item.caption);
       formData.append('display_caption', item.display_caption || '');
       formData.append('tags', JSON.stringify(item.tags));
@@ -882,12 +888,14 @@ async function confirmReplace(art) {
   if (!replaceStaged.value) return;
   try {
     const watermarkedBlob = await applyWatermark(replaceStaged.value.file, replaceStaged.value.wmSettings);
-    const thumbnailBlob   = await generateThumbnail(watermarkedBlob);
+    const { blob: thumbnailBlob, width: thumbW, height: thumbH } = await generateThumbnail(watermarkedBlob);
     const formData = new FormData();
     const webpName = replaceStaged.value.file.name.replace(/\.[^.]+$/, '') + '.webp';
-    formData.append('image',     watermarkedBlob, webpName);
-    formData.append('thumbnail', thumbnailBlob,   'thumb-' + webpName);
-    formData.append('original',  replaceStaged.value.file, replaceStaged.value.file.name);
+    formData.append('image',            watermarkedBlob, webpName);
+    formData.append('thumbnail',        thumbnailBlob,   'thumb-' + webpName);
+    formData.append('thumbnail_width',  String(thumbW));
+    formData.append('thumbnail_height', String(thumbH));
+    formData.append('original',         replaceStaged.value.file, replaceStaged.value.file.name);
     const res = await fetch(`/api/art?id=${art.id}`, {
       method: 'PATCH',
       headers: { 'x-admin-passcode': apiPasscode.value },

@@ -31,6 +31,8 @@ export async function onRequestGet(context) {
                 tags: art.tags ? JSON.parse(art.tags) : [],
                 url: `/api/image/${encodeR2Key(r2Key)}`,
                 thumbnail_url,
+                thumbnail_width:  art.thumbnail_width  || null,
+                thumbnail_height: art.thumbnail_height || null,
                 original_url,
             };
         });
@@ -127,6 +129,8 @@ export async function onRequestPatch({ request, env }) {
             const file      = formData.get('image');     // watermarked
             const thumbnail = formData.get('thumbnail'); // resized thumbnail
             const original  = formData.get('original'); // raw original
+            const thumbnail_width  = parseInt(formData.get('thumbnail_width')  || '0', 10) || null;
+            const thumbnail_height = parseInt(formData.get('thumbnail_height') || '0', 10) || null;
 
             if (!file) {
                 return new Response(JSON.stringify({ error: 'No image provided' }), { status: 400 });
@@ -178,10 +182,10 @@ export async function onRequestPatch({ request, env }) {
                 await env.MEDIA_BUCKET.delete(existing.original_filename);
             }
 
-            // Update DB with new filenames
+            // Update DB with new filenames and dimensions
             const result = await env.DB.prepare(
-                'UPDATE Artworks SET filename = ?, thumbnail_filename = ?, original_filename = ? WHERE id = ? RETURNING *'
-            ).bind(newFilename, newThumbnailFilename, newOriginalFilename, id).first();
+                'UPDATE Artworks SET filename = ?, thumbnail_filename = ?, thumbnail_width = ?, thumbnail_height = ?, original_filename = ? WHERE id = ? RETURNING *'
+            ).bind(newFilename, newThumbnailFilename, thumbnail_width, thumbnail_height, newOriginalFilename, id).first();
 
             return new Response(JSON.stringify({ success: true, artwork: result }), {
                 headers: { 'Content-Type': 'application/json' },
