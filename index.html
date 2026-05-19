@@ -39,20 +39,36 @@
         "name": "Slogoc",
         "url": "https://slogoc.com",
         "description": "Slogoc is a digital artist specialising in furry, feral, and animal character commissions including lineart, flat colour, and full render styles.",
+        "knowsAbout": ["furry art", "feral art", "digital illustration", "character design", "art commissions", "reference sheets"],
         "sameAs": [
           "https://www.instagram.com/slogoc",
           "https://toyhou.se/slogoc",
           "https://artfight.net/~Slogoc",
           "https://ko-fi.com/slogoc"
         ],
-        "makesOffer": {
-          "@type": "Offer",
-          "itemOffered": {
-            "@type": "Service",
-            "name": "Art Commissions",
-            "description": "Custom digital character art — bust, halfbody, fullbody, and reference sheets in lineart, flat colour, or full render."
+        "makesOffer": [
+          {
+            "@type": "Offer",
+            "name": "Lineart Commission",
+            "description": "Custom lineart character art — bust ($5), halfbody ($10), fullbody ($15), standard reference sheet ($30).",
+            "priceSpecification": { "@type": "PriceSpecification", "minPrice": "5", "maxPrice": "30", "priceCurrency": "USD" },
+            "url": "https://slogoc.com/#commissions"
+          },
+          {
+            "@type": "Offer",
+            "name": "Flat Colour Commission",
+            "description": "Custom flat colour character art — bust ($10), halfbody ($15), fullbody ($20), standard reference sheet ($45).",
+            "priceSpecification": { "@type": "PriceSpecification", "minPrice": "10", "maxPrice": "45", "priceCurrency": "USD" },
+            "url": "https://slogoc.com/#commissions"
+          },
+          {
+            "@type": "Offer",
+            "name": "Full Render Commission",
+            "description": "Custom full render character art — bust ($15), halfbody ($20), fullbody ($30), standard reference sheet ($70).",
+            "priceSpecification": { "@type": "PriceSpecification", "minPrice": "15", "maxPrice": "70", "priceCurrency": "USD" },
+            "url": "https://slogoc.com/#commissions"
           }
-        }
+        ]
       },
       {
         "@type": "WebSite",

@@ -43,16 +43,16 @@ function navClick(tab) {
       </div>
     </div>
     <div class="social-icons">
-      <a href="https://instagram.com/slogoc" target="_blank" title="Instagram" @click="haptic()">
+      <a href="https://instagram.com/slogoc" target="_blank" rel="me noopener" title="Instagram" @click="haptic()">
         <img src="../assets/icons/instagram.svg" alt="Instagram" width="16" height="16" />
       </a>
-      <a href="https://toyhou.se/slogoc" target="_blank" title="Toyhouse" @click="haptic()">
+      <a href="https://toyhou.se/slogoc" target="_blank" rel="me noopener" title="Toyhouse" @click="haptic()">
         <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" width="16" height="16" />
       </a>
-      <a href="https://artfight.net/~Slogoc" target="_blank" title="Artfight" @click="haptic()">
+      <a href="https://artfight.net/~Slogoc" target="_blank" rel="me noopener" title="Artfight" @click="haptic()">
         <img src="../assets/icons/artfight.png" alt="Artfight" width="16" height="16" style="object-fit: contain;" />
       </a>
-      <a href="mailto:slogoc@slogoc.com" title="Email" @click="haptic()">
+      <a href="mailto:slogoc@slogoc.com" rel="me" title="Email" @click="haptic()">
         <img src="../assets/icons/email.png" alt="Email" width="16" height="16" />
       </a>
     </div>
