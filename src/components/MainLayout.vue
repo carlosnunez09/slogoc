@@ -1,16 +1,14 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue';
+import { ref, watch, onMounted, onUnmounted } from 'vue';
 
 import AppHeader from './AppHeader.vue';
 import HomeTab from './HomeTab.vue';
-
-// Lazy-loaded: only downloaded when the user first visits that tab
-const GalleryTab     = defineAsyncComponent(() => import('./GalleryTab.vue'));
-const CommissionsTab = defineAsyncComponent(() => import('./CommissionsTab.vue'));
-const QueueTab       = defineAsyncComponent(() => import('./QueueTab.vue'));
-const ContactTab     = defineAsyncComponent(() => import('./ContactTab.vue'));
-const DonorsTab      = defineAsyncComponent(() => import('./DonorsTab.vue'));
-const ArtModal       = defineAsyncComponent(() => import('./ArtModal.vue'));
+import GalleryTab from './GalleryTab.vue';
+import CommissionsTab from './CommissionsTab.vue';
+import QueueTab from './QueueTab.vue';
+import ContactTab from './ContactTab.vue';
+import DonorsTab from './DonorsTab.vue';
+import ArtModal from './ArtModal.vue';
 
 const VALID_TABS = ['home', 'gallery', 'commissions', 'queue', 'contact', 'donors'];
 
@@ -43,15 +41,6 @@ const onHashChange = () => { activeTab.value = tabFromHash(); };
 
 onMounted(() => {
   window.addEventListener('hashchange', onHashChange);
-
-  // Prefetch CommissionsTab during browser idle time so it's cached
-  // before the user clicks — eliminates the 34KB download delay on first visit
-  const prefetch = () => import('./CommissionsTab.vue');
-  if ('requestIdleCallback' in window) {
-    requestIdleCallback(prefetch);
-  } else {
-    setTimeout(prefetch, 2000);
-  }
 });
 
 onUnmounted(() => {
