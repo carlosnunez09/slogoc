@@ -22,13 +22,13 @@ function navClick(tab) {
 <template>
   <!-- Banner (background only, no icons) -->
   <div class="top-tab">
-    <img src="../assets/profileImages/slogoc Background.png" class="banner-img" alt="" fetchpriority="high" loading="eager" width="1200" height="100" />
+    <img src="../assets/profileImages/slogoc Background.webp" class="banner-img" alt="" fetchpriority="high" loading="eager" width="1200" height="100" />
   </div>
 
   <!-- Nav bar: profile pic + nav links + social icons -->
   <div class="nav-bar">
     <div class="profile-pic-wrapper">
-      <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" fetchpriority="high" loading="eager" width="110" height="110" />
+      <img src="../assets/profileImages/SlogocPFP.webp" class="profile-pic" alt="Slogoc" fetchpriority="high" loading="eager" width="110" height="110" />
     </div>
     <div class="nav-actions">
       <div class="nav-scroll-wrap">
@@ -50,10 +50,10 @@ function navClick(tab) {
         <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" width="16" height="16" />
       </a>
       <a href="https://artfight.net/~Slogoc" target="_blank" rel="me noopener" title="Artfight" @click="haptic()">
-        <img src="../assets/icons/artfight.png" alt="Artfight" width="16" height="16" style="object-fit: contain;" />
+        <img src="../assets/icons/artfight.webp" alt="Artfight" width="16" height="16" style="object-fit: contain;" />
       </a>
       <a href="mailto:slogoc@slogoc.com" rel="me" title="Email" @click="haptic()">
-        <img src="../assets/icons/email.png" alt="Email" width="16" height="16" />
+        <img src="../assets/icons/email.webp" alt="Email" width="16" height="16" />
       </a>
     </div>
   </div>
