@@ -185,7 +185,7 @@ h2 {
 
 .art-img-container {
   width: 100%;
-  /* Removed fixed aspect ratio to let images dictate height */
+  aspect-ratio: 1 / 1;
   background: #222;
   overflow: hidden;
   display: flex;

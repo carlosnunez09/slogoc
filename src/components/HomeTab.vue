@@ -163,9 +163,9 @@ const recentArt = computed(() => {
       <div v-if="loading" style="color: rgba(255,255,255,0.85);">Loading artwork...</div>
       <div v-else-if="artError" style="color: #ff8888;">{{ artError }}</div>
       <div v-else class="art-grid">
-        <div v-for="art in recentArt" :key="art.id" class="art-card">
+        <div v-for="(art, index) in recentArt" :key="art.id" class="art-card">
           <div class="art-img-container" @click="emit('openModal', art)">
-            <img :src="art.url" :alt="art.display_caption || art.caption" class="art-image" loading="lazy" width="336" height="336" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
+            <img :src="art.url" :alt="art.display_caption || art.caption" class="art-image" :loading="index < 2 ? 'eager' : 'lazy'" :fetchpriority="index === 0 ? 'high' : 'auto'" width="336" height="336" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
           </div>
           <div class="art-caption-area">
             <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>
@@ -236,15 +236,25 @@ const recentArt = computed(() => {
 .progress-fill {
   height: 100%;
   border-radius: 999px;
-  background-image: linear-gradient(-45deg, var(--accent-base), var(--accent-light), var(--accent-base));
+  background: linear-gradient(90deg, var(--accent-base), var(--accent-light), var(--accent-base));
   background-size: 200% 100%;
-  animation: shimmer 3s linear infinite;
   transition: width 0.8s ease-in-out;
+  position: relative;
+  overflow: hidden;
+}
+
+.progress-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.25) 50%, transparent 100%);
+  animation: shimmer 3s linear infinite;
+  will-change: transform;
 }
 
 @keyframes shimmer {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 
 .goal-amounts {
