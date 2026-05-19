@@ -185,7 +185,6 @@ h2 {
 
 .art-img-container {
   width: 100%;
-  aspect-ratio: 1 / 1;
   background: #222;
   overflow: hidden;
   display: flex;
