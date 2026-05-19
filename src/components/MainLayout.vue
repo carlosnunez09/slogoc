@@ -12,6 +12,15 @@ import ArtModal from './ArtModal.vue';
 
 const VALID_TABS = ['home', 'gallery', 'commissions', 'queue', 'contact', 'donors'];
 
+const TAB_TITLES = {
+  home:        'Slogoc — Furry & Feral Art Commissions',
+  gallery:     'Gallery — Slogoc',
+  commissions: 'Commissions & Prices — Slogoc',
+  queue:       'Commission Queue — Slogoc',
+  contact:     'Contact — Slogoc',
+  donors:      'Donors — Slogoc',
+};
+
 function tabFromHash() {
   const hash = window.location.hash.replace('#', '');
   return VALID_TABS.includes(hash) ? hash : 'home';
@@ -20,6 +29,7 @@ function tabFromHash() {
 const activeTab = ref(tabFromHash());
 
 watch(activeTab, (tab) => {
+  document.title = TAB_TITLES[tab] ?? TAB_TITLES.home;
   if (tab === 'home') {
     history.replaceState(null, '', window.location.pathname + window.location.search);
   } else {
