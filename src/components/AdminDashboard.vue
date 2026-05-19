@@ -23,7 +23,7 @@ function loadTab(tab) {
     case 'donations':             loadDonations();   break;
     case 'coupons':               loadCoupons();     break;
     case 'trash':                 loadTrashed();     break;
-    // 'preview' and 'settings' have no async data to load
+    case 'settings':              loadArtList();     break;
   }
 }
 watch(activeTab, tab => { localStorage.setItem('admin_active_tab', tab); loadTab(tab); });
@@ -34,6 +34,101 @@ const apiPasscode = ref(localStorage.getItem('admin_passcode') || '');
 watch(apiPasscode, v => localStorage.setItem('admin_passcode', v));
 
 const discordPingState = ref('idle'); // 'idle' | 'loading' | 'success' | 'error'
+
+// ─── Thumbnail Regeneration ───────────────────────────────────────────────────
+const thumbQuality   = ref(75);
+const thumbRefSize   = ref('—');
+const thumbOutSize   = ref(0);
+const thumbCanvas    = ref(null);
+const thumbRefImg    = ref(null);
+const THUMB_REF_URL  = '/api/image/2026/1773874917423-IMG_0642.webp';
+const thumbRegenState = ref({ running: false, done: 0, total: 0, pct: 0, current: '', error: '' });
+
+async function updateThumbPreview() {
+  const img = thumbRefImg.value;
+  if (!img || !img.complete || !thumbCanvas.value) return;
+
+  // Measure the reference image size (fetch once, cache on the element)
+  if (!img._byteSize) {
+    try {
+      const res = await fetch(img.src);
+      const buf = await res.arrayBuffer();
+      img._byteSize = buf.byteLength;
+    } catch { img._byteSize = 0; }
+  }
+  thumbRefSize.value = Math.round(img._byteSize / 1024) + ' KB';
+
+  // Draw thumbnail-sized canvas at current quality
+  const maxW = 600;
+  const scale = Math.min(1, maxW / img.naturalWidth);
+  const w = Math.round(img.naturalWidth  * scale);
+  const h = Math.round(img.naturalHeight * scale);
+
+  const canvas = thumbCanvas.value;
+  canvas.width  = w;
+  canvas.height = h;
+  canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+
+  await new Promise(resolve => {
+    canvas.toBlob(blob => {
+      thumbOutSize.value = blob ? Math.round(blob.size / 1024) : 0;
+      resolve();
+    }, 'image/webp', thumbQuality.value / 100);
+  });
+}
+
+async function regenAllThumbnails() {
+  if (thumbRegenState.value.running) return;
+  const artworks = artList.value;
+  if (!artworks.length) return;
+
+  thumbRegenState.value = { running: true, done: 0, total: artworks.length, pct: 0, current: '', error: '' };
+
+  const quality = thumbQuality.value / 100;
+
+  for (const art of artworks) {
+    thumbRegenState.value.current = art.display_caption || art.caption || `#${art.id}`;
+
+    try {
+      // Fetch the full watermarked image
+      const res = await fetch(art.url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+
+      // Resize + compress using canvas
+      const thumbBlob = await generateThumbnail(blob, 600, quality);
+
+      // Upload to server — store in R2, update DB
+      const fd = new FormData();
+      const thumbName = `thumb-${art.id}.webp`;
+      fd.append('thumbnail', thumbBlob, thumbName);
+      fd.append('id', String(art.id));
+
+      const up = await fetch('/api/admin/thumbnails', {
+        method: 'POST',
+        headers: { 'x-admin-passcode': apiPasscode.value },
+        body: fd,
+      });
+      if (!up.ok) {
+        const err = await up.json().catch(() => ({ error: `HTTP ${up.status}` }));
+        throw new Error(err.error || `HTTP ${up.status}`);
+      }
+
+      // Update local art list so UI reflects the new thumbnail_url immediately
+      const { thumbnail_url } = await up.json();
+      const local = artList.value.find(a => a.id === art.id);
+      if (local && thumbnail_url) local.thumbnail_url = thumbnail_url;
+
+    } catch (e) {
+      console.error(`Thumbnail regen failed for #${art.id}:`, e.message);
+    }
+
+    thumbRegenState.value.done++;
+    thumbRegenState.value.pct = Math.round((thumbRegenState.value.done / artworks.length) * 100);
+  }
+
+  thumbRegenState.value.running = false;
+}
 
 async function pingDiscordBot() {
   if (discordPingState.value === 'loading') return;
@@ -645,6 +740,28 @@ const previewWatermark = async (item) => {
   }
 };
 
+// ─── Thumbnail generator (600px wide WebP from an existing Blob) ─────────────
+const generateThumbnail = (blob, maxWidth = 600, quality = 0.75) => {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, maxWidth / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width  = Math.round(img.width  * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((b) => {
+        if (!b) return reject(new Error('Thumbnail export failed'));
+        resolve(b);
+      }, 'image/webp', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load image for thumbnail')); };
+    img.src = url;
+  });
+};
+
 // ─── Publish All ─────────────────────────────────────────────────────────────
 const publishAll = async () => {
   const pending = stagedFiles.value.filter(f => f.status === 'pending' || f.status === 'error');
@@ -655,12 +772,14 @@ const publishAll = async () => {
     try {
       item.status = 'watermarking';
       const watermarkedBlob = await applyWatermark(item.file, item.wmSettings);
+      const thumbnailBlob    = await generateThumbnail(watermarkedBlob);
 
       item.status = 'uploading';
       const formData = new FormData();
       const webpName = item.file.name.replace(/\.[^.]+$/, '') + '.webp';
-      formData.append('image', watermarkedBlob, webpName);
-      formData.append('original', item.file, item.file.name);
+      formData.append('image',     watermarkedBlob, webpName);
+      formData.append('thumbnail', thumbnailBlob,   'thumb-' + webpName);
+      formData.append('original',  item.file, item.file.name);
       formData.append('caption', item.caption);
       formData.append('display_caption', item.display_caption || '');
       formData.append('tags', JSON.stringify(item.tags));
@@ -763,10 +882,12 @@ async function confirmReplace(art) {
   if (!replaceStaged.value) return;
   try {
     const watermarkedBlob = await applyWatermark(replaceStaged.value.file, replaceStaged.value.wmSettings);
+    const thumbnailBlob   = await generateThumbnail(watermarkedBlob);
     const formData = new FormData();
     const webpName = replaceStaged.value.file.name.replace(/\.[^.]+$/, '') + '.webp';
-    formData.append('image', watermarkedBlob, webpName);
-    formData.append('original', replaceStaged.value.file, replaceStaged.value.file.name);
+    formData.append('image',     watermarkedBlob, webpName);
+    formData.append('thumbnail', thumbnailBlob,   'thumb-' + webpName);
+    formData.append('original',  replaceStaged.value.file, replaceStaged.value.file.name);
     const res = await fetch(`/api/art?id=${art.id}`, {
       method: 'PATCH',
       headers: { 'x-admin-passcode': apiPasscode.value },
@@ -2738,6 +2859,73 @@ const sectionTitle = computed(() => ({
           </div>
         </section>
 
+        <!-- Thumbnails -->
+        <section class="settings-section">
+          <h3 class="settings-section-title">Thumbnail Quality</h3>
+          <div class="settings-group">
+            <div class="thumb-regen-body">
+
+              <!-- Quality slider -->
+              <div class="thumb-quality-row">
+                <label class="thumb-quality-label">
+                  Quality: <strong>{{ thumbQuality }}%</strong>
+                </label>
+                <input
+                  type="range" min="40" max="95" step="1"
+                  v-model.number="thumbQuality"
+                  class="thumb-slider"
+                  @input="updateThumbPreview"
+                />
+              </div>
+
+              <!-- Before / After preview -->
+              <div class="thumb-preview-row">
+                <div class="thumb-preview-box">
+                  <div class="thumb-preview-label">Reference (full size)</div>
+                  <img
+                    :src="THUMB_REF_URL"
+                    class="thumb-preview-img"
+                    ref="thumbRefImg"
+                    @load="updateThumbPreview"
+                    alt="Dixie portrait reference"
+                  />
+                  <div class="thumb-preview-size">{{ thumbRefSize }}</div>
+                </div>
+                <div class="thumb-preview-box">
+                  <div class="thumb-preview-label">Thumbnail at {{ thumbQuality }}%</div>
+                  <canvas ref="thumbCanvas" class="thumb-preview-img"></canvas>
+                  <div class="thumb-preview-size" :class="thumbOutSize < 50 ? 'size-good' : 'size-warn'">
+                    {{ thumbOutSize }} KB
+                  </div>
+                </div>
+              </div>
+
+              <!-- Progress / status -->
+              <div v-if="thumbRegenState.running" class="thumb-progress">
+                <div class="thumb-progress-bar">
+                  <div class="thumb-progress-fill" :style="{ width: thumbRegenState.pct + '%' }"></div>
+                </div>
+                <div class="thumb-progress-text">
+                  {{ thumbRegenState.done }} / {{ thumbRegenState.total }} — {{ thumbRegenState.current }}
+                </div>
+              </div>
+              <div v-else-if="thumbRegenState.done > 0 && !thumbRegenState.running" class="thumb-done">
+                ✅ {{ thumbRegenState.done }} thumbnails regenerated at {{ thumbQuality }}% quality.
+              </div>
+              <div v-if="thumbRegenState.error" class="thumb-error">{{ thumbRegenState.error }}</div>
+
+              <!-- Action button -->
+              <button
+                class="thumb-regen-btn"
+                :disabled="thumbRegenState.running"
+                @click="regenAllThumbnails"
+              >
+                {{ thumbRegenState.running ? 'Regenerating…' : `Regenerate All Thumbnails (${artList.length})` }}
+              </button>
+            </div>
+          </div>
+        </section>
+
         <!-- Discord -->
         <section class="settings-section">
           <h3 class="settings-section-title">Discord</h3>
@@ -4645,6 +4833,106 @@ const sectionTitle = computed(() => ({
   border-color: rgba(239,68,68,0.4);
   color: #fca5a5;
 }
+
+/* ── Thumbnail Regeneration ─────────────────────────────────────────── */
+.thumb-regen-body {
+  padding: 0.5rem 0;
+}
+.thumb-quality-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.thumb-quality-label {
+  white-space: nowrap;
+  font-size: 0.9rem;
+  color: #ccc;
+  min-width: 110px;
+}
+.thumb-slider {
+  flex: 1;
+  accent-color: var(--accent-light, #aaaaff);
+  cursor: pointer;
+}
+.thumb-preview-row {
+  display: flex;
+  gap: 1.5rem;
+  margin-bottom: 1.2rem;
+  flex-wrap: wrap;
+}
+.thumb-preview-box {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.thumb-preview-label {
+  font-size: 0.78rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.thumb-preview-img {
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: #111;
+  display: block;
+}
+.thumb-preview-size {
+  font-size: 0.82rem;
+  color: #aaa;
+  font-variant-numeric: tabular-nums;
+}
+.thumb-preview-size.size-good { color: #5ddd5d; }
+.thumb-preview-size.size-warn { color: #ffbb44; }
+.thumb-progress {
+  margin-bottom: 0.8rem;
+}
+.thumb-progress-bar {
+  height: 6px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 0.4rem;
+}
+.thumb-progress-fill {
+  height: 100%;
+  background: var(--accent-light, #aaaaff);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.thumb-progress-text {
+  font-size: 0.8rem;
+  color: #888;
+}
+.thumb-done {
+  font-size: 0.85rem;
+  color: #5ddd5d;
+  margin-bottom: 0.8rem;
+}
+.thumb-error {
+  font-size: 0.82rem;
+  color: #ff8888;
+  margin-bottom: 0.8rem;
+}
+.thumb-regen-btn {
+  background: var(--accent-base, #5e409c);
+  color: #fff;
+  border: none;
+  border-radius: 7px;
+  padding: 0.6rem 1.2rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.thumb-regen-btn:hover:not(:disabled) { opacity: 0.85; }
+.thumb-regen-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Sidebar bottom slot */
 .sidebar-bottom {

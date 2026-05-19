@@ -2,6 +2,7 @@
 CREATE TABLE IF NOT EXISTS Artworks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     filename TEXT NOT NULL,
+    thumbnail_filename TEXT,
     original_filename TEXT,
     caption TEXT,
     display_caption TEXT,

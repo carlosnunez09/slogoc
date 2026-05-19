@@ -19,14 +19,18 @@ export async function onRequestGet(context) {
 
         const artworks = results.map(art => {
             const r2Key = normaliseKey(art.filename);
-            const original_url = art.original_filename
+            const original_url   = art.original_filename
                 ? `/api/image/${encodeR2Key(art.original_filename)}`
+                : null;
+            const thumbnail_url  = art.thumbnail_filename
+                ? `/api/image/${encodeR2Key(art.thumbnail_filename)}`
                 : null;
 
             return {
                 ...art,
                 tags: art.tags ? JSON.parse(art.tags) : [],
                 url: `/api/image/${encodeR2Key(r2Key)}`,
+                thumbnail_url,
                 original_url,
             };
         });
@@ -75,6 +79,11 @@ export async function onRequestDelete({ request, env }) {
         // Delete watermarked copy from R2
         await env.MEDIA_BUCKET.delete(normaliseKey(artwork.filename));
 
+        // Delete thumbnail from R2 if it exists
+        if (artwork.thumbnail_filename) {
+            await env.MEDIA_BUCKET.delete(artwork.thumbnail_filename);
+        }
+
         // Delete original from R2 if it exists
         if (artwork.original_filename) {
             await env.MEDIA_BUCKET.delete(artwork.original_filename);
@@ -114,9 +123,10 @@ export async function onRequestPatch({ request, env }) {
 
         // ── Image replacement (multipart) ──────────────────────────────────────
         if (contentType.includes('multipart/form-data')) {
-            const formData = await request.formData();
-            const file     = formData.get('image');    // watermarked
-            const original = formData.get('original'); // raw original
+            const formData  = await request.formData();
+            const file      = formData.get('image');     // watermarked
+            const thumbnail = formData.get('thumbnail'); // resized thumbnail
+            const original  = formData.get('original'); // raw original
 
             if (!file) {
                 return new Response(JSON.stringify({ error: 'No image provided' }), { status: 400 });
@@ -139,6 +149,16 @@ export async function onRequestPatch({ request, env }) {
                 httpMetadata: { contentType: file.type }
             });
 
+            // Upload new thumbnail if provided
+            let newThumbnailFilename = null;
+            if (thumbnail && thumbnail.size > 0) {
+                const thumbSafeName    = thumbnail.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+                newThumbnailFilename   = `thumbnails/${yearFolder}/${stamp}-${thumbSafeName}`;
+                await env.MEDIA_BUCKET.put(newThumbnailFilename, await thumbnail.arrayBuffer(), {
+                    httpMetadata: { contentType: 'image/webp' }
+                });
+            }
+
             // Upload new original if provided
             let newOriginalFilename = null;
             if (original && original.size > 0) {
@@ -151,14 +171,17 @@ export async function onRequestPatch({ request, env }) {
 
             // Delete old files from R2
             await env.MEDIA_BUCKET.delete(existingKey);
+            if (existing.thumbnail_filename) {
+                await env.MEDIA_BUCKET.delete(existing.thumbnail_filename);
+            }
             if (existing.original_filename) {
                 await env.MEDIA_BUCKET.delete(existing.original_filename);
             }
 
             // Update DB with new filenames
             const result = await env.DB.prepare(
-                'UPDATE Artworks SET filename = ?, original_filename = ? WHERE id = ? RETURNING *'
-            ).bind(newFilename, newOriginalFilename, id).first();
+                'UPDATE Artworks SET filename = ?, thumbnail_filename = ?, original_filename = ? WHERE id = ? RETURNING *'
+            ).bind(newFilename, newThumbnailFilename, newOriginalFilename, id).first();
 
             return new Response(JSON.stringify({ success: true, artwork: result }), {
                 headers: { 'Content-Type': 'application/json' },

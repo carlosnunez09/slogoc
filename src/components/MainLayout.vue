@@ -13,7 +13,7 @@ import ArtModal from './ArtModal.vue';
 const VALID_TABS = ['home', 'gallery', 'commissions', 'queue', 'contact', 'donors'];
 
 const TAB_TITLES = {
-  home:        'Slogoc — Furry & Feral Art Commissions',
+  home:        'Slogoc — Commission',
   gallery:     'Gallery — Slogoc',
   commissions: 'Commissions & Prices — Slogoc',
   queue:       'Commission Queue — Slogoc',

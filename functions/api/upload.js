@@ -17,8 +17,9 @@ export async function onRequestPost({ request, env }) {
         await clearFailedAttempts(env, rateLimit.kvKey);
 
         const formData = await request.formData();
-        const file = formData.get('image');         // watermarked copy
-        const original = formData.get('original');  // raw original (optional)
+        const file      = formData.get('image');      // watermarked copy
+        const thumbnail = formData.get('thumbnail');  // 600px-wide WebP thumbnail
+        const original  = formData.get('original');   // raw original (optional)
         const caption = formData.get('caption') || '';
         const display_caption = formData.get('display_caption') || '';
         const tags = formData.get('tags') || '[]';
@@ -52,7 +53,17 @@ export async function onRequestPost({ request, env }) {
             httpMetadata: { contentType: file.type }
         });
 
-        // 2. Upload original (if provided) to R2 under originals/
+        // 2. Upload thumbnail to R2 under thumbnails/
+        let thumbnail_filename = null;
+        if (thumbnail && thumbnail.size > 0) {
+            const thumbSafeName = thumbnail.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+            thumbnail_filename = `thumbnails/${yearFolder}/${stamp}-${thumbSafeName}`;
+            await env.MEDIA_BUCKET.put(thumbnail_filename, await thumbnail.arrayBuffer(), {
+                httpMetadata: { contentType: 'image/webp' }
+            });
+        }
+
+        // 3. Upload original (if provided) to R2 under originals/
         let original_filename = null;
         if (original && original.size > 0) {
             const origSafeName = original.name.replace(/[^a-zA-Z0-9.-]/g, '_');
@@ -63,10 +74,10 @@ export async function onRequestPost({ request, env }) {
             });
         }
 
-        // 3. Insert into D1 Database
+        // 4. Insert into D1 Database
         const result = await env.DB.prepare(
-            'INSERT INTO Artworks (filename, original_filename, caption, display_caption, tags) VALUES (?, ?, ?, ?, ?) RETURNING *'
-        ).bind(filename, original_filename, caption, display_caption, tags).first();
+            'INSERT INTO Artworks (filename, thumbnail_filename, original_filename, caption, display_caption, tags) VALUES (?, ?, ?, ?, ?, ?) RETURNING *'
+        ).bind(filename, thumbnail_filename, original_filename, caption, display_caption, tags).first();
 
         return new Response(JSON.stringify(result), {
             headers: { 'Content-Type': 'application/json' },
