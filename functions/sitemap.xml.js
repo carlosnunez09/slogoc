@@ -11,10 +11,13 @@ export async function onRequestGet(context) {
 
     let sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`;
 
+    const today = new Date().toISOString().split('T')[0];
+
     for (const page of pages) {
         sitemap += `
     <url>
         <loc>${origin}${page}</loc>
+        <lastmod>${today}</lastmod>
         <changefreq>daily</changefreq>
         <priority>1.0</priority>
     </url>`;
