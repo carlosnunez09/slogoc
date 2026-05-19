@@ -28,7 +28,7 @@ function navClick(tab) {
   <!-- Nav bar: profile pic + nav links + social icons -->
   <div class="nav-bar">
     <div class="profile-pic-wrapper">
-      <img src="../assets/profileImages/SlogocPFP.webp" class="profile-pic" alt="Slogoc" fetchpriority="high" loading="eager" width="110" height="110" />
+      <img src="../assets/profileImages/SlogocPFP.webp" class="profile-pic" alt="Slogoc" fetchpriority="high" loading="eager" width="118" height="118" />
     </div>
     <div class="nav-actions">
       <div class="nav-scroll-wrap">
