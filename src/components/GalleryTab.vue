@@ -252,7 +252,34 @@ function clearTags() {
         <div v-for="(col, ci) in columnedArt" :key="ci" class="art-column">
           <div v-for="art in col" :key="art.id" class="art-card">
             <div class="art-img-container" @click="emit('openModal', art)">
-              <img :src="art.thumbnail_url || art.url" :alt="art.display_caption || art.caption" class="art-image" loading="lazy" :width="art.thumbnail_width || 600" :height="art.thumbnail_height || undefined" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
+              <video
+                v-if="art.media_type === 'video'"
+                :src="art.url"
+                :poster="art.thumbnail_url || undefined"
+                class="art-image"
+                autoplay loop muted playsinline
+                :width="art.thumbnail_width || 600"
+                :height="art.thumbnail_height || undefined"
+              />
+              <img
+                v-else-if="art.media_type === 'gif'"
+                :src="art.url"
+                :alt="art.display_caption || art.caption"
+                class="art-image"
+                loading="lazy"
+                :width="art.thumbnail_width || 600"
+                :height="art.thumbnail_height || undefined"
+              />
+              <img
+                v-else
+                :src="art.thumbnail_url || art.url"
+                :alt="art.display_caption || art.caption"
+                class="art-image"
+                loading="lazy"
+                :width="art.thumbnail_width || 600"
+                :height="art.thumbnail_height || undefined"
+                @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }"
+              />
             </div>
             <div class="art-caption-area">
               <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>

@@ -432,7 +432,18 @@ let navRo = null;
         <h3 class="section-label">Examples</h3>
         <div class="examples-grid">
           <div v-for="art in commissionsArt" :key="art.id" class="example-thumb" @click="emit('openModal', art)">
-            <img :src="art.url" :alt="art.caption" loading="lazy" />
+            <video
+              v-if="art.media_type === 'video'"
+              :src="art.url"
+              :poster="art.thumbnail_url || undefined"
+              autoplay loop muted playsinline
+            />
+            <img
+              v-else
+              :src="art.media_type === 'gif' ? art.url : (art.thumbnail_url || art.url)"
+              :alt="art.caption"
+              loading="lazy"
+            />
           </div>
         </div>
       </div>
@@ -888,7 +899,8 @@ let navRo = null;
 .examples-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
 .example-thumb { aspect-ratio: 1; border-radius: 6px; overflow: hidden; cursor: pointer; border: 1px solid var(--accent-base); transition: transform 0.2s, border-color 0.2s; }
 .example-thumb:hover { transform: scale(1.05); border-color: var(--accent-light); }
-.example-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.example-thumb img,
+.example-thumb video { width: 100%; height: 100%; object-fit: cover; }
 
 /* ═══ Desktop TOS / Will-Won't (left panel) ══════════════════════════════════ */
 .tos-section, .will-draw-section { background: var(--bg-panel); border: 1px solid var(--accent-base); border-radius: 10px; padding: 1.3rem; }

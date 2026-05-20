@@ -17,7 +17,7 @@ export async function onRequestPost({ request, env }) {
         await clearFailedAttempts(env, rateLimit.kvKey);
 
         const formData = await request.formData();
-        const file      = formData.get('image');      // watermarked copy
+        const file      = formData.get('image');      // watermarked copy (or raw GIF/MP4)
         const thumbnail = formData.get('thumbnail');  // 600px-wide WebP thumbnail
         const original  = formData.get('original');   // raw original (optional)
         const thumbnail_width  = parseInt(formData.get('thumbnail_width')  || '0', 10) || null;
@@ -25,13 +25,18 @@ export async function onRequestPost({ request, env }) {
         const caption = formData.get('caption') || '';
         const display_caption = formData.get('display_caption') || '';
         const tags = formData.get('tags') || '[]';
+        const media_type = formData.get('media_type') || 'image';
 
         if (!file) {
             return new Response(JSON.stringify({ error: 'No image uploaded' }), { status: 400 });
         }
 
-        if (file.size > 20 * 1024 * 1024) {
-            return new Response(JSON.stringify({ error: 'File too large (20MB max)' }), { status: 413 });
+        const maxSize = media_type === 'video' ? 100 * 1024 * 1024
+                      : media_type === 'gif'   ? 30  * 1024 * 1024
+                      :                          20  * 1024 * 1024;
+        if (file.size > maxSize) {
+            const mb = maxSize / 1024 / 1024;
+            return new Response(JSON.stringify({ error: `File too large (${mb}MB max for ${media_type})` }), { status: 413 });
         }
 
         const arrayBuffer = await file.arrayBuffer();
@@ -78,8 +83,8 @@ export async function onRequestPost({ request, env }) {
 
         // 4. Insert into D1 Database
         const result = await env.DB.prepare(
-            'INSERT INTO Artworks (filename, thumbnail_filename, thumbnail_width, thumbnail_height, original_filename, caption, display_caption, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *'
-        ).bind(filename, thumbnail_filename, thumbnail_width, thumbnail_height, original_filename, caption, display_caption, tags).first();
+            'INSERT INTO Artworks (filename, thumbnail_filename, thumbnail_width, thumbnail_height, original_filename, caption, display_caption, tags, media_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *'
+        ).bind(filename, thumbnail_filename, thumbnail_width, thumbnail_height, original_filename, caption, display_caption, tags, media_type).first();
 
         return new Response(JSON.stringify(result), {
             headers: { 'Content-Type': 'application/json' },

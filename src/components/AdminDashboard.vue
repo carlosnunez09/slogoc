@@ -632,7 +632,7 @@ async function loadWatermarkImage() {
     // Auto-preview staged uploads that were queued before SVG loaded
     stagedFiles.value
       .filter(item => !item.wmPreviewUrl && item.status === 'pending')
-      .forEach(item => previewWatermark(item));
+      .forEach(item => previewWatermarkForItem(item));
     // Auto-preview replace panel if a file was picked before SVG loaded
     if (replaceStaged.value && !replaceStaged.value.wmPreviewUrl) {
       previewReplaceWatermark();
@@ -656,13 +656,23 @@ onMounted(() => {
 });
 
 // ─── File staging ────────────────────────────────────────────────────────────
+const getMediaType = (file) => {
+  const type = (file.type || '').toLowerCase();
+  const name = (file.name || '').toLowerCase();
+  if (type === 'image/gif' || name.endsWith('.gif')) return 'gif';
+  if (type === 'video/mp4' || name.endsWith('.mp4')) return 'video';
+  return 'image';
+};
+
 const handleArtFileChange = (e) => {
   const files = Array.from(e.target.files);
   const startIdx = stagedFiles.value.length;
   for (const file of files) {
+    const mediaType = getMediaType(file);
     stagedFiles.value.push({
       id: crypto.randomUUID(),
       file,
+      mediaType,
       previewUrl: URL.createObjectURL(file),
       caption: '',
       display_caption: '',
@@ -672,16 +682,24 @@ const handleArtFileChange = (e) => {
       wmOpen:       false,
       wmRendering:  false,
       wmPreviewUrl: null,
+      wmError:      '',   // per-item watermark/thumbnail preview error
+      wmWarning:    '',   // soft warning (e.g. fallback poster used)
       wmSettings: { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 },
+      ffProgress:   0,    // ffmpeg progress 0–100 during publish-time burn-in
     });
   }
   e.target.value = '';
-  // Access items through the reactive array so mutations in previewWatermark
-  // go through Vue's Proxy and trigger template updates correctly.
+  // Apply watermark previews for all media types
   if (wmImg.value) {
-    stagedFiles.value.slice(startIdx).forEach(item => previewWatermark(item));
+    stagedFiles.value.slice(startIdx).forEach(item => previewWatermarkForItem(item));
   }
-  // else: auto-applied once watermark SVG finishes loading (see loadWatermarkImage)
+  // Kick off ffmpeg.wasm preload in the background if any video/GIF is staged
+  // — by the time the user clicks Publish it's typically already loaded.
+  const needsFfmpeg = stagedFiles.value.slice(startIdx)
+    .some(it => it.mediaType === 'video' || it.mediaType === 'gif');
+  if (needsFfmpeg && !ffmpegInst && !ffmpegLoading.value) {
+    loadFFmpeg().catch(() => {}); // silent — surfaced again at publish if it fails
+  }
 };
 
 const removeStagedFile = (id) => {
@@ -731,15 +749,388 @@ const applyWatermark = (file, settings = WM_DEFAULTS) => {
 // Render a live watermark preview for a staged item
 const previewWatermark = async (item) => {
   item.wmRendering = true;
+  item.wmError     = '';
   try {
     const blob = await applyWatermark(item.file, item.wmSettings);
     if (item.wmPreviewUrl) URL.revokeObjectURL(item.wmPreviewUrl);
     item.wmPreviewUrl = URL.createObjectURL(blob);
   } catch (err) {
-    item.error = err.message;
+    item.wmError = err.message;
   } finally {
     item.wmRendering = false;
   }
+};
+
+// Watermark preview for video: extract the first frame and apply the watermark
+// to it via canvas. This is a fast, lightweight preview — it does NOT burn the
+// watermark into the actual video. The real burn happens at publish time via
+// ffmpeg.wasm (see burnWatermarkVideo in publishAll). If the browser can't
+// decode the source video (e.g. HEVC on Chrome), we use a generic poster for
+// the preview; the publish-time ffmpeg pass handles every codec regardless.
+const previewWatermarkVideo = async (item) => {
+  item.wmRendering = true;
+  item.wmError     = '';
+  item.wmWarning   = '';
+  try {
+    let frameBlob;
+    try {
+      const result = await generateVideoThumbnail(item.file);
+      frameBlob = result.blob;
+    } catch (e) {
+      const result = await generateVideoFallbackThumbnail();
+      frameBlob = result.blob;
+      item.wmWarning = `Preview frame couldn't be extracted in-browser (${e.message}). ` +
+                       `The watermark + transcode will still run on publish.`;
+    }
+    const wmBlob = await applyWatermark(frameBlob, item.wmSettings);
+    if (item.wmPreviewUrl) URL.revokeObjectURL(item.wmPreviewUrl);
+    item.wmPreviewUrl = URL.createObjectURL(wmBlob);
+  } catch (err) {
+    item.wmError = err.message;
+  } finally {
+    item.wmRendering = false;
+  }
+};
+
+// Unified dispatcher — call this everywhere instead of previewWatermark directly
+const previewWatermarkForItem = (item) =>
+  item.mediaType === 'video' ? previewWatermarkVideo(item) : previewWatermark(item);
+
+// ─── Video poster thumbnail (first frame of an MP4) ─────────────────────────
+const VIDEO_ERROR_MSG = {
+  1: 'aborted',
+  2: 'network error',
+  3: 'decoding error',
+  4: 'format not supported',
+};
+
+const generateVideoThumbnail = (file, maxWidth = 600, quality = 0.75) => {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.muted       = true;
+    video.playsInline = true;
+    video.preload     = 'auto';
+    video.crossOrigin = 'anonymous';
+
+    const url = URL.createObjectURL(file);
+    let captured = false;
+    let timeoutId = null;
+
+    const cleanup = () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      try { URL.revokeObjectURL(url); } catch {}
+      video.removeAttribute('src');
+      try { video.load(); } catch {}
+    };
+
+    const fail = (msg) => {
+      if (captured) return;
+      captured = true;
+      cleanup();
+      reject(new Error(msg));
+    };
+
+    const capture = () => {
+      if (captured) return;
+      // Two animation frames ensure the decoded frame is actually painted to
+      // the video element before we draw it to canvas. Single rAF is flaky in
+      // some browsers (notably Safari).
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (captured) return;
+        captured = true;
+        try {
+          const vw = video.videoWidth;
+          const vh = video.videoHeight;
+          if (!vw || !vh) {
+            cleanup();
+            return reject(new Error('Video has no usable dimensions'));
+          }
+          const scale = Math.min(1, maxWidth / vw);
+          const w = Math.round(vw * scale);
+          const h = Math.round(vh * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width  = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+          canvas.toBlob((blob) => {
+            cleanup();
+            if (!blob) return reject(new Error('Video thumbnail export failed'));
+            resolve({ blob, width: w, height: h });
+          }, 'image/webp', quality);
+        } catch (err) {
+          cleanup();
+          reject(err);
+        }
+      }));
+    };
+
+    video.onseeked = capture;
+
+    video.onerror = () => {
+      const reason = video.error ? (VIDEO_ERROR_MSG[video.error.code] || `code ${video.error.code}`) : 'unknown';
+      fail(`Failed to load video for thumbnail (${reason})`);
+    };
+
+    video.onloadeddata = () => {
+      const dur    = isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
+      const seekTo = Math.min(0.1, dur * 0.1);
+      // currentTime may already be at the target on first decode — explicitly
+      // trigger a capture in that case since onseeked won't fire.
+      if (Math.abs(video.currentTime - seekTo) < 0.001) capture();
+      else video.currentTime = seekTo;
+    };
+
+    timeoutId = setTimeout(() => fail('Video thumbnail timed out after 15s'), 15000);
+
+    video.src = url;
+  });
+};
+
+// ─── ffmpeg.wasm: lazy-load for publish-time watermark burn-in ──────────────
+// Single-threaded build — no COOP/COEP headers required. Core files are
+// served from /ffmpeg/ on the same origin (copied from node_modules at
+// install/prebuild time) so they pass the strict same-origin CSP. The .wasm
+// is ~31 MB; cached aggressively by the browser after first download.
+// ffmpeg-core.js (109 KB) is small enough to ship in /public.
+// ffmpeg-core.wasm (31 MB) exceeds Cloudflare Pages' 25 MiB per-file limit,
+// so we serve it from R2 via the existing /api/image/* proxy. Upload it once
+// per environment with `npm run r2:upload-ffmpeg:local` / :remote.
+// The version is in the path so the immutable 1-year cache stays correct
+// across ffmpeg-core upgrades — bump CORE_VERSION + re-upload when updating.
+const FFMPEG_CORE_VERSION = '0.12.10';
+const FFMPEG_CORE_JS   = '/ffmpeg/ffmpeg-core.js';
+const FFMPEG_CORE_WASM = `/api/image/static/ffmpeg-core-${FFMPEG_CORE_VERSION}.wasm`;
+
+// IMPORTANT: do NOT put the FFmpeg instance inside a ref()/reactive() —
+// the FFmpeg class uses ES private fields (`#worker`, etc.) and Vue's
+// reactivity proxy fails the brand-check on those, throwing
+// "Cannot read private member #x from an object whose class did not declare it".
+// A plain let-binding keeps the instance untouched; reactivity isn't needed
+// here because we never reference ffmpegInst in any template.
+let   ffmpegInst   = null;          // loaded FFmpeg instance (NOT reactive)
+const ffmpegLoading = ref(false);   // load in flight (used by status row)
+const ffmpegLoadErr = ref('');
+
+async function loadFFmpeg() {
+  if (ffmpegInst) return ffmpegInst;
+  if (ffmpegLoading.value) {
+    while (ffmpegLoading.value) await new Promise(r => setTimeout(r, 100));
+    if (ffmpegInst) return ffmpegInst;
+    throw new Error(ffmpegLoadErr.value || 'ffmpeg load failed');
+  }
+  ffmpegLoading.value = true;
+  ffmpegLoadErr.value = '';
+  console.log('[ffmpeg] Loading core from /ffmpeg/…');
+  try {
+    const [{ FFmpeg }, { toBlobURL }] = await Promise.all([
+      import('@ffmpeg/ffmpeg'),
+      import('@ffmpeg/util'),
+    ]);
+    const ffmpeg = new FFmpeg();
+    ffmpeg.on('log', ({ message }) => console.log('[ffmpeg]', message));
+    // toBlobURL fetches the same-origin file and wraps it in a blob: URL,
+    // which the FFmpeg worker uses to dynamic-import the core JS as an ES
+    // module and instantiate the WASM. Blob URLs satisfy the strict CSP.
+    const [coreURL, wasmURL] = await Promise.all([
+      toBlobURL(FFMPEG_CORE_JS,   'text/javascript'),
+      toBlobURL(FFMPEG_CORE_WASM, 'application/wasm'),
+    ]);
+    await ffmpeg.load({ coreURL, wasmURL });
+    console.log('[ffmpeg] Core loaded, ready to burn watermarks');
+    ffmpegInst = ffmpeg;
+    return ffmpeg;
+  } catch (err) {
+    console.error('[ffmpeg] Load failed:', err);
+    ffmpegLoadErr.value = err.message;
+    throw err;
+  } finally {
+    ffmpegLoading.value = false;
+  }
+}
+
+// Render the loaded watermark SVG to a transparent PNG blob at native size.
+// ffmpeg ingests this as the second input to its overlay filter; scale2ref
+// then resizes it to fit the main video/GIF at publish time.
+async function getWatermarkAsPng() {
+  if (!wmImg.value) throw new Error('Watermark SVG not loaded yet');
+  // Cap at 2048 wide — sharp enough for 4K output, kept small to stay in RAM.
+  const maxW = 2048;
+  const w = Math.min(WM_NATIVE_W, maxW);
+  const h = Math.round(w * WM_NATIVE_H / WM_NATIVE_W);
+  const canvas = document.createElement('canvas');
+  canvas.width  = w;
+  canvas.height = h;
+  canvas.getContext('2d').drawImage(wmImg.value, 0, 0, w, h);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((b) => b ? resolve(b) : reject(new Error('Watermark PNG export failed')), 'image/png');
+  });
+}
+
+// Build the ffmpeg filter_complex string that:
+//  1. Sets the watermark alpha to (opacity/100)
+//  2. Scales the watermark so its width = (scale/100) × main video width,
+//     preserving its native aspect ratio (scale2ref)
+//  3. Centers it then applies the user-set offsetX/offsetY percentages.
+// Mirrors the math in `applyWatermark()` so video/GIF/image all align.
+function buildWatermarkFilter(settings, { gif = false } = {}) {
+  const alpha   = (settings.opacity / 100).toFixed(3);
+  const scale   = (settings.scale   / 100).toFixed(4);
+  const offX    = Number(settings.offsetX || 0).toFixed(3);
+  const offY    = Number(settings.offsetY || 0).toFixed(3);
+  const base = [
+    `[1:v]format=rgba,colorchannelmixer=aa=${alpha}[wm_op]`,
+    `[wm_op][0:v]scale2ref=w='main_w*${scale}':h='ow*ih/iw'[wm_scaled][bg]`,
+    `[bg][wm_scaled]overlay=x='(W-w)/2+(${offX})*W/100':y='(H-h)/2+(${offY})*H/100'`,
+  ];
+  if (gif) {
+    // Generate + apply a palette so the watermarked frames don't smear into
+    // GIF's 256-colour limit. split duplicates the post-overlay stream so we
+    // can compute the palette from one branch and apply it to the other.
+    base[2] += ',split[a][b];[a]palettegen=reserve_transparent=on[p];[b][p]paletteuse=dither=bayer:bayer_scale=5';
+  }
+  return base.join(';');
+}
+
+// Burn the watermark into an MP4 and transcode to H.264+AAC (so it plays
+// everywhere). Returns a new File. Reports ffmpeg progress 0–99.
+async function burnWatermarkVideo(file, settings, onProgress) {
+  const ffmpeg = await loadFFmpeg();
+  const inputName  = 'input' + (file.name.match(/\.[^.]+$/)?.[0] || '.mp4');
+
+  const progressHandler = ({ progress }) => {
+    if (onProgress) onProgress(Math.min(99, Math.round((progress || 0) * 100)));
+  };
+  ffmpeg.on('progress', progressHandler);
+
+  try {
+    await ffmpeg.writeFile(inputName, new Uint8Array(await file.arrayBuffer()));
+    const wmPng = await getWatermarkAsPng();
+    await ffmpeg.writeFile('wm.png', new Uint8Array(await wmPng.arrayBuffer()));
+
+    await ffmpeg.exec([
+      '-i', inputName,
+      '-i', 'wm.png',
+      '-filter_complex', buildWatermarkFilter(settings),
+      '-c:v', 'libx264',
+      '-preset', 'veryfast',
+      '-crf', '23',
+      '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac',
+      '-b:a', '128k',
+      '-movflags', '+faststart',
+      '-y',
+      'output.mp4',
+    ]);
+    const data = await ffmpeg.readFile('output.mp4');
+    const blob = new Blob([data.buffer], { type: 'video/mp4' });
+    const newName = file.name.replace(/\.[^.]+$/, '') + '-wm.mp4';
+    return new File([blob], newName, { type: 'video/mp4' });
+  } finally {
+    ffmpeg.off('progress', progressHandler);
+    try { await ffmpeg.deleteFile(inputName); } catch {}
+    try { await ffmpeg.deleteFile('wm.png'); } catch {}
+    try { await ffmpeg.deleteFile('output.mp4'); } catch {}
+  }
+}
+
+// Burn the watermark into an animated GIF. Re-encodes with palettegen so
+// colours stay accurate after the overlay.
+async function burnWatermarkGif(file, settings, onProgress) {
+  const ffmpeg = await loadFFmpeg();
+
+  const progressHandler = ({ progress }) => {
+    if (onProgress) onProgress(Math.min(99, Math.round((progress || 0) * 100)));
+  };
+  ffmpeg.on('progress', progressHandler);
+
+  try {
+    await ffmpeg.writeFile('input.gif', new Uint8Array(await file.arrayBuffer()));
+    const wmPng = await getWatermarkAsPng();
+    await ffmpeg.writeFile('wm.png', new Uint8Array(await wmPng.arrayBuffer()));
+
+    await ffmpeg.exec([
+      '-i', 'input.gif',
+      '-i', 'wm.png',
+      '-filter_complex', buildWatermarkFilter(settings, { gif: true }),
+      '-y',
+      'output.gif',
+    ]);
+    const data = await ffmpeg.readFile('output.gif');
+    const blob = new Blob([data.buffer], { type: 'image/gif' });
+    const newName = file.name.replace(/\.[^.]+$/, '') + '-wm.gif';
+    return new File([blob], newName, { type: 'image/gif' });
+  } finally {
+    ffmpeg.off('progress', progressHandler);
+    try { await ffmpeg.deleteFile('input.gif'); } catch {}
+    try { await ffmpeg.deleteFile('wm.png'); } catch {}
+    try { await ffmpeg.deleteFile('output.gif'); } catch {}
+  }
+}
+
+// ─── Fallback poster when the browser can't decode a video (HEVC, etc.) ─────
+// Draws a dark gradient with a play triangle + "MP4" label, returned as a WebP
+// blob the watermark pipeline can treat like any other thumbnail source.
+const generateVideoFallbackThumbnail = (maxWidth = 600, quality = 0.75) => {
+  return new Promise((resolve, reject) => {
+    const w = maxWidth;
+    const h = Math.round(maxWidth * 9 / 16);
+    const canvas = document.createElement('canvas');
+    canvas.width  = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+
+    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+    gradient.addColorStop(0, '#1a1a2e');
+    gradient.addColorStop(1, '#0a0a1e');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+
+    // Play triangle
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    const cx = w / 2;
+    const cy = h / 2;
+    const size = h / 3.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - size / 2, cy - size / 1.4);
+    ctx.lineTo(cx - size / 2, cy + size / 1.4);
+    ctx.lineTo(cx + size * 0.9, cy);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#777';
+    ctx.font = `bold ${Math.round(h / 10)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('MP4', cx, cy + size * 1.6);
+
+    canvas.toBlob((blob) => {
+      if (!blob) return reject(new Error('Fallback poster export failed'));
+      resolve({ blob, width: w, height: h });
+    }, 'image/webp', quality);
+  });
+};
+
+// ─── GIF first-frame thumbnail ───────────────────────────────────────────────
+const generateGifThumbnail = (file, maxWidth = 600, quality = 0.75) => {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, maxWidth / img.width);
+      const w = Math.round(img.width  * scale);
+      const h = Math.round(img.height * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width  = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      canvas.toBlob((blob) => {
+        if (!blob) return reject(new Error('GIF thumbnail export failed'));
+        resolve({ blob, width: w, height: h });
+      }, 'image/webp', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load GIF for thumbnail')); };
+    img.src = url;
+  });
 };
 
 // ─── Thumbnail generator (600px wide WebP from an existing Blob) ─────────────
@@ -774,21 +1165,70 @@ const publishAll = async () => {
 
   for (const item of pending) {
     try {
-      item.status = 'watermarking';
-      const watermarkedBlob = await applyWatermark(item.file, item.wmSettings);
-      const { blob: thumbnailBlob, width: thumbW, height: thumbH } = await generateThumbnail(watermarkedBlob);
-
-      item.status = 'uploading';
       const formData = new FormData();
-      const webpName = item.file.name.replace(/\.[^.]+$/, '') + '.webp';
-      formData.append('image',            watermarkedBlob, webpName);
-      formData.append('thumbnail',        thumbnailBlob,   'thumb-' + webpName);
-      formData.append('thumbnail_width',  String(thumbW));
-      formData.append('thumbnail_height', String(thumbH));
-      formData.append('original',         item.file, item.file.name);
       formData.append('caption', item.caption);
       formData.append('display_caption', item.display_caption || '');
       formData.append('tags', JSON.stringify(item.tags));
+      formData.append('media_type', item.mediaType || 'image');
+
+      if (item.mediaType === 'gif') {
+        // 1. Burn the watermark into every frame of the GIF (ffmpeg.wasm)
+        item.status = 'watermarking';
+        const watermarkedGif = await burnWatermarkGif(item.file, item.wmSettings, (p) => {
+          item.ffProgress = p;
+        });
+        // 2. Generate a static thumbnail from the watermarked GIF's first frame
+        const { blob: thumbnailBlob, width: thumbW, height: thumbH } =
+          await generateGifThumbnail(watermarkedGif);
+        item.status = 'uploading';
+        item.ffProgress = 100;
+        const baseName = item.file.name.replace(/\.[^.]+$/, '');
+        formData.append('image',            watermarkedGif, baseName + '-wm.gif');
+        formData.append('thumbnail',        thumbnailBlob, baseName + '-thumb.webp');
+        formData.append('thumbnail_width',  String(thumbW));
+        formData.append('thumbnail_height', String(thumbH));
+        // Original (unwatermarked) is preserved server-side, never served.
+        formData.append('original', item.file, item.file.name);
+
+      } else if (item.mediaType === 'video') {
+        // 1. Burn the watermark into every frame + transcode to H.264 (so it
+        //    plays everywhere regardless of source codec)
+        item.status = 'watermarking';
+        const watermarkedMp4 = await burnWatermarkVideo(item.file, item.wmSettings, (p) => {
+          item.ffProgress = p;
+        });
+        // 2. Static thumbnail from the watermarked H.264 output (which is now
+        //    decodable in every browser, so this extraction always works)
+        let thumbnailBlob, thumbW, thumbH;
+        try {
+          const r = await generateVideoThumbnail(watermarkedMp4);
+          thumbnailBlob = r.blob; thumbW = r.width; thumbH = r.height;
+        } catch (e) {
+          const r = await generateVideoFallbackThumbnail();
+          thumbnailBlob = r.blob; thumbW = r.width; thumbH = r.height;
+        }
+        item.status = 'uploading';
+        item.ffProgress = 100;
+        const baseName = item.file.name.replace(/\.[^.]+$/, '');
+        formData.append('image',            watermarkedMp4, baseName + '-wm.mp4');
+        formData.append('thumbnail',        thumbnailBlob, baseName + '-thumb.webp');
+        formData.append('thumbnail_width',  String(thumbW));
+        formData.append('thumbnail_height', String(thumbH));
+        // Original (unwatermarked) is preserved server-side, never served.
+        formData.append('original', item.file, item.file.name);
+
+      } else {
+        item.status = 'watermarking';
+        const watermarkedBlob = await applyWatermark(item.file, item.wmSettings);
+        const { blob: thumbnailBlob, width: thumbW, height: thumbH } = await generateThumbnail(watermarkedBlob);
+        item.status = 'uploading';
+        const webpName = item.file.name.replace(/\.[^.]+$/, '') + '.webp';
+        formData.append('image',            watermarkedBlob, webpName);
+        formData.append('thumbnail',        thumbnailBlob,   'thumb-' + webpName);
+        formData.append('thumbnail_width',  String(thumbW));
+        formData.append('thumbnail_height', String(thumbH));
+        formData.append('original',         item.file, item.file.name);
+      }
 
       const res = await fetch('/api/upload', {
         method: 'POST',
@@ -1781,7 +2221,7 @@ const sectionTitle = computed(() => ({
           <!-- File picker -->
           <div class="form-group">
             <label>Add Images (select multiple)</label>
-            <input type="file" accept="image/png, image/jpeg, image/webp" multiple @change="handleArtFileChange" />
+            <input type="file" accept="image/png, image/jpeg, image/webp, image/gif, video/mp4" multiple @change="handleArtFileChange" />
           </div>
 
           <!-- Staging queue -->
@@ -1796,27 +2236,58 @@ const sectionTitle = computed(() => ({
             </div>
 
             <div v-for="item in stagedFiles" :key="item.id" class="staged-item">
-              <!-- Thumbnail: shows watermark preview if available, else original -->
+              <!-- Thumbnail: prefer the watermarked thumbnail preview when available
+                   (matches what visitors see). Otherwise show the live source media. -->
               <div class="staged-thumb-wrap">
-                <img :src="item.wmPreviewUrl || item.previewUrl" :alt="item.file.name" class="staged-thumb" />
-                <span v-if="item.wmPreviewUrl" class="wm-applied-badge">WM</span>
+                <img v-if="item.wmPreviewUrl" :src="item.wmPreviewUrl" :alt="item.file.name" class="staged-thumb" />
+                <video v-else-if="item.mediaType === 'video'" :src="item.previewUrl" class="staged-thumb" autoplay loop muted playsinline />
+                <img v-else :src="item.previewUrl" :alt="item.file.name" class="staged-thumb" />
+
+                <span v-if="item.wmPreviewUrl && item.mediaType === 'image'" class="wm-applied-badge">WM</span>
+                <span v-else-if="item.mediaType === 'gif'" class="wm-applied-badge gif-badge">GIF</span>
+                <span v-else-if="item.mediaType === 'video'" class="wm-applied-badge vid-badge">MP4</span>
               </div>
               <div class="staged-info">
                 <span class="staged-filename">{{ item.file.name }}</span>
 
-                <!-- Watermark status + customize toggle -->
+                <!-- Watermark controls — shown for all media types -->
+                <!-- For GIF/video the watermark is applied to the thumbnail/poster -->
                 <div class="wm-controls">
                   <div class="wm-status-row">
-                    <span v-if="item.wmRendering" class="wm-status-label rendering">⏳ Applying watermark…</span>
-                    <span v-else-if="item.wmPreviewUrl" class="wm-status-label applied">✓ Watermark applied</span>
-                    <span v-else-if="wmLoadError" class="wm-status-label error">⚠ WM load failed</span>
-                    <span v-else class="wm-status-label pending">⏳ Waiting for watermark SVG…</span>
+                    <span v-if="item.status === 'watermarking' && (item.mediaType === 'video' || item.mediaType === 'gif') && ffmpegLoading" class="wm-status-label rendering">
+                      ⬇ Downloading encoder (~25MB, one-time)…
+                    </span>
+                    <span v-else-if="item.status === 'watermarking' && (item.mediaType === 'video' || item.mediaType === 'gif')" class="wm-status-label rendering">
+                      🔄 Burning watermark into {{ item.mediaType === 'video' ? 'MP4' : 'GIF' }}… {{ item.ffProgress }}%
+                    </span>
+                    <span v-else-if="item.wmRendering" class="wm-status-label rendering">
+                      ⏳ Applying watermark preview…
+                    </span>
+                    <span v-else-if="item.wmPreviewUrl && item.wmWarning" class="wm-status-label warning" :title="item.wmWarning">
+                      ⚠ Preview frame fallback — burn-in runs on publish
+                    </span>
+                    <span v-else-if="item.wmPreviewUrl" class="wm-status-label applied">✓ Watermark applied{{ item.mediaType !== 'image' ? ' (preview — full burn-in on publish)' : '' }}</span>
+                    <span v-else-if="wmLoadError" class="wm-status-label error" :title="wmLoadError">⚠ WM SVG load failed</span>
+                    <span v-else-if="item.wmError" class="wm-status-label error" :title="item.wmError">⚠ Preview failed: {{ item.wmError }}</span>
+                    <span v-else-if="!wmImg" class="wm-status-label pending">⏳ Loading watermark SVG…</span>
+                    <span v-else class="wm-status-label pending">⏳ Preparing preview…</span>
+
+                    <button
+                      v-if="item.wmError && !item.wmRendering && wmImg"
+                      class="wm-preview-btn"
+                      @click="previewWatermarkForItem(item)"
+                    >↻ Retry</button>
                     <button
                       v-if="(item.status === 'pending' || item.status === 'error') && !item.wmRendering"
                       class="wm-toggle-btn"
                       :class="{ active: item.wmOpen }"
                       @click="item.wmOpen = !item.wmOpen"
                     >{{ item.wmOpen ? '▲ Hide' : '▼ Customize' }}</button>
+                  </div>
+
+                  <!-- Publish-time progress bar (ffmpeg burn-in) -->
+                  <div v-if="item.status === 'watermarking' && (item.mediaType === 'video' || item.mediaType === 'gif')" class="transcode-progress">
+                    <div class="transcode-progress-bar" :style="{ width: item.ffProgress + '%' }"></div>
                   </div>
 
                   <div v-if="item.wmOpen" class="wm-panel">
@@ -1841,10 +2312,10 @@ const sectionTitle = computed(() => ({
                       <span class="wm-val">{{ item.wmSettings.offsetY }}%</span>
                     </div>
                     <div class="wm-actions">
-                      <button class="wm-preview-btn" :disabled="item.wmRendering || !wmImg" @click="previewWatermark(item)">
+                      <button class="wm-preview-btn" :disabled="item.wmRendering || !wmImg" @click="previewWatermarkForItem(item)">
                         {{ item.wmRendering ? 'Rendering…' : 'Re-apply' }}
                       </button>
-                      <button v-if="item.wmPreviewUrl" class="wm-reset-btn" @click="() => { item.wmSettings = { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 }; previewWatermark(item); }">Reset defaults</button>
+                      <button v-if="item.wmPreviewUrl" class="wm-reset-btn" @click="() => { item.wmSettings = { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 }; previewWatermarkForItem(item); }">Reset defaults</button>
                     </div>
                   </div>
                 </div>
@@ -1917,7 +2388,9 @@ const sectionTitle = computed(() => ({
             <div v-if="artViewMode === 'grid'" class="art-grid-admin">
               <div v-for="art in filteredArtList" :key="art.id" class="art-grid-card">
                 <div class="art-grid-img-wrap" @click="startEdit(art)">
-                  <img :src="art.url" :alt="art.caption" />
+                  <img :src="art.thumbnail_url || art.url" :alt="art.caption" />
+                  <span v-if="art.media_type === 'video'" class="media-type-badge vid-badge">MP4</span>
+                  <span v-else-if="art.media_type === 'gif'" class="media-type-badge gif-badge">GIF</span>
                   <div class="art-grid-overlay">
                     <span class="grid-overlay-title">{{ art.caption || '(no title)' }}</span>
                     <span v-if="art.display_caption" class="grid-overlay-caption">{{ art.display_caption }}</span>
@@ -1935,7 +2408,11 @@ const sectionTitle = computed(() => ({
             <!-- List view -->
             <div v-else class="art-list">
               <div v-for="art in filteredArtList" :key="art.id" class="list-item art-list-item">
-                <img :src="art.url" :alt="art.caption" class="thumb" />
+                <div class="thumb-wrap">
+                  <img :src="art.thumbnail_url || art.url" :alt="art.caption" class="thumb" />
+                  <span v-if="art.media_type === 'video'" class="media-type-badge vid-badge">MP4</span>
+                  <span v-else-if="art.media_type === 'gif'" class="media-type-badge gif-badge">GIF</span>
+                </div>
                 <div class="list-item-info">
                   <!-- View mode -->
                   <template v-if="editingId !== art.id">
@@ -3726,6 +4203,22 @@ const sectionTitle = computed(() => ({
   font-size: 0.6rem; font-weight: bold; padding: 1px 4px;
   border-radius: 3px; letter-spacing: 0.05em;
 }
+.gif-badge { background: rgba(40,160,80,0.9); }
+.vid-badge { background: rgba(220,80,40,0.9); }
+
+/* Media type badge for existing artworks (grid + list) */
+.thumb-wrap { position: relative; flex-shrink: 0; width: 70px; height: 70px; }
+.media-type-badge {
+  position: absolute; top: 4px; left: 4px;
+  background: rgba(220,80,40,0.9); color: #fff;
+  font-size: 0.6rem; font-weight: bold;
+  padding: 2px 5px; border-radius: 3px;
+  letter-spacing: 0.05em;
+  pointer-events: none;
+  z-index: 2;
+}
+.media-type-badge.gif-badge { background: rgba(40,160,80,0.9); }
+.art-grid-img-wrap { position: relative; }
 
 /* Watermark controls panel */
 .wm-controls { display: flex; flex-direction: column; gap: 0.4rem; }
@@ -3745,6 +4238,35 @@ const sectionTitle = computed(() => ({
 .wm-status-label.rendering { background: rgba(100,100,180,0.15); color: #aaaaff; border: 1px solid rgba(100,100,180,0.3); }
 .wm-status-label.error    { background: rgba(180,40,40,0.15); color: #ff8888; border: 1px solid rgba(180,40,40,0.3); }
 .wm-status-label.pending  { background: rgba(120,100,30,0.15); color: #ccbb66; border: 1px solid rgba(120,100,30,0.3); }
+.wm-status-label.warning  { background: rgba(220,140,30,0.15); color: #ffbb55; border: 1px solid rgba(220,140,30,0.35); cursor: help; }
+
+.transcode-btn {
+  background: rgba(220,140,30,0.2);
+  color: #ffbb55;
+  border: 1px solid rgba(220,140,30,0.5);
+  border-radius: 4px;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  font-weight: bold;
+  transition: background 0.15s;
+}
+.transcode-btn:hover { background: rgba(220,140,30,0.35); }
+.transcode-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.transcode-progress {
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 0.3rem;
+}
+.transcode-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #6655cc, #aaaaff);
+  transition: width 0.3s ease-out;
+}
 
 .wm-toggle-btn {
   align-self: flex-start;
