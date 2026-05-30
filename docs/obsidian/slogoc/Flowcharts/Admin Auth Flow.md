@@ -35,20 +35,29 @@ flowchart TD
 ```mermaid
 flowchart LR
     subgraph KV_KEYS["KV Namespace: RATE_LIMITS"]
-        K1["ratelimit:{IP}\n5 attempts / 15 min\nAdmin endpoints"]
-        K2["contact_ratelimit:{IP}\n5 submissions / 1 hour\nContact form"]
-        K3["review_ratelimit:{IP}\n3 submissions / 1 hour\nReview submit"]
+        K1["ratelimit:{IP}\nAdmin passcode failures\n5 / 15 min"]
+        K2["contact_ratelimit:{IP}\nContact form\n5 / hour"]
+        K3["review_ratelimit:{IP}\nReview submit\n3 / hour"]
+        K4["commission_ratelimit:{IP}\nNew commissions\n1 / hour (see code)"]
+        K5["coupon_validate:{IP}\nCoupon validation abuse throttle"]
+        K6["discord-ping:{IP}\nAdmin panel opened ping\n48h TTL"]
     end
 
-    subgraph ENDPOINTS["Protected Endpoints"]
-        E1["/api/auth\n/api/art\n/api/commissions PATCH\n/api/upload\n/api/reviews PATCH"]
-        E2["/api/contact POST"]
-        E3["/api/reviews/submit POST"]
+    subgraph ENDPOINTS["Representative callers"]
+        E1["Admin routes\nauth.js"]
+        E2["POST /api/contact"]
+        E3["POST /api/reviews/submit"]
+        E4["POST /api/commissions"]
+        E5["POST /api/coupons/validate"]
+        E6["POST /api/discord-ping\ntype=admin_visit"]
     end
 
     E1 --> K1
     E2 --> K2
     E3 --> K3
+    E4 --> K4
+    E5 --> K5
+    E6 --> K6
 ```
 
 ---

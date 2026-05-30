@@ -1,3 +1,13 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/reviews — list / approve / delete client reviews.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Reviews start in 'pending' status when submitted via /api/reviews/submit
+// and must be admin-approved before appearing on the public queue. The
+// admin tab pulls full data (including pending + private_feedback) via
+// ?all=true; the public list returns only approved reviews and omits the
+// `private_feedback` column entirely.
+
 import { checkAdminPasscode } from './auth';
 
 /**
@@ -9,6 +19,9 @@ import { checkAdminPasscode } from './auth';
  *
  * PATCH /api/reviews?id=<id>  (admin passcode required)
  * Body: { status: "approved" } or { deleted: true }
+ *
+ * Note: there's no "reject" status — the admin either approves or deletes.
+ * Approved reviews become public; deleted reviews leave the row gone.
  */
 
 export async function onRequestGet({ request, env }) {

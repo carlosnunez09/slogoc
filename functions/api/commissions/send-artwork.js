@@ -1,9 +1,27 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/commissions/send-artwork — deliver the finished artwork to the client.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Called from the admin Commission Detail panel when the artist clicks
+// "Send Final Artwork". This:
+//   1. Uploads the file to R2 (so the admin can re-preview what was sent)
+//   2. Emails the client with the file as a base64 attachment
+//   3. Appends an `artwork_<timestamp>` entry to emails_sent for the audit trail
+//
+// The email is intentionally minimal (plain text body, no HTML) — the
+// finished file IS the message. The body just says "hi <name>, attached".
+
 import { checkAdminPasscode } from '../auth';
 
+// URL-encode path segments only (preserve slashes).
 function encodeR2Key(key) {
     return key.split('/').map(seg => encodeURIComponent(seg)).join('/');
 }
 
+// Convert an ArrayBuffer to a base64 string in chunks.
+// Why chunked: String.fromCharCode(...bigArray) hits JS's argument-length
+// limit and throws "Maximum call stack" on large files. 8KB chunks stay
+// safely under that limit while still being fast.
 function arrayBufferToBase64(buffer) {
     const bytes = new Uint8Array(buffer);
     let binary = '';

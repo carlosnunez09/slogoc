@@ -12,25 +12,93 @@
   <link rel="manifest" href="/manifest.json" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0a0431" />
-  <title>Slogoc | Portfolio</title>
-  <meta name="description" content="Slogoc — Artist portfolio, commissions, and gallery." />
+  <title>Slogoc — Commission</title>
+  <meta name="description" content="Slogoc is a digital artist specialising in furry, feral, and animal character commissions. View the gallery, check prices, and submit a request at slogoc.com." />
+  <meta name="keywords" content="Slogoc, furry art commissions, feral art, digital art commissions, furry artist, animal character art, OC commissions" />
+  <link rel="canonical" href="https://slogoc.com/" />
+  <link rel="preconnect" href="https://storage.ko-fi.com" crossorigin />
+  <link rel="dns-prefetch" href="https://storage.ko-fi.com" />
   <!-- OpenGraph -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://slogoc.com/" />
-  <meta property="og:title" content="Slogoc | Portfolio" />
-  <meta property="og:description" content="Slogoc — Artist portfolio, commissions, and gallery." />
+  <meta property="og:title" content="Slogoc — Furry & Feral Art Commissions" />
+  <meta property="og:description" content="Slogoc is a digital artist specialising in furry, feral, and animal character commissions. View the gallery and submit a request." />
   <meta property="og:image" content="https://slogoc.com/android-chrome-512x512.png" />
+  <meta property="og:site_name" content="Slogoc" />
   <!-- Twitter / X -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Slogoc | Portfolio" />
-  <meta name="twitter:description" content="Slogoc — Artist portfolio, commissions, and gallery." />
+  <meta name="twitter:title" content="Slogoc — Furry & Feral Art Commissions" />
+  <meta name="twitter:description" content="Slogoc is a digital artist specialising in furry, feral, and animal character commissions. View the gallery and submit a request." />
   <meta name="twitter:image" content="https://slogoc.com/android-chrome-512x512.png" />
+  <!-- Structured data: establishes Slogoc as a distinct named entity in Google's knowledge graph -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Person",
+        "@id": "https://slogoc.com/#slogoc",
+        "name": "Slogoc",
+        "url": "https://slogoc.com",
+        "description": "Slogoc is a digital artist specialising in furry, feral, and animal character commissions including lineart, flat colour, and full render styles.",
+        "knowsAbout": ["furry art", "feral art", "digital illustration", "character design", "art commissions", "reference sheets"],
+        "sameAs": [
+          "https://www.instagram.com/slogoc",
+          "https://toyhou.se/slogoc",
+          "https://artfight.net/~Slogoc",
+          "https://ko-fi.com/slogoc"
+        ],
+        "makesOffer": [
+          {
+            "@type": "Offer",
+            "name": "Lineart Commission",
+            "description": "Custom lineart character art — bust ($5), halfbody ($10), fullbody ($15), standard reference sheet ($30).",
+            "priceSpecification": { "@type": "PriceSpecification", "minPrice": "5", "maxPrice": "30", "priceCurrency": "USD" },
+            "url": "https://slogoc.com/#commissions"
+          },
+          {
+            "@type": "Offer",
+            "name": "Flat Colour Commission",
+            "description": "Custom flat colour character art — bust ($10), halfbody ($15), fullbody ($20), standard reference sheet ($45).",
+            "priceSpecification": { "@type": "PriceSpecification", "minPrice": "10", "maxPrice": "45", "priceCurrency": "USD" },
+            "url": "https://slogoc.com/#commissions"
+          },
+          {
+            "@type": "Offer",
+            "name": "Full Render Commission",
+            "description": "Custom full render character art — bust ($15), halfbody ($20), fullbody ($30), standard reference sheet ($70).",
+            "priceSpecification": { "@type": "PriceSpecification", "minPrice": "15", "maxPrice": "70", "priceCurrency": "USD" },
+            "url": "https://slogoc.com/#commissions"
+          }
+        ]
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://slogoc.com/#website",
+        "url": "https://slogoc.com",
+        "name": "Slogoc",
+        "description": "Portfolio, commission prices, and gallery for digital artist Slogoc.",
+        "publisher": { "@id": "https://slogoc.com/#slogoc" }
+      }
+    ]
+  }
+  </script>
   <script src="https://analytics.ahrefs.com/analytics.js" data-key="eG5QrI0Qgn549DZIqq/iZA" async></script>
 </head>
 
 <body>
   <div id="app"></div>
   <script type="module" src="/src/main.js"></script>
+  <noscript>
+    <h1>Slogoc — Furry &amp; Feral Art Commissions</h1>
+    <p>Slogoc is a digital artist specialising in furry, feral, and animal character commissions including lineart, flat colour, and full render styles.</p>
+    <p>Commission types: bust, halfbody, fullbody, reference sheets. Starting from $5.</p>
+    <p>View the full site at <a href="https://slogoc.com">slogoc.com</a> with JavaScript enabled, or follow on
+      <a href="https://www.instagram.com/slogoc">Instagram</a>,
+      <a href="https://toyhou.se/slogoc">Toyhouse</a>, and
+      <a href="https://artfight.net/~Slogoc">Artfight</a>.
+    </p>
+  </noscript>
 </body>
 
 </html>

@@ -1,3 +1,20 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/image/[[path]] — the R2 image-serving proxy.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Cloudflare Pages routes any URL like /api/image/2026/foo.webp through this
+// file, with params.path = ['2026', 'foo.webp']. We look up that key in the
+// MEDIA_BUCKET R2 bucket and stream it back with aggressive cache headers.
+//
+// Fallbacks (in order):
+//   1. Look up the exact decoded key      ("2026/Rat Practice.png")
+//   2. Try the raw, still-encoded key      ("2026/Rat%20Practice.png")
+//   3. Swap the extension to .webp        (handles legacy art served pre-migration)
+//   4. If .webp is requested, try .png/.jpg/.jpeg under the same name
+//
+// Caching: 1 year immutable. Filenames include a timestamp so any new upload
+// gets a fresh URL — no need to manually bust.
+
 export async function onRequestGet(context) {
     const { env, params } = context;
     // [[path]] is an array of path segments in Pages Functions

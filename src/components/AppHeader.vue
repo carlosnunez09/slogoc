@@ -1,17 +1,32 @@
 <script setup>
+// ─── AppHeader ──────────────────────────────────────────────────────────────
+// Top-of-page banner + sticky navigation bar.
+// Owns: the banner image, the round profile pic that overlaps the banner edge,
+// the tab buttons (Home / Gallery / Commissions / Queue / Contact / Donors),
+// and the row of social icons on the right.
+//
+// State pattern: `activeTab` is fully controlled by the parent (MainLayout)
+// via `v-model:activeTab`. AppHeader never owns the state; clicking a button
+// just emits `update:activeTab` and the parent decides what to do.
+
 import { useHaptics } from '../composables/useHaptics.js';
 
 const props = defineProps({
+  // Which tab is currently selected — used to highlight the active button.
+  // Controlled by the parent via v-model:activeTab.
   activeTab: {
     type: String,
     required: true
   }
 });
 
+// Emits the new tab name up to the parent (MainLayout) when a button is clicked.
 const emit = defineEmits(['update:activeTab']);
 
 const { haptic } = useHaptics();
 
+// Called on every nav button click. Fires a tiny vibration on Android (no-op
+// on iOS — see useHaptics.js) and notifies the parent of the new tab.
 function navClick(tab) {
   haptic();
   emit('update:activeTab', tab);
@@ -22,13 +37,13 @@ function navClick(tab) {
 <template>
   <!-- Banner (background only, no icons) -->
   <div class="top-tab">
-    <img src="../assets/profileImages/slogoc Background.png" class="banner-img" alt="" fetchpriority="high" loading="eager" width="1200" height="100" />
+    <img src="../assets/profileImages/slogoc Background.webp" class="banner-img" alt="" fetchpriority="high" loading="eager" width="1200" height="100" />
   </div>
 
   <!-- Nav bar: profile pic + nav links + social icons -->
   <div class="nav-bar">
     <div class="profile-pic-wrapper">
-      <img src="../assets/profileImages/SlogocPFP.jpg" class="profile-pic" alt="Profile" fetchpriority="high" loading="eager" width="110" height="110" />
+      <img src="../assets/profileImages/SlogocPFP.webp" class="profile-pic" alt="Slogoc" fetchpriority="high" loading="eager" width="118" height="118" />
     </div>
     <div class="nav-actions">
       <div class="nav-scroll-wrap">
@@ -43,17 +58,17 @@ function navClick(tab) {
       </div>
     </div>
     <div class="social-icons">
-      <a href="https://instagram.com/slogoc" target="_blank" title="Instagram" @click="haptic()">
+      <a href="https://instagram.com/slogoc" target="_blank" rel="me noopener" title="Instagram" @click="haptic()">
         <img src="../assets/icons/instagram.svg" alt="Instagram" width="16" height="16" />
       </a>
-      <a href="https://toyhou.se/slogoc" target="_blank" title="Toyhouse" @click="haptic()">
+      <a href="https://toyhou.se/slogoc" target="_blank" rel="me noopener" title="Toyhouse" @click="haptic()">
         <img src="../assets/icons/toyhouse.svg" alt="Toyhouse" width="16" height="16" />
       </a>
-      <a href="https://artfight.net/~Slogoc" target="_blank" title="Artfight" @click="haptic()">
-        <img src="../assets/icons/artfight.png" alt="Artfight" width="16" height="16" style="object-fit: contain;" />
+      <a href="https://artfight.net/~Slogoc" target="_blank" rel="me noopener" title="Artfight" @click="haptic()">
+        <img src="../assets/icons/artfight.webp" alt="Artfight" width="16" height="16" style="object-fit: contain;" />
       </a>
-      <a href="mailto:slogoc@slogoc.com" title="Email" @click="haptic()">
-        <img src="../assets/icons/email.png" alt="Email" width="16" height="16" />
+      <a href="mailto:slogoc@slogoc.com" rel="me" title="Email" @click="haptic()">
+        <img src="../assets/icons/email.webp" alt="Email" width="16" height="16" />
       </a>
     </div>
   </div>

@@ -1,15 +1,40 @@
 <script setup>
+// ─── ReviewPage ─────────────────────────────────────────────────────────────
+// One-time review form that the client lands on via the link in their
+// "commission complete" email. The URL contains a single-use UUID token
+// (?token=xxxx) — see functions/api/commissions.js for how it's minted and
+// functions/api/reviews/submit.js for how it's validated.
+//
+// Flow:
+//   1. Page loads with ?token=<uuid> → form is shown
+//   2. Client fills out star ratings + optional text → submit
+//   3. Server validates token, creates Review row as 'pending', nulls the
+//      token so the link can't be re-used.
+//   4. Admin approves the review (admin dashboard) before it appears publicly.
+//
+// `preview` prop / ?preview=1 lets the admin view the form without a token —
+// used in the admin Preview tab. In preview mode, submit is disabled.
+
 import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 
 const props = defineProps({ preview: { type: Boolean, default: false } });
 const route = useRoute();
+// The single-use token from the email link. Required unless we're in preview mode.
 const token = computed(() => route.query.token || '');
+// True if rendered inside the admin preview, where the form is shown but submit is disabled.
 const isPreview = computed(() => props.preview || route.query.preview === '1');
 
-const state = ref('form'); // 'form' | 'submitting' | 'success' | 'invalid'
+// State machine for the page:
+//   form       = showing the input form
+//   submitting = POST in flight
+//   success    = thank-you message
+//   invalid    = token missing / already used / unknown
+const state = ref('form');
 const error = ref('');
 
+// All ratings start at 0 (= "no answer"). The overall_rating is required;
+// the three sub-ratings (communication/turnaround/cost) are optional.
 const form = ref({
   nickname: '',
   overall_rating: 0,
@@ -21,11 +46,15 @@ const form = ref({
 });
 
 onMounted(() => {
+  // No token + not in preview mode = bad link. Show "invalid" immediately
+  // rather than letting the user fill out a form that'll never submit.
   if (!token.value && !isPreview.value) {
     state.value = 'invalid';
   }
 });
 
+// Star button click handler. Sets the rating for `field` to `val`.
+// Same handler used for the overall stars + all three scale rows.
 function setRating(field, val) {
   form.value[field] = val;
 }
@@ -54,6 +83,13 @@ const ratingScales = [
   },
 ];
 
+// Submit the review. Sends `null` (not empty strings/zero) for optional
+// fields so the server can store SQL NULL rather than empty values —
+// makes queries like "did the client leave any private feedback?" simpler.
+//
+// 404 from the server = token invalid or already used → switch to the
+// "Link unavailable" state. Any other non-2xx is a soft error: surface
+// the message inline and let the user retry.
 async function submit() {
   if (isPreview.value) { error.value = 'Preview mode — submissions are disabled.'; return; }
   error.value = '';
@@ -70,6 +106,9 @@ async function submit() {
       body: JSON.stringify({
         nickname: form.value.nickname.trim(),
         overall_rating: form.value.overall_rating,
+        // `|| null` converts 0 (= unrated) and empty strings to null so the
+        // server stores SQL NULL rather than 0/"". The 0 rating is treated
+        // as "no answer" since the UI never sets it back to 0 after a click.
         communication_rating: form.value.communication_rating || null,
         turnaround_rating: form.value.turnaround_rating || null,
         cost_rating: form.value.cost_rating || null,

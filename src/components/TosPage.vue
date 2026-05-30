@@ -1,3 +1,16 @@
+<!--
+  TosPage.vue — standalone /tos page.
+  Plain static content, no script. Reachable at slogoc.com/tos and linked
+  from the commission request form (the "I agree to the Terms of Service"
+  checkbox). Lazy-loaded by the router so it doesn't ship in the main bundle.
+
+  /// SUGGESTION: the same Rights/Process/Payment lists and the Will/Won't Draw
+  /// box are duplicated inside CommissionsTab.vue (twice — once for desktop
+  /// sidebar, once for the mobile accordion). When TOS copy changes you must
+  /// update three places. Extract this content into a single JS module
+  /// (e.g. src/data/tos.js as { rights: [...], process: [...], payment: [...] })
+  /// and render it from <TosPage> and <CommissionsTab>.
+-->
 <template>
   <div class="tos-page">
     <h1>Terms of Service</h1>

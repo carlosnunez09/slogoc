@@ -1,110 +1,76 @@
-# Commission System
+# Commission system
 
-## Lifecycle Overview
+End-to-end behaviour for public intake, coupons, pipeline progression, email, optional Discord alerts, and reviews.
 
-1. Client fills out the public form in `CommissionsTab.vue`.
-2. Client-side pricing is computed from style + size + background, with optional coupon validation before submit.
-3. `POST /api/commissions` stores the request as `pending`, uploads reference images to R2, records any coupon redemption, and sends receipt + owner notification emails.
-4. Admin reviews the request in `AdminDashboard.vue` and either accepts, declines, or advances it through the pipeline.
-5. Non-waiting status changes send threaded email updates through Resend.
-6. When a commission is marked `finished`, the server generates a one-time `review_token`.
-7. Client opens `/review?token=<uuid>` and submits a review via `POST /api/reviews/submit`.
-8. Admin approves the review, after which it becomes visible on the public queue page.
+## Lifecycle (short)
 
-## Public Form Surface
+1. Visitor completes **`CommissionsTab.vue`** (pricing + optional coupon + references).
+2. **`POST /api/commissions`** validates honeypot + KV rate limit, gap-fills `id`, inserts `Commissions`, uploads refs to R2, sends Resend emails, optionally posts a **Discord embed** (`DISCORD_WEBHOOK_URL`).
+3. Admin drives status via **`PATCH /api/commissions`** from **`AdminDashboard.vue`**.
+4. Moves through **`src/utils/pipelines.js`** stages; non-`w_` transitions can email the client.
+5. On **`finished`**, server sets **`review_token`**, emails the review link.
+6. Client submits via **`POST /api/reviews/submit?token=`** → review row + token cleared.
+7. Admin **`PATCH /api/reviews`** approves → public **`GET /api/reviews`** surfaces it (e.g. queue / home sections).
 
-Current frontend fields:
+## Public form (conceptual)
 
-- `name`
-- `name_platform`
-- `email`
-- `commission_style`
-- `commission_size`
-- `commission_background`
-- `description`
-- reference image uploads (up to 10, client-side converted to WebP)
-- optional `coupon_code`
-- `gallery_agreed`
-- honeypot `website`
+Fields evolve with the UI; authoritative validation is **`CommissionsTab.vue`** + **`commissions.js` `onRequestPost`**. Typical groups:
 
-Notes:
+- Identity: `name`, `name_platform`, `email`
+- Slot: `commission_style`, `commission_size`, `commission_background` (used for quote + persistence summary, not always separate DB columns — see [[Database Schema]])
+- `description`, reference images (`ref_image_*` in multipart), optional `coupon_code`
+- Legal / gallery: `gallery_agreed`
+- Bot trap: honeypot field (`website`)
 
-- The backend still accepts a legacy `discord` field, but the current public form does not expose it.
-- `commission_type` stored by the backend is now a composed summary string rather than the older headshot/halfbody/reference-sheet enum shape.
-- Reference uploads are stored in R2 under `commissions/{commissionId}/...` and then the keys are persisted into `reference_urls`.
+Reference images land in R2 under **`commissions/{id}/…`**; keys JSON-encoded into **`reference_urls`**.
 
-## Pricing and Coupons
+## **`POST /api/commissions/send-artwork`** (admin)
 
-### Base Pricing
+Separate from pipeline status: admin can push the **final binary** to R2 and email it as an attachment with a minimal plaintext body. See `functions/api/commissions/send-artwork.js`.
 
-The public form calculates price from:
+## Pricing and coupons
 
-- style: `lineart`, `flat_color`, `full_render`
-- size: `bust`, `halfbody`, `fullbody`
-- background: `transparent`, `flat_color`, `detailed`
+- Base price from **style × size × background** tables in the frontend; server recomputes / enforces against tampering as implemented in `commissions.js`.
+- **`POST /api/coupons/validate`** — public; KV key `coupon_validate:<ip>`.
+- Coupons may **lock** style / size / background — server must agree with the UI before insert.
+- Redemption recorded in **`CouponRedemptions`**; **`Coupons.uses_count`** incremented.
 
-### Coupon Flow
+## Pipeline stages
 
-- Client validates a code through `POST /api/coupons/validate`.
-- Valid coupons can discount by percentage, fixed amount, or free service.
-- Latest upstream supports locking a coupon to:
-  - commission style
-  - commission size
-  - commission background
-- On submit, the server re-validates the coupon and enforces locked values before accepting the request.
-- Successful redemptions create a `CouponRedemptions` row and increment `Coupons.uses_count`.
-
-## Pipeline Stages
-
-Defined in `src/utils/pipelines.js`.
-
-| Stage | Waiting? | Client notified? |
-|---|---|---|
-| `pending` | No | Receipt email on creation |
+| Stage | Waiting? | Typical client email? |
+|-------|----------|------------------------|
+| `pending` | No | Receipt on create |
 | `accepted` | No | Yes |
 | `sketching` | No | Yes |
-| `w_sketch` | Yes | No |
-| `lining` | No | Yes, lineart only |
-| `w_lining` | Yes | No |
-| `coloring` | No | Yes |
-| `w_coloring` | Yes | No |
-| `rendering` | No | Yes, full render only |
-| `w_rendering` | Yes | No |
-| `finished` | No | Yes, with review link |
-| `completed` | Legacy | Yes, still supported in API/public queue |
-| `declined` | No | Yes |
+| `w_sketch` | Yes (internal hold) | No |
+| `lining` / `w_lining` | Mixed | Yes for active `lining`; no for `w_lining` |
+| `coloring` / `w_coloring` | Mixed | Same pattern |
+| `rendering` / `w_rendering` | Full render only | Same pattern |
+| `finished` | No | Completion + review link |
+| `completed` | Legacy terminal | Still respected in older rows / queue filters |
+| `declined` | No | Decline email |
 
-## Review Flow
+Exact notify matrix is implemented in the worker — treat this table as mental model, not a spec.
+
+## Review flow
 
 ```text
-commission finished
-  -> review_token generated on Commissions row
-  -> client receives review link
-  -> POST /api/reviews/submit?token=...
-  -> review stored as pending
-  -> token cleared
-  -> admin approves
-  -> public queue page can display the approved review
+finished → review_token issued → email
+  → GET /review?token=…
+  → POST /api/reviews/submit?token=…
+  → Reviews row (pending), token NULLed
+  → admin PATCH → approved → public GET /api/reviews
 ```
 
-Current review requirements:
+**Ratings:** `overall_rating` required; sub-ratings and `review_text` optional after the relax migration (see [[Database Schema]]).
 
-- `overall_rating` is required
-- `communication_rating`, `turnaround_rating`, `cost_rating` are optional
-- `review_text` is optional
-- `private_feedback` is optional and admin-only
+## Admin dashboard (functional areas)
 
-## Admin Dashboard Capabilities
+Art, blog, commissions (lifecycle + send-artwork), finished / declined archive, reviews moderation, donations + goals, coupons, soft-delete trash, preview tools, settings helpers (Discord test ping, thumbnails, …).
 
-Observed tabs and responsibilities:
+## Related
 
-- Art: upload, watermark preview, replace, delete, caption/tag editing
-- Blog: create, edit, pin, and delete announcements
-- Commissions: full lifecycle management, pricing notes, reference downloads, quick actions
-- Finished: completed and declined work management
-- Reviews: moderation and approval
-- Donations: manage goals and donor records
-- Coupons: create, edit, activate/deactivate, and delete discount codes
-- Trash: restore soft-deleted commissions
-- Preview: render review page and email previews with sample data
-- Settings: currently placeholder/planned controls
+- [[Flowcharts/Commission Lifecycle Flow]]
+- [[Flowcharts/Review Token Flow]]
+- [[Discord Webhook Alerts]]
+- [[Architecture]]

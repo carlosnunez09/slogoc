@@ -1,18 +1,59 @@
 <script setup>
+// ═══════════════════════════════════════════════════════════════════════════
+// AdminDashboard.vue — the entire artist admin panel in one file.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// This is the biggest file in the project (~6000 lines). It's a multi-tab
+// dashboard reachable at slogoc.com/admin, gated by the ADMIN_PASSCODE secret.
+//
+// Sidebar tabs:
+//   Art         — upload + manage artworks (watermarking, thumbnails, R2 storage)
+//   Blog        — create/edit/pin/delete blog posts
+//   Commissions — view + manage active commission requests
+//   Finished    — completed commissions, plus inline reviews
+//   Reviews     — approve/reject client-submitted reviews
+//   Donations   — view goals, donors, simulate test donations
+//   Coupons     — create/edit/expire discount codes
+//   Trash       — soft-deleted commissions, can be restored
+//   Preview     — live email templates + review form (no real data sent)
+//   Settings    — utilities (thumbnail regen, discord ping, etc.)
+//
+// /// SUGGESTION: at ~6000 lines this file is bigger than it needs to be.
+// /// Each top-level tab is independent and could live in its own component
+// /// loaded via defineAsyncComponent. Currently the whole 232KB admin chunk
+// /// downloads + parses on every visit to /admin, even if the user only
+// /// opens "Settings". Splitting per-tab would let the browser skip parsing
+// /// for the 9 tabs they're not on.
+
 import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent } from 'vue';
-import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings, Heart, Percentage } from '@iconoir/vue';
+import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings, Heart, Percentage, Menu } from '@iconoir/vue';
+import { useHaptics } from '../composables/useHaptics.js';
+// ReviewPage is async — only loads when the user clicks the "Preview" tab.
 const ReviewPage = defineAsyncComponent(() => import('./ReviewPage.vue'));
-import { marked } from 'marked';
-import DOMPurify from 'dompurify';
+import { marked } from 'marked';        // markdown → HTML for blog editor preview
+import DOMPurify from 'dompurify';      // HTML sanitizer applied to marked.parse output
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
 
+// Whitelist of valid tab keys — anything else in localStorage is ignored.
 const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'donations', 'coupons', 'trash', 'preview', 'settings'];
 const _savedTab = localStorage.getItem('admin_active_tab');
+// Restore the last-opened tab so refreshes don't bounce the user back to "Art".
 const activeTab = ref(VALID_TABS.includes(_savedTab) ? _savedTab : 'art');
 
 // Load the right data whenever the active tab changes, and persist the choice.
 // This replaces the per-button inline loadX() calls and ensures the correct
 // data is fetched on initial load (including after a page refresh).
+//
+// Tabs that don't fetch data on activation (preview) are intentionally absent
+// from the switch — they have no remote dependencies. `settings` re-loads art
+// so the thumbnail-regen tool always has a fresh artList to iterate over.
+//
+// /// SUGGESTION: the seven loadX() functions (loadArtList, loadBlogList,
+// /// loadCommissions, loadReviews, loadCoupons, loadDonations, loadTrashed)
+// /// all follow the same loading→fetch→list-or-error→done pattern. Extract
+// /// a single helper:
+// ///   withLoad(loadingRef, errorRef, () => fetch('/api/...'))
+// /// Saves ~50 lines and removes one bug-per-handler risk.
 function loadTab(tab) {
   switch (tab) {
     case 'art':                   loadArtList();     break;
@@ -23,19 +64,135 @@ function loadTab(tab) {
     case 'donations':             loadDonations();   break;
     case 'coupons':               loadCoupons();     break;
     case 'trash':                 loadTrashed();     break;
-    // 'preview' and 'settings' have no async data to load
+    case 'settings':              loadArtList();     break;
   }
 }
+// Persist + fetch on every tab change so the URL/back behavior stays clean.
 watch(activeTab, tab => { localStorage.setItem('admin_active_tab', tab); loadTab(tab); });
 
+// Swap the browser tab title while in admin, and restore on unmount.
 document.title = 'Slogoc | Admin';
 onUnmounted(() => { document.title = 'Slogoc | Portfolio'; });
+/// SUGGESTION: storing the admin passcode in localStorage means any
+/// XSS bug in the public site could exfiltrate it. sessionStorage limits
+/// the blast radius (cleared on tab close); or just keep it in-memory and
+/// require re-entry per session.
 const apiPasscode = ref(localStorage.getItem('admin_passcode') || '');
-watch(apiPasscode, v => localStorage.setItem('admin_passcode', v));
+function hasPasscode() { return !!apiPasscode.value.trim(); }
+watch(apiPasscode, (v, prev) => {
+  localStorage.setItem('admin_passcode', v);
+  if (v.trim() && !prev.trim()) loadTab(activeTab.value);
+});
 
 const discordPingState = ref('idle'); // 'idle' | 'loading' | 'success' | 'error'
 
+// ─── Thumbnail Regeneration ───────────────────────────────────────────────────
+// Settings-tab tool: re-runs the thumbnail pipeline over every artwork in R2.
+// Useful after changing the thumbnail quality setting or fixing a bug in the
+// resize logic — lets you backfill the new format across the whole gallery.
+//
+// thumbQuality is the WebP quality (0-100). thumbRefSize/thumbOutSize show
+// the live "this is what the reference image becomes" preview so the artist
+// can tune quality before clicking "Regenerate All".
+const thumbQuality   = ref(75);
+const thumbRefSize   = ref('—');           // input size of the reference (KB)
+const thumbOutSize   = ref(0);             // output size at current quality (KB)
+const thumbCanvas    = ref(null);          // <canvas> ref for live preview
+const thumbRefImg    = ref(null);          // <img> ref to the test image
+const THUMB_REF_URL  = '/api/image/2026/1773874917423-IMG_0642.webp';
+// Live progress state shown in the UI while regen is running.
+const thumbRegenState = ref({ running: false, done: 0, total: 0, pct: 0, current: '', error: '' });
+
+async function updateThumbPreview() {
+  const img = thumbRefImg.value;
+  if (!img || !img.complete || !thumbCanvas.value) return;
+
+  // Measure the reference image size (fetch once, cache on the element)
+  if (!img._byteSize) {
+    try {
+      const res = await fetch(img.src);
+      const buf = await res.arrayBuffer();
+      img._byteSize = buf.byteLength;
+    } catch { img._byteSize = 0; }
+  }
+  thumbRefSize.value = Math.round(img._byteSize / 1024) + ' KB';
+
+  // Draw thumbnail-sized canvas at current quality
+  const maxW = 600;
+  const scale = Math.min(1, maxW / img.naturalWidth);
+  const w = Math.round(img.naturalWidth  * scale);
+  const h = Math.round(img.naturalHeight * scale);
+
+  const canvas = thumbCanvas.value;
+  canvas.width  = w;
+  canvas.height = h;
+  canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+
+  await new Promise(resolve => {
+    canvas.toBlob(blob => {
+      thumbOutSize.value = blob ? Math.round(blob.size / 1024) : 0;
+      resolve();
+    }, 'image/webp', thumbQuality.value / 100);
+  });
+}
+
+async function regenAllThumbnails() {
+  if (thumbRegenState.value.running) return;
+  const artworks = artList.value;
+  if (!artworks.length) return;
+
+  thumbRegenState.value = { running: true, done: 0, total: artworks.length, pct: 0, current: '', error: '' };
+
+  const quality = thumbQuality.value / 100;
+
+  for (const art of artworks) {
+    thumbRegenState.value.current = art.display_caption || art.caption || `#${art.id}`;
+
+    try {
+      // Fetch the full watermarked image
+      const res = await fetch(art.url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+
+      // Resize + compress using canvas
+      const { blob: thumbBlob, width: thumbW, height: thumbH } = await generateThumbnail(blob, 600, quality);
+
+      // Upload to server — store in R2, update DB
+      const fd = new FormData();
+      const thumbName = `thumb-${art.id}.webp`;
+      fd.append('thumbnail',        thumbBlob, thumbName);
+      fd.append('id',               String(art.id));
+      fd.append('thumbnail_width',  String(thumbW));
+      fd.append('thumbnail_height', String(thumbH));
+
+      const up = await fetch('/api/admin/thumbnails', {
+        method: 'POST',
+        headers: { 'x-admin-passcode': apiPasscode.value },
+        body: fd,
+      });
+      if (!up.ok) {
+        const err = await up.json().catch(() => ({ error: `HTTP ${up.status}` }));
+        throw new Error(err.error || `HTTP ${up.status}`);
+      }
+
+      // Update local art list so UI reflects the new thumbnail_url immediately
+      const { thumbnail_url } = await up.json();
+      const local = artList.value.find(a => a.id === art.id);
+      if (local && thumbnail_url) local.thumbnail_url = thumbnail_url;
+
+    } catch (e) {
+      console.error(`Thumbnail regen failed for #${art.id}:`, e.message);
+    }
+
+    thumbRegenState.value.done++;
+    thumbRegenState.value.pct = Math.round((thumbRegenState.value.done / artworks.length) * 100);
+  }
+
+  thumbRegenState.value.running = false;
+}
+
 async function pingDiscordBot() {
+  if (!hasPasscode()) return;
   if (discordPingState.value === 'loading') return;
   discordPingState.value = 'loading';
   try {
@@ -53,6 +210,11 @@ async function pingDiscordBot() {
 }
 
 // ─── Art Upload State (staging queue) ─────────────────────────────────────
+// stagedFiles is the queue of files the user has picked but not yet published.
+// Each entry holds the source File, a preview URL, optional watermark settings,
+// status (pending|watermarking|uploading|done|error), and progress info.
+// The user can tweak captions/tags/watermark per file before clicking
+// "Publish All" — see publishAll() below for the actual upload pipeline.
 const stagedFiles = ref([]); // [{ id, file, previewUrl, caption, tags, status, error }]
 const publishingAll = ref(false);
 
@@ -130,16 +292,33 @@ const trashedError = ref('');
 const restoringCommission = ref(null);
 
 // ─── Lightbox State ──────────────────────────────────────────────────────────
+// In-admin lightbox for browsing a commission's reference images.
+// Self-contained — doesn't reuse the public-site <ArtModal> because the admin
+// needs prev/next navigation across a finite array of images, not a single one.
 const lightbox = ref({ open: false, images: [], index: 0 });
 
 function openLightbox(images, index) {
   lightbox.value = { open: true, images, index };
 }
 function closeLightbox() { lightbox.value.open = false; }
+// Prev/next are bounds-clamped (no wrap-around) — fits the "I'm flipping
+// through 5 reference images" mental model better than infinite loop.
 function lightboxPrev() { if (lightbox.value.index > 0) lightbox.value.index--; }
 function lightboxNext() { if (lightbox.value.index < lightbox.value.images.length - 1) lightbox.value.index++; }
 
 // ─── Email Preview State ──────────────────────────────────────────────────────
+// Three parallel maps below describe what gets emailed to clients on each
+// status transition. EMAIL_LABEL is the short label shown in the admin UI;
+// SENT_EMAIL_SUBJECT and SENT_EMAIL_MESSAGE are the actual subject + body
+// strings that match what the backend sends.
+//
+// /// SUGGESTION: these three maps are duplicated in three locations:
+// ///   - here (used by the admin's "sent emails" preview popup)
+// ///   - AdminDashboard.vue around line 1995 as STATUS_SUBJECT_PREVIEW
+// ///   - functions/api/commissions.js — the actual sender
+// /// Triple-duplication means changing email copy requires editing 3 files
+// /// and they CAN drift. Extract into src/utils/email-templates.js (or a
+// /// shared JSON) imported by all three consumers.
 const EMAIL_LABEL = {
   accepted:    'Accepted',
   sketching:   'Sketching Started',
@@ -332,6 +511,13 @@ async function downloadSingle(key) {
   }
 }
 
+// Download every reference image attached to a commission.
+// Iterates sequentially with a 300ms gap between downloads — some browsers
+// rate-limit programmatic downloads, so spacing them prevents the second
+// onward from being silently dropped.
+/// SUGGESTION: sequential + setTimeout(300) is slow if there are 10 refs.
+/// Modern browsers handle parallel downloads fine. Try Promise.all without
+/// the delay; only re-add throttling if a browser starts dropping downloads.
 async function downloadAll(commission) {
   const keys = commission.reference_urls || [];
   if (!keys.length) return;
@@ -394,6 +580,8 @@ async function saveEdit(art) {
   }
 }
 
+// Fetch all artworks from /api/art. Public endpoint — no auth needed here.
+// Used by both the Art tab and the Settings tab (thumbnail regen).
 async function loadArtList() {
   loadingArt.value = true;
   artError.value = '';
@@ -417,7 +605,15 @@ async function loadBlogList() {
 }
 
 // ─── Commission Functions ────────────────────────────────────────────────────
+// Fetch all (non-deleted) commissions from the admin endpoint.
+// Server returns emails_sent as a JSON string — we parse it client-side
+// so the rest of the component can treat it as an array.
+/// SUGGESTION: parsing emails_sent client-side is a leaky abstraction —
+/// the /api/art endpoint already parses its `tags` JSON server-side and
+/// returns an array. Do the same in /api/commissions and the client-side
+/// .map() here disappears.
 async function loadCommissions() {
+  if (!hasPasscode()) return;
   loadingCommissions.value = true;
   commissionsError.value = '';
   try {
@@ -442,6 +638,12 @@ function toggleExpand(id) {
   expandedCommission.value = expandedCommission.value === id ? null : id;
 }
 
+// Hex color for the status pill background. All "waiting" stages collapse
+// to a single gray — visual cue that the artist is blocked on the client.
+/// SUGGESTION: this returns inline color strings used as `:style` bindings,
+/// which means every commission row pays a per-render reactivity cost.
+/// Moving to CSS classes (.status-pending, .status-accepted, etc.) keeps
+/// styles in CSS and removes the work from Vue.
 function statusColor(status) {
   if (status?.startsWith('w_')) return '#666';
   const colors = {
@@ -453,6 +655,8 @@ function statusColor(status) {
   return colors[status] || '#888';
 }
 
+// Human label for the status pill. Waiting stages (w_*) all show "Waiting"
+// without specifying which phase — the artist already knows from the row.
 function statusLabel(status) {
   if (status?.startsWith('w_')) return 'Waiting';
   const labels = {
@@ -535,7 +739,7 @@ async function loadWatermarkImage() {
     // Auto-preview staged uploads that were queued before SVG loaded
     stagedFiles.value
       .filter(item => !item.wmPreviewUrl && item.status === 'pending')
-      .forEach(item => previewWatermark(item));
+      .forEach(item => previewWatermarkForItem(item));
     // Auto-preview replace panel if a file was picked before SVG loaded
     if (replaceStaged.value && !replaceStaged.value.wmPreviewUrl) {
       previewReplaceWatermark();
@@ -551,21 +755,33 @@ onMounted(() => {
   loadWatermarkImage();
 
   // Fire-and-forget: notify Discord that admin panel was opened (IP rate-limited, 48h)
-  fetch('/api/discord-ping', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
-    body: JSON.stringify({ type: 'admin_visit' }),
-  }).catch(() => {}); // silent failure
+  if (hasPasscode()) {
+    fetch('/api/discord-ping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-passcode': apiPasscode.value },
+      body: JSON.stringify({ type: 'admin_visit' }),
+    }).catch(() => {}); // silent failure
+  }
 });
 
 // ─── File staging ────────────────────────────────────────────────────────────
+const getMediaType = (file) => {
+  const type = (file.type || '').toLowerCase();
+  const name = (file.name || '').toLowerCase();
+  if (type === 'image/gif' || name.endsWith('.gif')) return 'gif';
+  if (type === 'video/mp4' || name.endsWith('.mp4')) return 'video';
+  return 'image';
+};
+
 const handleArtFileChange = (e) => {
   const files = Array.from(e.target.files);
   const startIdx = stagedFiles.value.length;
   for (const file of files) {
+    const mediaType = getMediaType(file);
     stagedFiles.value.push({
       id: crypto.randomUUID(),
       file,
+      mediaType,
       previewUrl: URL.createObjectURL(file),
       caption: '',
       display_caption: '',
@@ -575,16 +791,24 @@ const handleArtFileChange = (e) => {
       wmOpen:       false,
       wmRendering:  false,
       wmPreviewUrl: null,
+      wmError:      '',   // per-item watermark/thumbnail preview error
+      wmWarning:    '',   // soft warning (e.g. fallback poster used)
       wmSettings: { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 },
+      ffProgress:   0,    // ffmpeg progress 0–100 during publish-time burn-in
     });
   }
   e.target.value = '';
-  // Access items through the reactive array so mutations in previewWatermark
-  // go through Vue's Proxy and trigger template updates correctly.
+  // Apply watermark previews for all media types
   if (wmImg.value) {
-    stagedFiles.value.slice(startIdx).forEach(item => previewWatermark(item));
+    stagedFiles.value.slice(startIdx).forEach(item => previewWatermarkForItem(item));
   }
-  // else: auto-applied once watermark SVG finishes loading (see loadWatermarkImage)
+  // Kick off ffmpeg.wasm preload in the background if any video/GIF is staged
+  // — by the time the user clicks Publish it's typically already loaded.
+  const needsFfmpeg = stagedFiles.value.slice(startIdx)
+    .some(it => it.mediaType === 'video' || it.mediaType === 'gif');
+  if (needsFfmpeg && !ffmpegInst && !ffmpegLoading.value) {
+    loadFFmpeg().catch(() => {}); // silent — surfaced again at publish if it fails
+  }
 };
 
 const removeStagedFile = (id) => {
@@ -634,18 +858,435 @@ const applyWatermark = (file, settings = WM_DEFAULTS) => {
 // Render a live watermark preview for a staged item
 const previewWatermark = async (item) => {
   item.wmRendering = true;
+  item.wmError     = '';
   try {
     const blob = await applyWatermark(item.file, item.wmSettings);
     if (item.wmPreviewUrl) URL.revokeObjectURL(item.wmPreviewUrl);
     item.wmPreviewUrl = URL.createObjectURL(blob);
   } catch (err) {
-    item.error = err.message;
+    item.wmError = err.message;
   } finally {
     item.wmRendering = false;
   }
 };
 
+// Watermark preview for video: extract the first frame and apply the watermark
+// to it via canvas. This is a fast, lightweight preview — it does NOT burn the
+// watermark into the actual video. The real burn happens at publish time via
+// ffmpeg.wasm (see burnWatermarkVideo in publishAll). If the browser can't
+// decode the source video (e.g. HEVC on Chrome), we use a generic poster for
+// the preview; the publish-time ffmpeg pass handles every codec regardless.
+const previewWatermarkVideo = async (item) => {
+  item.wmRendering = true;
+  item.wmError     = '';
+  item.wmWarning   = '';
+  try {
+    let frameBlob;
+    try {
+      const result = await generateVideoThumbnail(item.file);
+      frameBlob = result.blob;
+    } catch (e) {
+      const result = await generateVideoFallbackThumbnail();
+      frameBlob = result.blob;
+      item.wmWarning = `Preview frame couldn't be extracted in-browser (${e.message}). ` +
+                       `The watermark + transcode will still run on publish.`;
+    }
+    const wmBlob = await applyWatermark(frameBlob, item.wmSettings);
+    if (item.wmPreviewUrl) URL.revokeObjectURL(item.wmPreviewUrl);
+    item.wmPreviewUrl = URL.createObjectURL(wmBlob);
+  } catch (err) {
+    item.wmError = err.message;
+  } finally {
+    item.wmRendering = false;
+  }
+};
+
+// Unified dispatcher — call this everywhere instead of previewWatermark directly
+const previewWatermarkForItem = (item) =>
+  item.mediaType === 'video' ? previewWatermarkVideo(item) : previewWatermark(item);
+
+// ─── Video poster thumbnail (first frame of an MP4) ─────────────────────────
+const VIDEO_ERROR_MSG = {
+  1: 'aborted',
+  2: 'network error',
+  3: 'decoding error',
+  4: 'format not supported',
+};
+
+const generateVideoThumbnail = (file, maxWidth = 600, quality = 0.75) => {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.muted       = true;
+    video.playsInline = true;
+    video.preload     = 'auto';
+    video.crossOrigin = 'anonymous';
+
+    const url = URL.createObjectURL(file);
+    let captured = false;
+    let timeoutId = null;
+
+    const cleanup = () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      try { URL.revokeObjectURL(url); } catch {}
+      video.removeAttribute('src');
+      try { video.load(); } catch {}
+    };
+
+    const fail = (msg) => {
+      if (captured) return;
+      captured = true;
+      cleanup();
+      reject(new Error(msg));
+    };
+
+    const capture = () => {
+      if (captured) return;
+      // Two animation frames ensure the decoded frame is actually painted to
+      // the video element before we draw it to canvas. Single rAF is flaky in
+      // some browsers (notably Safari).
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (captured) return;
+        captured = true;
+        try {
+          const vw = video.videoWidth;
+          const vh = video.videoHeight;
+          if (!vw || !vh) {
+            cleanup();
+            return reject(new Error('Video has no usable dimensions'));
+          }
+          const scale = Math.min(1, maxWidth / vw);
+          const w = Math.round(vw * scale);
+          const h = Math.round(vh * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width  = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+          canvas.toBlob((blob) => {
+            cleanup();
+            if (!blob) return reject(new Error('Video thumbnail export failed'));
+            resolve({ blob, width: w, height: h });
+          }, 'image/webp', quality);
+        } catch (err) {
+          cleanup();
+          reject(err);
+        }
+      }));
+    };
+
+    video.onseeked = capture;
+
+    video.onerror = () => {
+      const reason = video.error ? (VIDEO_ERROR_MSG[video.error.code] || `code ${video.error.code}`) : 'unknown';
+      fail(`Failed to load video for thumbnail (${reason})`);
+    };
+
+    video.onloadeddata = () => {
+      const dur    = isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
+      const seekTo = Math.min(0.1, dur * 0.1);
+      // currentTime may already be at the target on first decode — explicitly
+      // trigger a capture in that case since onseeked won't fire.
+      if (Math.abs(video.currentTime - seekTo) < 0.001) capture();
+      else video.currentTime = seekTo;
+    };
+
+    timeoutId = setTimeout(() => fail('Video thumbnail timed out after 15s'), 15000);
+
+    video.src = url;
+  });
+};
+
+// ─── ffmpeg.wasm: lazy-load for publish-time watermark burn-in ──────────────
+// Single-threaded build — no COOP/COEP headers required. Core files are
+// served from /ffmpeg/ on the same origin (copied from node_modules at
+// install/prebuild time) so they pass the strict same-origin CSP. The .wasm
+// is ~31 MB; cached aggressively by the browser after first download.
+// ffmpeg-core.js (109 KB) is small enough to ship in /public.
+// ffmpeg-core.wasm (31 MB) exceeds Cloudflare Pages' 25 MiB per-file limit,
+// so we serve it from R2 via the existing /api/image/* proxy. Upload it once
+// per environment with `npm run r2:upload-ffmpeg:local` / :remote.
+// The version is in the path so the immutable 1-year cache stays correct
+// across ffmpeg-core upgrades — bump CORE_VERSION + re-upload when updating.
+const FFMPEG_CORE_VERSION = '0.12.10';
+const FFMPEG_CORE_JS   = '/ffmpeg/ffmpeg-core.js';
+const FFMPEG_CORE_WASM = `/api/image/static/ffmpeg-core-${FFMPEG_CORE_VERSION}.wasm`;
+
+// IMPORTANT: do NOT put the FFmpeg instance inside a ref()/reactive() —
+// the FFmpeg class uses ES private fields (`#worker`, etc.) and Vue's
+// reactivity proxy fails the brand-check on those, throwing
+// "Cannot read private member #x from an object whose class did not declare it".
+// A plain let-binding keeps the instance untouched; reactivity isn't needed
+// here because we never reference ffmpegInst in any template.
+let   ffmpegInst   = null;          // loaded FFmpeg instance (NOT reactive)
+const ffmpegLoading = ref(false);   // load in flight (used by status row)
+const ffmpegLoadErr = ref('');
+
+// Idempotent loader: returns the live FFmpeg instance, loading it on first call.
+// Concurrent callers all await the same load by polling `ffmpegLoading`.
+/// SUGGESTION: the `while (ffmpegLoading.value) await setTimeout(100)` is a
+/// busy-wait. Cleaner: store the in-flight promise in a module-scoped variable
+/// and return it directly:
+///   let ffmpegPromise = null;
+///   async function loadFFmpeg() {
+///     if (!ffmpegPromise) ffmpegPromise = (async () => { ...load... })();
+///     return ffmpegPromise;
+///   }
+/// — and concurrent calls naturally await the same promise.
+async function loadFFmpeg() {
+  if (ffmpegInst) return ffmpegInst;
+  if (ffmpegLoading.value) {
+    while (ffmpegLoading.value) await new Promise(r => setTimeout(r, 100));
+    if (ffmpegInst) return ffmpegInst;
+    throw new Error(ffmpegLoadErr.value || 'ffmpeg load failed');
+  }
+  ffmpegLoading.value = true;
+  ffmpegLoadErr.value = '';
+  console.log('[ffmpeg] Loading core from /ffmpeg/…');
+  try {
+    const [{ FFmpeg }, { toBlobURL }] = await Promise.all([
+      import('@ffmpeg/ffmpeg'),
+      import('@ffmpeg/util'),
+    ]);
+    const ffmpeg = new FFmpeg();
+    ffmpeg.on('log', ({ message }) => console.log('[ffmpeg]', message));
+    // toBlobURL fetches the same-origin file and wraps it in a blob: URL,
+    // which the FFmpeg worker uses to dynamic-import the core JS as an ES
+    // module and instantiate the WASM. Blob URLs satisfy the strict CSP.
+    const [coreURL, wasmURL] = await Promise.all([
+      toBlobURL(FFMPEG_CORE_JS,   'text/javascript'),
+      toBlobURL(FFMPEG_CORE_WASM, 'application/wasm'),
+    ]);
+    await ffmpeg.load({ coreURL, wasmURL });
+    console.log('[ffmpeg] Core loaded, ready to burn watermarks');
+    ffmpegInst = ffmpeg;
+    return ffmpeg;
+  } catch (err) {
+    console.error('[ffmpeg] Load failed:', err);
+    ffmpegLoadErr.value = err.message;
+    throw err;
+  } finally {
+    ffmpegLoading.value = false;
+  }
+}
+
+// Render the loaded watermark SVG to a transparent PNG blob at native size.
+// ffmpeg ingests this as the second input to its overlay filter; scale2ref
+// then resizes it to fit the main video/GIF at publish time.
+async function getWatermarkAsPng() {
+  if (!wmImg.value) throw new Error('Watermark SVG not loaded yet');
+  // Cap at 2048 wide — sharp enough for 4K output, kept small to stay in RAM.
+  const maxW = 2048;
+  const w = Math.min(WM_NATIVE_W, maxW);
+  const h = Math.round(w * WM_NATIVE_H / WM_NATIVE_W);
+  const canvas = document.createElement('canvas');
+  canvas.width  = w;
+  canvas.height = h;
+  canvas.getContext('2d').drawImage(wmImg.value, 0, 0, w, h);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((b) => b ? resolve(b) : reject(new Error('Watermark PNG export failed')), 'image/png');
+  });
+}
+
+// Build the ffmpeg filter_complex string that:
+//  1. Sets the watermark alpha to (opacity/100)
+//  2. Scales the watermark so its width = (scale/100) × main video width,
+//     preserving its native aspect ratio (scale2ref)
+//  3. Centers it then applies the user-set offsetX/offsetY percentages.
+// Mirrors the math in `applyWatermark()` so video/GIF/image all align.
+function buildWatermarkFilter(settings, { gif = false } = {}) {
+  const alpha   = (settings.opacity / 100).toFixed(3);
+  const scale   = (settings.scale   / 100).toFixed(4);
+  const offX    = Number(settings.offsetX || 0).toFixed(3);
+  const offY    = Number(settings.offsetY || 0).toFixed(3);
+  const base = [
+    `[1:v]format=rgba,colorchannelmixer=aa=${alpha}[wm_op]`,
+    `[wm_op][0:v]scale2ref=w='main_w*${scale}':h='ow*ih/iw'[wm_scaled][bg]`,
+    `[bg][wm_scaled]overlay=x='(W-w)/2+(${offX})*W/100':y='(H-h)/2+(${offY})*H/100'`,
+  ];
+  if (gif) {
+    // Generate + apply a palette so the watermarked frames don't smear into
+    // GIF's 256-colour limit. split duplicates the post-overlay stream so we
+    // can compute the palette from one branch and apply it to the other.
+    base[2] += ',split[a][b];[a]palettegen=reserve_transparent=on[p];[b][p]paletteuse=dither=bayer:bayer_scale=5';
+  }
+  return base.join(';');
+}
+
+// Burn the watermark into an MP4 and transcode to H.264+AAC (so it plays
+// everywhere). Returns a new File. Reports ffmpeg progress 0–99.
+async function burnWatermarkVideo(file, settings, onProgress) {
+  const ffmpeg = await loadFFmpeg();
+  const inputName  = 'input' + (file.name.match(/\.[^.]+$/)?.[0] || '.mp4');
+
+  const progressHandler = ({ progress }) => {
+    if (onProgress) onProgress(Math.min(99, Math.round((progress || 0) * 100)));
+  };
+  ffmpeg.on('progress', progressHandler);
+
+  try {
+    await ffmpeg.writeFile(inputName, new Uint8Array(await file.arrayBuffer()));
+    const wmPng = await getWatermarkAsPng();
+    await ffmpeg.writeFile('wm.png', new Uint8Array(await wmPng.arrayBuffer()));
+
+    await ffmpeg.exec([
+      '-i', inputName,
+      '-i', 'wm.png',
+      '-filter_complex', buildWatermarkFilter(settings),
+      '-c:v', 'libx264',
+      '-preset', 'veryfast',
+      '-crf', '23',
+      '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac',
+      '-b:a', '128k',
+      '-movflags', '+faststart',
+      '-y',
+      'output.mp4',
+    ]);
+    const data = await ffmpeg.readFile('output.mp4');
+    const blob = new Blob([data.buffer], { type: 'video/mp4' });
+    const newName = file.name.replace(/\.[^.]+$/, '') + '-wm.mp4';
+    return new File([blob], newName, { type: 'video/mp4' });
+  } finally {
+    ffmpeg.off('progress', progressHandler);
+    try { await ffmpeg.deleteFile(inputName); } catch {}
+    try { await ffmpeg.deleteFile('wm.png'); } catch {}
+    try { await ffmpeg.deleteFile('output.mp4'); } catch {}
+  }
+}
+
+// Burn the watermark into an animated GIF. Re-encodes with palettegen so
+// colours stay accurate after the overlay.
+async function burnWatermarkGif(file, settings, onProgress) {
+  const ffmpeg = await loadFFmpeg();
+
+  const progressHandler = ({ progress }) => {
+    if (onProgress) onProgress(Math.min(99, Math.round((progress || 0) * 100)));
+  };
+  ffmpeg.on('progress', progressHandler);
+
+  try {
+    await ffmpeg.writeFile('input.gif', new Uint8Array(await file.arrayBuffer()));
+    const wmPng = await getWatermarkAsPng();
+    await ffmpeg.writeFile('wm.png', new Uint8Array(await wmPng.arrayBuffer()));
+
+    await ffmpeg.exec([
+      '-i', 'input.gif',
+      '-i', 'wm.png',
+      '-filter_complex', buildWatermarkFilter(settings, { gif: true }),
+      '-y',
+      'output.gif',
+    ]);
+    const data = await ffmpeg.readFile('output.gif');
+    const blob = new Blob([data.buffer], { type: 'image/gif' });
+    const newName = file.name.replace(/\.[^.]+$/, '') + '-wm.gif';
+    return new File([blob], newName, { type: 'image/gif' });
+  } finally {
+    ffmpeg.off('progress', progressHandler);
+    try { await ffmpeg.deleteFile('input.gif'); } catch {}
+    try { await ffmpeg.deleteFile('wm.png'); } catch {}
+    try { await ffmpeg.deleteFile('output.gif'); } catch {}
+  }
+}
+
+// ─── Fallback poster when the browser can't decode a video (HEVC, etc.) ─────
+// Draws a dark gradient with a play triangle + "MP4" label, returned as a WebP
+// blob the watermark pipeline can treat like any other thumbnail source.
+const generateVideoFallbackThumbnail = (maxWidth = 600, quality = 0.75) => {
+  return new Promise((resolve, reject) => {
+    const w = maxWidth;
+    const h = Math.round(maxWidth * 9 / 16);
+    const canvas = document.createElement('canvas');
+    canvas.width  = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+
+    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+    gradient.addColorStop(0, '#1a1a2e');
+    gradient.addColorStop(1, '#0a0a1e');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+
+    // Play triangle
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    const cx = w / 2;
+    const cy = h / 2;
+    const size = h / 3.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - size / 2, cy - size / 1.4);
+    ctx.lineTo(cx - size / 2, cy + size / 1.4);
+    ctx.lineTo(cx + size * 0.9, cy);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#777';
+    ctx.font = `bold ${Math.round(h / 10)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('MP4', cx, cy + size * 1.6);
+
+    canvas.toBlob((blob) => {
+      if (!blob) return reject(new Error('Fallback poster export failed'));
+      resolve({ blob, width: w, height: h });
+    }, 'image/webp', quality);
+  });
+};
+
+// ─── GIF first-frame thumbnail ───────────────────────────────────────────────
+const generateGifThumbnail = (file, maxWidth = 600, quality = 0.75) => {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, maxWidth / img.width);
+      const w = Math.round(img.width  * scale);
+      const h = Math.round(img.height * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width  = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      canvas.toBlob((blob) => {
+        if (!blob) return reject(new Error('GIF thumbnail export failed'));
+        resolve({ blob, width: w, height: h });
+      }, 'image/webp', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load GIF for thumbnail')); };
+    img.src = url;
+  });
+};
+
+// ─── Thumbnail generator (600px wide WebP from an existing Blob) ─────────────
+const generateThumbnail = (blob, maxWidth = 600, quality = 0.75) => {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, maxWidth / img.width);
+      const w = Math.round(img.width  * scale);
+      const h = Math.round(img.height * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width  = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      canvas.toBlob((b) => {
+        if (!b) return reject(new Error('Thumbnail export failed'));
+        resolve({ blob: b, width: w, height: h });
+      }, 'image/webp', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load image for thumbnail')); };
+    img.src = url;
+  });
+};
+
 // ─── Publish All ─────────────────────────────────────────────────────────────
+// The big upload pipeline. Iterates over staged files (images, GIFs, MP4s)
+// and for each one:
+//   1. Burns the watermark into the media (canvas for images, ffmpeg for GIF/MP4)
+//   2. Generates a thumbnail (600px-wide WebP — used by the gallery)
+//   3. POSTs the watermarked file + thumbnail + original to /api/upload
+//   4. On success, marks the staged item `done` so it disappears from staging
+//
+// Runs sequentially across files so we don't blow the browser's RAM on a big
+// batch of MP4s (ffmpeg.wasm needs ~200MB working set per file).
 const publishAll = async () => {
   const pending = stagedFiles.value.filter(f => f.status === 'pending' || f.status === 'error');
   if (pending.length === 0) return alert('No files to publish.');
@@ -653,17 +1294,70 @@ const publishAll = async () => {
 
   for (const item of pending) {
     try {
-      item.status = 'watermarking';
-      const watermarkedBlob = await applyWatermark(item.file, item.wmSettings);
-
-      item.status = 'uploading';
       const formData = new FormData();
-      const webpName = item.file.name.replace(/\.[^.]+$/, '') + '.webp';
-      formData.append('image', watermarkedBlob, webpName);
-      formData.append('original', item.file, item.file.name);
       formData.append('caption', item.caption);
       formData.append('display_caption', item.display_caption || '');
       formData.append('tags', JSON.stringify(item.tags));
+      formData.append('media_type', item.mediaType || 'image');
+
+      if (item.mediaType === 'gif') {
+        // 1. Burn the watermark into every frame of the GIF (ffmpeg.wasm)
+        item.status = 'watermarking';
+        const watermarkedGif = await burnWatermarkGif(item.file, item.wmSettings, (p) => {
+          item.ffProgress = p;
+        });
+        // 2. Generate a static thumbnail from the watermarked GIF's first frame
+        const { blob: thumbnailBlob, width: thumbW, height: thumbH } =
+          await generateGifThumbnail(watermarkedGif);
+        item.status = 'uploading';
+        item.ffProgress = 100;
+        const baseName = item.file.name.replace(/\.[^.]+$/, '');
+        formData.append('image',            watermarkedGif, baseName + '-wm.gif');
+        formData.append('thumbnail',        thumbnailBlob, baseName + '-thumb.webp');
+        formData.append('thumbnail_width',  String(thumbW));
+        formData.append('thumbnail_height', String(thumbH));
+        // Original (unwatermarked) is preserved server-side, never served.
+        formData.append('original', item.file, item.file.name);
+
+      } else if (item.mediaType === 'video') {
+        // 1. Burn the watermark into every frame + transcode to H.264 (so it
+        //    plays everywhere regardless of source codec)
+        item.status = 'watermarking';
+        const watermarkedMp4 = await burnWatermarkVideo(item.file, item.wmSettings, (p) => {
+          item.ffProgress = p;
+        });
+        // 2. Static thumbnail from the watermarked H.264 output (which is now
+        //    decodable in every browser, so this extraction always works)
+        let thumbnailBlob, thumbW, thumbH;
+        try {
+          const r = await generateVideoThumbnail(watermarkedMp4);
+          thumbnailBlob = r.blob; thumbW = r.width; thumbH = r.height;
+        } catch (e) {
+          const r = await generateVideoFallbackThumbnail();
+          thumbnailBlob = r.blob; thumbW = r.width; thumbH = r.height;
+        }
+        item.status = 'uploading';
+        item.ffProgress = 100;
+        const baseName = item.file.name.replace(/\.[^.]+$/, '');
+        formData.append('image',            watermarkedMp4, baseName + '-wm.mp4');
+        formData.append('thumbnail',        thumbnailBlob, baseName + '-thumb.webp');
+        formData.append('thumbnail_width',  String(thumbW));
+        formData.append('thumbnail_height', String(thumbH));
+        // Original (unwatermarked) is preserved server-side, never served.
+        formData.append('original', item.file, item.file.name);
+
+      } else {
+        item.status = 'watermarking';
+        const watermarkedBlob = await applyWatermark(item.file, item.wmSettings);
+        const { blob: thumbnailBlob, width: thumbW, height: thumbH } = await generateThumbnail(watermarkedBlob);
+        item.status = 'uploading';
+        const webpName = item.file.name.replace(/\.[^.]+$/, '') + '.webp';
+        formData.append('image',            watermarkedBlob, webpName);
+        formData.append('thumbnail',        thumbnailBlob,   'thumb-' + webpName);
+        formData.append('thumbnail_width',  String(thumbW));
+        formData.append('thumbnail_height', String(thumbH));
+        formData.append('original',         item.file, item.file.name);
+      }
 
       const res = await fetch('/api/upload', {
         method: 'POST',
@@ -703,6 +1397,10 @@ async function downloadArtFile(url, filename) {
   }
 }
 
+// Bulk-download every artwork's *original* (unwatermarked) file.
+// Same sequential-with-delay pattern as downloadAll() — see note there.
+/// SUGGESTION: 300ms × N artworks adds up. Try without the delay first;
+/// if the browser drops downloads, only then re-add throttling.
 async function downloadAllOriginals() {
   const arts = artList.value.filter(a => a.original_url);
   if (!arts.length) return alert('No originals stored yet.');
@@ -763,10 +1461,14 @@ async function confirmReplace(art) {
   if (!replaceStaged.value) return;
   try {
     const watermarkedBlob = await applyWatermark(replaceStaged.value.file, replaceStaged.value.wmSettings);
+    const { blob: thumbnailBlob, width: thumbW, height: thumbH } = await generateThumbnail(watermarkedBlob);
     const formData = new FormData();
     const webpName = replaceStaged.value.file.name.replace(/\.[^.]+$/, '') + '.webp';
-    formData.append('image', watermarkedBlob, webpName);
-    formData.append('original', replaceStaged.value.file, replaceStaged.value.file.name);
+    formData.append('image',            watermarkedBlob, webpName);
+    formData.append('thumbnail',        thumbnailBlob,   'thumb-' + webpName);
+    formData.append('thumbnail_width',  String(thumbW));
+    formData.append('thumbnail_height', String(thumbH));
+    formData.append('original',         replaceStaged.value.file, replaceStaged.value.file.name);
     const res = await fetch(`/api/art?id=${art.id}`, {
       method: 'PATCH',
       headers: { 'x-admin-passcode': apiPasscode.value },
@@ -833,6 +1535,13 @@ const deleteBlog = async (id) => {
 };
 
 // ─── Tag Chip System ──────────────────────────────────────────────────────────
+// Reusable chip-input widget used by both the staged-upload form and the
+// edit-existing-art form. The artist types a tag, sees autocomplete suggestions
+// built from BASE_TAGS + previously-used tags, and Tab/Enter/comma to commit.
+//
+// "context" is a string ID (item.id when editing a staged file, 'edit' when
+// editing an existing artwork) that scopes the autocomplete dropdown to one
+// input — multiple chip-inputs can coexist on the page without colliding.
 const BASE_TAGS = [
   '2024', '2025', '2026',
   'Furry', 'Feral', 'Protogen', 'Chibi', 'Icon', 'OC', 'Fanart',
@@ -847,6 +1556,10 @@ function capitalizeTag(t) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+// All tags the autocomplete should consider — BASE_TAGS (curated set) plus
+// any new tags the artist has previously used on real artworks. Stored in
+// a Map keyed by lowercase so we de-dupe case variants while preserving the
+// first-seen display form (e.g. "Furry" wins over "furry").
 const allKnownTags = computed(() => {
   const seen = new Map(); // lowercase key → display form
   BASE_TAGS.forEach(t => seen.set(t.toLowerCase(), t));
@@ -953,6 +1666,9 @@ function onChipKeydown(e, context, tagsArray) {
 }
 
 // ─── Art search + view mode ───────────────────────────────────────────────────
+// Toolbar above the art list. Search is a substring filter across title,
+// caption, and tags. View mode toggles between row-list (info-dense) and
+// thumbnail grid (visual overview).
 const artSearch = ref('');
 const artViewMode = ref('list'); // 'list' | 'grid'
 const filteredArtList = computed(() => {
@@ -966,7 +1682,14 @@ const filteredArtList = computed(() => {
 });
 
 // ─── Commission search + column split ────────────────────────────────────────
+// Substring filter (name / email / commission_type) applied to both the
+// Active and Finished tabs.
 const commissionSearch = ref('');
+// Manual sort order so the Active list shows newest-by-pipeline-stage first.
+// Lower number = higher in the list. Same number = falls back to default
+// (insertion) order. Notice `sketching` and `coloring` both = 2/4 — that's
+// because lineart never enters coloring, so the orders don't actually clash
+// in practice across one commission's lifetime.
 const STATUS_SORT_ORDER = {
   pending: 0, accepted: 1, in_progress: 2,
   sketching: 2, w_sketch: 3, lining: 4, w_lining: 5,
@@ -999,6 +1722,10 @@ const pendingCount = computed(() =>
 );
 
 // ─── Type label helper ────────────────────────────────────────────────────────
+// Maps the raw commission_type column → human-readable label.
+/// SUGGESTION: this exact map is duplicated in functions/api/commissions.js,
+/// QueueTab.vue, and ReviewPage.vue. Move to utils/commission-status.js
+/// (or extend pipelines.js) and import in all four places.
 const TYPE_LABELS = {
   headshot: 'Headshot / Bust',
   halfbody: 'Half Body',
@@ -1050,6 +1777,7 @@ async function deleteCommission(commission) {
 
 // ─── Load trash ───────────────────────────────────────────────────────────────
 async function loadTrashed() {
+  if (!hasPasscode()) return;
   loadingTrashed.value = true;
   trashedError.value = '';
   try {
@@ -1092,7 +1820,12 @@ async function copyEmail(email) {
 }
 
 // ─── Blog preview ─────────────────────────────────────────────────────────────
+// Toggle for the "show me how this will render" panel in the blog editor.
 const blogPreview = ref(false);
+// Same renderer as HomeTab. marked → HTML then DOMPurify removes anything
+// that would let a hostile post inject scripts.
+/// SUGGESTION: this exact function exists in HomeTab.vue. Extract to
+/// src/utils/markdown.js so they share one sanitizer config.
 function renderMarkdown(text) {
   return DOMPurify.sanitize(marked.parse(text || ''));
 }
@@ -1103,6 +1836,7 @@ const loadingReviews = ref(false);
 const reviewsError = ref('');
 
 async function loadReviews() {
+  if (!hasPasscode()) return;
   loadingReviews.value = true;
   reviewsError.value = '';
   try {
@@ -1149,6 +1883,9 @@ function reviewStars(n) {
 const pendingReviewCount = computed(() => reviewsList.value.filter(r => r.status === 'pending').length);
 
 // ── Donations state ───────────────────────────────────────────
+// Goals = fundraising targets (one active at a time, others archived).
+// Donors = entries created by the Ko-fi webhook (see kofi-webhook.js)
+// or by simulateDonation() for testing without spending real money.
 const donationGoals = ref([]);
 const donationDonors = ref([]);
 const loadingDonations = ref(false);
@@ -1159,6 +1896,7 @@ const simAmount = ref('5');
 const simulating = ref(false);
 
 async function loadDonations() {
+  if (!hasPasscode()) return;
   loadingDonations.value = true;
   try {
     const res = await fetch('/api/donations?admin=1', {
@@ -1251,6 +1989,8 @@ async function simulateDonation() {
 // SQLite CURRENT_TIMESTAMP stores UTC without a 'Z' suffix. Appending 'Z' (or
 // replacing the space separator with 'T') tells the JS Date parser to treat the
 // value as UTC, so it then converts correctly to the viewer's local timezone.
+/// SUGGESTION: this exact helper exists in QueueTab.vue too. Worth extracting
+/// to src/utils/dates.js — every place that displays a D1 timestamp needs it.
 function parseUTC(ts) {
   if (!ts) return new Date(NaN);
   return new Date(ts.replace(' ', 'T') + (ts.includes('Z') || ts.includes('+') ? '' : 'Z'));
@@ -1263,6 +2003,10 @@ function fmtDonorDate(iso) {
 const isDev = import.meta.env.DEV;
 
 // ── Coupons state ──────────────────────────────────────────────
+// Discount-code management. Each coupon has a code, discount type
+// (percentage/amount/free), optional max_uses + expiry, and optional
+// style/size/background locks that constrain which commission types it
+// applies to. See functions/api/coupons.js for the schema.
 const couponsList = ref([]);
 const loadingCoupons = ref(false);
 const couponsError = ref('');
@@ -1275,6 +2019,7 @@ const savingCoupon = ref(false);
 const couponEditError = ref('');
 
 async function loadCoupons() {
+  if (!hasPasscode()) return;
   loadingCoupons.value = true;
   couponsError.value = '';
   try {
@@ -1410,6 +2155,9 @@ function fmtCouponExpiry(iso) {
 }
 
 // ── Preview tab state ─────────────────────────────────────────
+// Drives the live email + review form previews. Editing any field in the
+// Preview tab UI updates this object, and the emailPreview computed below
+// re-renders the rendered HTML in-place — no real emails are sent.
 const previewData = ref({
   name: 'ExampleClient',
   email: 'client@email.com',
@@ -1423,6 +2171,11 @@ const previewData = ref({
   status: 'finished',
 });
 
+/// SUGGESTION: STATUS_SUBJECT_PREVIEW / STATUS_MESSAGE_PREVIEW below are a
+/// third copy of the same data (also lives in SENT_EMAIL_SUBJECT/MESSAGE
+/// near the top of this file, and in functions/api/commissions.js). Three
+/// copies of the same email copy = bugs waiting to happen. Move to
+/// src/utils/email-templates.js and import everywhere.
 const STATUS_SUBJECT_PREVIEW = {
   accepted:  'Your commission has been accepted!',
   sketching: 'Work has started on your commission!',
@@ -1550,6 +2303,9 @@ const emailPreview = computed(() => {
   };
 });
 
+// Map activeTab → topbar title text. The h1 in the top bar shows this so
+// the user always knows which tab they're in even when scrolled past the
+// sidebar (sidebar collapses on narrow screens).
 const sectionTitle = computed(() => ({
   art: 'Artwork',
   blog: 'Blog',
@@ -1558,9 +2314,61 @@ const sectionTitle = computed(() => ({
   trash: 'Trash',
   reviews: 'Reviews',
   donations: 'Donations',
+  coupons: 'Coupons',
   preview: 'Preview',
   settings: 'Settings',
 }[activeTab.value] || 'Dashboard'));
+
+const mobileMoreOpen = ref(false);
+const mobilePasscodeOpen = ref(false);
+const mobileMoreDragY = ref(0);
+let mobileMoreTouchStartY = 0;
+const MOBILE_MORE_CLOSE_THRESHOLD = 80;
+const { haptic } = useHaptics();
+const MORE_TABS = ['finished', 'donations', 'coupons', 'trash', 'preview', 'settings'];
+const isMoreTabActive = computed(() => MORE_TABS.includes(activeTab.value));
+
+const mobileMoreSheetStyle = computed(() => {
+  if (mobileMoreDragY.value > 0) {
+    return { transform: `translateY(${mobileMoreDragY.value}px)`, transition: 'none' };
+  }
+  return {};
+});
+
+function onMobileMoreTouchStart(e) {
+  mobileMoreTouchStartY = e.touches[0].clientY;
+  mobileMoreDragY.value = 0;
+}
+
+function onMobileMoreTouchMove(e) {
+  const dy = e.touches[0].clientY - mobileMoreTouchStartY;
+  if (dy > 0) mobileMoreDragY.value = dy;
+}
+
+function onMobileMoreTouchEnd() {
+  if (mobileMoreDragY.value >= MOBILE_MORE_CLOSE_THRESHOLD) {
+    mobileMoreOpen.value = false;
+  }
+  mobileMoreDragY.value = 0;
+}
+
+function selectMobileTab(tab) {
+  haptic();
+  activeTab.value = tab;
+  mobileMoreOpen.value = false;
+  mobileMoreDragY.value = 0;
+}
+
+function openMobileMore() {
+  haptic();
+  mobileMoreDragY.value = 0;
+  mobileMoreOpen.value = true;
+}
+
+function closeMobileMore() {
+  mobileMoreOpen.value = false;
+  mobileMoreDragY.value = 0;
+}
 </script>
 
 <template>
@@ -1634,6 +2442,143 @@ const sectionTitle = computed(() => ({
       </div>
     </aside>
 
+    <!-- ── Mobile chrome (≤768px) ─────────────────────────────────── -->
+    <header class="admin-mobile-topbar">
+      <div class="mobile-topbar-row">
+        <div class="mobile-topbar-brand">
+          <span class="sidebar-gem">◆</span>
+          <span class="mobile-brand-label">Admin</span>
+        </div>
+        <h1 class="mobile-section-title">{{ sectionTitle }}</h1>
+        <button
+          type="button"
+          class="mobile-passcode-toggle"
+          :class="{ open: mobilePasscodeOpen }"
+          :aria-expanded="mobilePasscodeOpen"
+          aria-label="Toggle passcode"
+          @click="mobilePasscodeOpen = !mobilePasscodeOpen"
+        >
+          <Lock width="18" height="18" />
+        </button>
+      </div>
+      <div v-show="mobilePasscodeOpen" class="mobile-passcode-row">
+        <Lock width="14" height="14" class="passcode-icon" />
+        <input
+          type="password"
+          v-model="apiPasscode"
+          placeholder="Passcode…"
+          class="sidebar-passcode-input mobile-passcode-input"
+          autocomplete="current-password"
+        />
+      </div>
+    </header>
+
+    <nav class="admin-mobile-bottomnav" aria-label="Admin primary navigation">
+      <button
+        type="button"
+        class="mobile-nav-btn"
+        :class="{ active: activeTab === 'commissions' }"
+        @click="selectMobileTab('commissions')"
+      >
+        <Mail class="mobile-nav-icon" />
+        <span class="mobile-nav-label">Commissions</span>
+        <span v-if="pendingCount > 0" class="mobile-nav-badge urgent">{{ pendingCount }}</span>
+      </button>
+      <button
+        type="button"
+        class="mobile-nav-btn"
+        :class="{ active: activeTab === 'blog' }"
+        @click="selectMobileTab('blog')"
+      >
+        <JournalPage class="mobile-nav-icon" />
+        <span class="mobile-nav-label">Blog</span>
+        <span v-if="blogList.length" class="mobile-nav-badge">{{ blogList.length }}</span>
+      </button>
+      <button
+        type="button"
+        class="mobile-nav-btn"
+        :class="{ active: activeTab === 'reviews' }"
+        @click="selectMobileTab('reviews')"
+      >
+        <BrightStar class="mobile-nav-icon" />
+        <span class="mobile-nav-label">Reviews</span>
+        <span v-if="pendingReviewCount > 0" class="mobile-nav-badge urgent">{{ pendingReviewCount }}</span>
+      </button>
+      <button
+        type="button"
+        class="mobile-nav-btn"
+        :class="{ active: activeTab === 'art' }"
+        @click="selectMobileTab('art')"
+      >
+        <Palette class="mobile-nav-icon" />
+        <span class="mobile-nav-label">Art</span>
+        <span v-if="artList.length" class="mobile-nav-badge">{{ artList.length }}</span>
+      </button>
+      <button
+        type="button"
+        class="mobile-nav-btn"
+        :class="{ active: isMoreTabActive || mobileMoreOpen }"
+        @click="openMobileMore"
+      >
+        <Menu class="mobile-nav-icon" />
+        <span class="mobile-nav-label">More</span>
+      </button>
+    </nav>
+
+    <Teleport to="body">
+      <div
+        v-if="mobileMoreOpen"
+        class="admin-mobile-more-backdrop"
+        @click="closeMobileMore"
+      >
+        <div
+          class="admin-mobile-more-sheet"
+          role="dialog"
+          aria-label="More admin sections"
+          :style="mobileMoreSheetStyle"
+          @click.stop
+        >
+          <div
+            class="mobile-more-drag-zone"
+            @touchstart.passive="onMobileMoreTouchStart"
+            @touchmove.prevent="onMobileMoreTouchMove"
+            @touchend="onMobileMoreTouchEnd"
+            @touchcancel="onMobileMoreTouchEnd"
+          >
+            <div class="mobile-more-handle" aria-hidden="true" />
+            <p class="mobile-more-heading">More</p>
+          </div>
+          <button type="button" class="mobile-more-item" :class="{ active: activeTab === 'finished' }" @click="selectMobileTab('finished')">
+            <CheckCircle class="mobile-more-icon" />
+            <span class="mobile-more-label">Finished</span>
+            <span v-if="finishedCommissions.length > 0" class="mobile-more-badge">{{ finishedCommissions.length }}</span>
+          </button>
+          <button type="button" class="mobile-more-item" :class="{ active: activeTab === 'donations' }" @click="selectMobileTab('donations')">
+            <Heart class="mobile-more-icon" />
+            <span class="mobile-more-label">Donations</span>
+          </button>
+          <button type="button" class="mobile-more-item" :class="{ active: activeTab === 'coupons' }" @click="selectMobileTab('coupons')">
+            <Percentage class="mobile-more-icon" />
+            <span class="mobile-more-label">Coupons</span>
+            <span v-if="couponsList.length > 0" class="mobile-more-badge">{{ couponsList.length }}</span>
+          </button>
+          <button type="button" class="mobile-more-item" :class="{ active: activeTab === 'trash' }" @click="selectMobileTab('trash')">
+            <Trash class="mobile-more-icon" />
+            <span class="mobile-more-label">Trash</span>
+            <span v-if="trashedList.length > 0" class="mobile-more-badge muted">{{ trashedList.length }}</span>
+          </button>
+          <button type="button" class="mobile-more-item" :class="{ active: activeTab === 'preview' }" @click="selectMobileTab('preview')">
+            <Eye class="mobile-more-icon" />
+            <span class="mobile-more-label">Preview</span>
+          </button>
+          <button type="button" class="mobile-more-item" :class="{ active: activeTab === 'settings' }" @click="selectMobileTab('settings')">
+            <Settings class="mobile-more-icon" />
+            <span class="mobile-more-label">Settings</span>
+          </button>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- ── Main area ─────────────────────────────────────────────── -->
     <main class="admin-main">
       <div class="admin-topbar">
@@ -1652,7 +2597,7 @@ const sectionTitle = computed(() => ({
           <!-- File picker -->
           <div class="form-group">
             <label>Add Images (select multiple)</label>
-            <input type="file" accept="image/png, image/jpeg, image/webp" multiple @change="handleArtFileChange" />
+            <input type="file" accept="image/png, image/jpeg, image/webp, image/gif, video/mp4" multiple @change="handleArtFileChange" />
           </div>
 
           <!-- Staging queue -->
@@ -1667,27 +2612,58 @@ const sectionTitle = computed(() => ({
             </div>
 
             <div v-for="item in stagedFiles" :key="item.id" class="staged-item">
-              <!-- Thumbnail: shows watermark preview if available, else original -->
+              <!-- Thumbnail: prefer the watermarked thumbnail preview when available
+                   (matches what visitors see). Otherwise show the live source media. -->
               <div class="staged-thumb-wrap">
-                <img :src="item.wmPreviewUrl || item.previewUrl" :alt="item.file.name" class="staged-thumb" />
-                <span v-if="item.wmPreviewUrl" class="wm-applied-badge">WM</span>
+                <img v-if="item.wmPreviewUrl" :src="item.wmPreviewUrl" :alt="item.file.name" class="staged-thumb" />
+                <video v-else-if="item.mediaType === 'video'" :src="item.previewUrl" class="staged-thumb" autoplay loop muted playsinline />
+                <img v-else :src="item.previewUrl" :alt="item.file.name" class="staged-thumb" />
+
+                <span v-if="item.wmPreviewUrl && item.mediaType === 'image'" class="wm-applied-badge">WM</span>
+                <span v-else-if="item.mediaType === 'gif'" class="wm-applied-badge gif-badge">GIF</span>
+                <span v-else-if="item.mediaType === 'video'" class="wm-applied-badge vid-badge">MP4</span>
               </div>
               <div class="staged-info">
                 <span class="staged-filename">{{ item.file.name }}</span>
 
-                <!-- Watermark status + customize toggle -->
+                <!-- Watermark controls — shown for all media types -->
+                <!-- For GIF/video the watermark is applied to the thumbnail/poster -->
                 <div class="wm-controls">
                   <div class="wm-status-row">
-                    <span v-if="item.wmRendering" class="wm-status-label rendering">⏳ Applying watermark…</span>
-                    <span v-else-if="item.wmPreviewUrl" class="wm-status-label applied">✓ Watermark applied</span>
-                    <span v-else-if="wmLoadError" class="wm-status-label error">⚠ WM load failed</span>
-                    <span v-else class="wm-status-label pending">⏳ Waiting for watermark SVG…</span>
+                    <span v-if="item.status === 'watermarking' && (item.mediaType === 'video' || item.mediaType === 'gif') && ffmpegLoading" class="wm-status-label rendering">
+                      ⬇ Downloading encoder (~25MB, one-time)…
+                    </span>
+                    <span v-else-if="item.status === 'watermarking' && (item.mediaType === 'video' || item.mediaType === 'gif')" class="wm-status-label rendering">
+                      🔄 Burning watermark into {{ item.mediaType === 'video' ? 'MP4' : 'GIF' }}… {{ item.ffProgress }}%
+                    </span>
+                    <span v-else-if="item.wmRendering" class="wm-status-label rendering">
+                      ⏳ Applying watermark preview…
+                    </span>
+                    <span v-else-if="item.wmPreviewUrl && item.wmWarning" class="wm-status-label warning" :title="item.wmWarning">
+                      ⚠ Preview frame fallback — burn-in runs on publish
+                    </span>
+                    <span v-else-if="item.wmPreviewUrl" class="wm-status-label applied">✓ Watermark applied{{ item.mediaType !== 'image' ? ' (preview — full burn-in on publish)' : '' }}</span>
+                    <span v-else-if="wmLoadError" class="wm-status-label error" :title="wmLoadError">⚠ WM SVG load failed</span>
+                    <span v-else-if="item.wmError" class="wm-status-label error" :title="item.wmError">⚠ Preview failed: {{ item.wmError }}</span>
+                    <span v-else-if="!wmImg" class="wm-status-label pending">⏳ Loading watermark SVG…</span>
+                    <span v-else class="wm-status-label pending">⏳ Preparing preview…</span>
+
+                    <button
+                      v-if="item.wmError && !item.wmRendering && wmImg"
+                      class="wm-preview-btn"
+                      @click="previewWatermarkForItem(item)"
+                    >↻ Retry</button>
                     <button
                       v-if="(item.status === 'pending' || item.status === 'error') && !item.wmRendering"
                       class="wm-toggle-btn"
                       :class="{ active: item.wmOpen }"
                       @click="item.wmOpen = !item.wmOpen"
                     >{{ item.wmOpen ? '▲ Hide' : '▼ Customize' }}</button>
+                  </div>
+
+                  <!-- Publish-time progress bar (ffmpeg burn-in) -->
+                  <div v-if="item.status === 'watermarking' && (item.mediaType === 'video' || item.mediaType === 'gif')" class="transcode-progress">
+                    <div class="transcode-progress-bar" :style="{ width: item.ffProgress + '%' }"></div>
                   </div>
 
                   <div v-if="item.wmOpen" class="wm-panel">
@@ -1712,10 +2688,10 @@ const sectionTitle = computed(() => ({
                       <span class="wm-val">{{ item.wmSettings.offsetY }}%</span>
                     </div>
                     <div class="wm-actions">
-                      <button class="wm-preview-btn" :disabled="item.wmRendering || !wmImg" @click="previewWatermark(item)">
+                      <button class="wm-preview-btn" :disabled="item.wmRendering || !wmImg" @click="previewWatermarkForItem(item)">
                         {{ item.wmRendering ? 'Rendering…' : 'Re-apply' }}
                       </button>
-                      <button v-if="item.wmPreviewUrl" class="wm-reset-btn" @click="() => { item.wmSettings = { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 }; previewWatermark(item); }">Reset defaults</button>
+                      <button v-if="item.wmPreviewUrl" class="wm-reset-btn" @click="() => { item.wmSettings = { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 }; previewWatermarkForItem(item); }">Reset defaults</button>
                     </div>
                   </div>
                 </div>
@@ -1788,7 +2764,9 @@ const sectionTitle = computed(() => ({
             <div v-if="artViewMode === 'grid'" class="art-grid-admin">
               <div v-for="art in filteredArtList" :key="art.id" class="art-grid-card">
                 <div class="art-grid-img-wrap" @click="startEdit(art)">
-                  <img :src="art.url" :alt="art.caption" />
+                  <img :src="art.thumbnail_url || art.url" :alt="art.caption" />
+                  <span v-if="art.media_type === 'video'" class="media-type-badge vid-badge">MP4</span>
+                  <span v-else-if="art.media_type === 'gif'" class="media-type-badge gif-badge">GIF</span>
                   <div class="art-grid-overlay">
                     <span class="grid-overlay-title">{{ art.caption || '(no title)' }}</span>
                     <span v-if="art.display_caption" class="grid-overlay-caption">{{ art.display_caption }}</span>
@@ -1806,7 +2784,11 @@ const sectionTitle = computed(() => ({
             <!-- List view -->
             <div v-else class="art-list">
               <div v-for="art in filteredArtList" :key="art.id" class="list-item art-list-item">
-                <img :src="art.url" :alt="art.caption" class="thumb" />
+                <div class="thumb-wrap">
+                  <img :src="art.thumbnail_url || art.url" :alt="art.caption" class="thumb" />
+                  <span v-if="art.media_type === 'video'" class="media-type-badge vid-badge">MP4</span>
+                  <span v-else-if="art.media_type === 'gif'" class="media-type-badge gif-badge">GIF</span>
+                </div>
                 <div class="list-item-info">
                   <!-- View mode -->
                   <template v-if="editingId !== art.id">
@@ -2738,6 +3720,73 @@ const sectionTitle = computed(() => ({
           </div>
         </section>
 
+        <!-- Thumbnails -->
+        <section class="settings-section">
+          <h3 class="settings-section-title">Thumbnail Quality</h3>
+          <div class="settings-group">
+            <div class="thumb-regen-body">
+
+              <!-- Quality slider -->
+              <div class="thumb-quality-row">
+                <label class="thumb-quality-label">
+                  Quality: <strong>{{ thumbQuality }}%</strong>
+                </label>
+                <input
+                  type="range" min="40" max="95" step="1"
+                  v-model.number="thumbQuality"
+                  class="thumb-slider"
+                  @input="updateThumbPreview"
+                />
+              </div>
+
+              <!-- Before / After preview -->
+              <div class="thumb-preview-row">
+                <div class="thumb-preview-box">
+                  <div class="thumb-preview-label">Reference (full size)</div>
+                  <img
+                    :src="THUMB_REF_URL"
+                    class="thumb-preview-img"
+                    ref="thumbRefImg"
+                    @load="updateThumbPreview"
+                    alt="Dixie portrait reference"
+                  />
+                  <div class="thumb-preview-size">{{ thumbRefSize }}</div>
+                </div>
+                <div class="thumb-preview-box">
+                  <div class="thumb-preview-label">Thumbnail at {{ thumbQuality }}%</div>
+                  <canvas ref="thumbCanvas" class="thumb-preview-img"></canvas>
+                  <div class="thumb-preview-size" :class="thumbOutSize < 50 ? 'size-good' : 'size-warn'">
+                    {{ thumbOutSize }} KB
+                  </div>
+                </div>
+              </div>
+
+              <!-- Progress / status -->
+              <div v-if="thumbRegenState.running" class="thumb-progress">
+                <div class="thumb-progress-bar">
+                  <div class="thumb-progress-fill" :style="{ width: thumbRegenState.pct + '%' }"></div>
+                </div>
+                <div class="thumb-progress-text">
+                  {{ thumbRegenState.done }} / {{ thumbRegenState.total }} — {{ thumbRegenState.current }}
+                </div>
+              </div>
+              <div v-else-if="thumbRegenState.done > 0 && !thumbRegenState.running" class="thumb-done">
+                ✅ {{ thumbRegenState.done }} thumbnails regenerated at {{ thumbQuality }}% quality.
+              </div>
+              <div v-if="thumbRegenState.error" class="thumb-error">{{ thumbRegenState.error }}</div>
+
+              <!-- Action button -->
+              <button
+                class="thumb-regen-btn"
+                :disabled="thumbRegenState.running"
+                @click="regenAllThumbnails"
+              >
+                {{ thumbRegenState.running ? 'Regenerating…' : `Regenerate All Thumbnails (${artList.length})` }}
+              </button>
+            </div>
+          </div>
+        </section>
+
         <!-- Discord -->
         <section class="settings-section">
           <h3 class="settings-section-title">Discord</h3>
@@ -3047,6 +4096,283 @@ const sectionTitle = computed(() => ({
 }
 
 .admin-content { padding: 2rem; }
+
+/* Mobile shell — hidden on desktop/tablet-wide */
+.admin-mobile-topbar,
+.admin-mobile-bottomnav {
+  display: none;
+}
+
+.admin-mobile-topbar {
+  flex-direction: column;
+  flex-shrink: 0;
+  background: var(--bg-panel);
+  border-bottom: 1px solid rgba(94, 64, 156, 0.35);
+  backdrop-filter: blur(12px);
+  z-index: 90;
+}
+
+.mobile-topbar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1rem;
+  min-height: 44px;
+}
+
+.mobile-topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.mobile-brand-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.mobile-section-title {
+  flex: 1;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--accent-light);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.mobile-passcode-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(94, 64, 156, 0.35);
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.mobile-passcode-toggle.open,
+.mobile-passcode-toggle:hover {
+  color: var(--accent-light);
+  border-color: rgba(94, 64, 156, 0.55);
+  background: rgba(94, 64, 156, 0.15);
+}
+
+.mobile-passcode-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 1rem 0.75rem;
+}
+
+.mobile-passcode-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-mobile-bottomnav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: space-around;
+  background: var(--bg-panel);
+  border-top: 1px solid rgba(94, 64, 156, 0.4);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.35);
+}
+
+.mobile-nav-btn {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 56px;
+  padding: 0.35rem 0.2rem;
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.mobile-nav-btn.active {
+  color: var(--accent-light);
+  background: rgba(94, 64, 156, 0.18);
+  box-shadow: inset 0 2px 0 var(--accent-light);
+}
+
+.mobile-nav-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.mobile-nav-label {
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-nav-badge {
+  position: absolute;
+  top: 4px;
+  right: calc(50% - 22px);
+  font-size: 0.6rem;
+  font-weight: 700;
+  padding: 0.05rem 0.35rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #aaa;
+  min-width: 16px;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.mobile-nav-badge.urgent {
+  background: rgba(212, 115, 23, 0.35);
+  color: #f0a040;
+}
+
+.admin-mobile-more-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: mobile-more-fade 0.2s ease;
+}
+
+@keyframes mobile-more-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.admin-mobile-more-sheet {
+  width: 100%;
+  max-width: 480px;
+  max-height: min(70dvh, 520px);
+  overflow-y: auto;
+  background: var(--bg-panel);
+  border: 1px solid rgba(94, 64, 156, 0.45);
+  border-radius: 16px 16px 0 0;
+  padding: 0 0 calc(1rem + env(safe-area-inset-bottom, 0));
+  animation: mobile-more-slide 0.25s ease;
+  transition: transform 0.2s ease;
+  will-change: transform;
+}
+
+@keyframes mobile-more-slide {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+.mobile-more-drag-zone {
+  touch-action: none;
+  cursor: grab;
+  flex-shrink: 0;
+}
+
+.mobile-more-handle {
+  width: 40px;
+  height: 5px;
+  margin: 0.5rem auto 0.5rem;
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 3px;
+}
+
+.mobile-more-heading {
+  margin: 0 1rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.mobile-more-item {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.75rem 1.25rem;
+  background: none;
+  border: none;
+  border-bottom: 1px solid rgba(94, 64, 156, 0.15);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 1rem;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s;
+}
+
+.mobile-more-item:last-child {
+  border-bottom: none;
+}
+
+.mobile-more-item:hover {
+  background: rgba(94, 64, 156, 0.12);
+}
+
+.mobile-more-item.active {
+  background: rgba(94, 64, 156, 0.22);
+  color: var(--accent-light);
+}
+
+.mobile-more-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.mobile-more-item.active .mobile-more-icon {
+  opacity: 1;
+}
+
+.mobile-more-label {
+  flex: 1;
+}
+
+.mobile-more-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #aaa;
+}
+
+.mobile-more-badge.muted {
+  color: #666;
+}
 
 .admin-form { display: flex; flex-direction: column; gap: 1.2rem; margin-bottom: 2.5rem; }
 .admin-form h3 { margin: 0; color: rgba(255,255,255,0.9); }
@@ -3530,6 +4856,22 @@ const sectionTitle = computed(() => ({
   font-size: 0.6rem; font-weight: bold; padding: 1px 4px;
   border-radius: 3px; letter-spacing: 0.05em;
 }
+.gif-badge { background: rgba(40,160,80,0.9); }
+.vid-badge { background: rgba(220,80,40,0.9); }
+
+/* Media type badge for existing artworks (grid + list) */
+.thumb-wrap { position: relative; flex-shrink: 0; width: 70px; height: 70px; }
+.media-type-badge {
+  position: absolute; top: 4px; left: 4px;
+  background: rgba(220,80,40,0.9); color: #fff;
+  font-size: 0.6rem; font-weight: bold;
+  padding: 2px 5px; border-radius: 3px;
+  letter-spacing: 0.05em;
+  pointer-events: none;
+  z-index: 2;
+}
+.media-type-badge.gif-badge { background: rgba(40,160,80,0.9); }
+.art-grid-img-wrap { position: relative; }
 
 /* Watermark controls panel */
 .wm-controls { display: flex; flex-direction: column; gap: 0.4rem; }
@@ -3549,6 +4891,35 @@ const sectionTitle = computed(() => ({
 .wm-status-label.rendering { background: rgba(100,100,180,0.15); color: #aaaaff; border: 1px solid rgba(100,100,180,0.3); }
 .wm-status-label.error    { background: rgba(180,40,40,0.15); color: #ff8888; border: 1px solid rgba(180,40,40,0.3); }
 .wm-status-label.pending  { background: rgba(120,100,30,0.15); color: #ccbb66; border: 1px solid rgba(120,100,30,0.3); }
+.wm-status-label.warning  { background: rgba(220,140,30,0.15); color: #ffbb55; border: 1px solid rgba(220,140,30,0.35); cursor: help; }
+
+.transcode-btn {
+  background: rgba(220,140,30,0.2);
+  color: #ffbb55;
+  border: 1px solid rgba(220,140,30,0.5);
+  border-radius: 4px;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  font-weight: bold;
+  transition: background 0.15s;
+}
+.transcode-btn:hover { background: rgba(220,140,30,0.35); }
+.transcode-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.transcode-progress {
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 0.3rem;
+}
+.transcode-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #6655cc, #aaaaff);
+  transition: width 0.3s ease-out;
+}
 
 .wm-toggle-btn {
   align-self: flex-start;
@@ -4272,47 +5643,459 @@ const sectionTitle = computed(() => ({
   .nav-item.active::before { display: none; }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .admin-shell {
     flex-direction: column;
   }
-  .admin-sidebar {
-    width: 100%;
-    height: auto;
-    position: static;
-    flex-direction: row;
-    flex-wrap: wrap;
-    border-right: none;
-    border-bottom: 1px solid rgba(94,64,156,0.35);
-  }
-  .sidebar-brand,
-  .sidebar-passcode { display: none; }
-  .sidebar-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    padding: 0.5rem;
-    gap: 0.25rem;
-  }
-  .nav-item {
-    padding: 0.4rem 0.7rem;
-    font-size: 0.8rem;
-    flex: none;
-  }
-  .nav-item.active::before { display: none; }
-  .admin-topbar { padding: 1rem 1rem 0; }
-  .admin-content { padding: 1rem; }
 
-  .list-item { flex-wrap: wrap; }
+  .admin-sidebar {
+    display: none;
+  }
+
+  .admin-mobile-topbar {
+    display: flex;
+    position: sticky;
+    top: 0;
+  }
+
+  .admin-mobile-bottomnav {
+    display: flex;
+  }
+
+  .admin-topbar {
+    display: none;
+  }
+
+  .admin-main {
+    padding-bottom: calc(52px + env(safe-area-inset-bottom, 0));
+  }
+
+  .admin-content {
+    padding: 0.65rem;
+  }
+
+  /* Compact mobile chrome */
+  .mobile-topbar-row {
+    padding: 0.4rem 0.75rem;
+    min-height: 40px;
+    gap: 0.35rem;
+  }
+
+  .mobile-brand-label {
+    font-size: 0.72rem;
+  }
+
+  .mobile-section-title {
+    font-size: 0.82rem;
+  }
+
+  .mobile-passcode-toggle {
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 6px;
+  }
+
+  .mobile-passcode-row {
+    padding: 0 0.75rem 0.45rem;
+    gap: 0.35rem;
+  }
+
+  .mobile-passcode-input {
+    font-size: 0.85rem;
+    padding: 0.45rem 0.55rem;
+  }
+
+  .mobile-nav-btn {
+    min-height: 48px;
+    padding: 0.2rem 0.12rem;
+    gap: 0.1rem;
+  }
+
+  .mobile-nav-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .mobile-nav-label {
+    font-size: 0.5rem;
+  }
+
+  .mobile-nav-badge {
+    font-size: 0.52rem;
+    padding: 0.02rem 0.28rem;
+    top: 2px;
+    right: calc(50% - 18px);
+    min-width: 14px;
+  }
+
+  .mobile-more-sheet,
+  .admin-mobile-more-sheet {
+    border-radius: 12px 12px 0 0;
+  }
+
+  .mobile-more-handle {
+    width: 36px;
+    height: 4px;
+    margin: 0.4rem auto 0.35rem;
+  }
+
+  .mobile-more-heading {
+    margin: 0 0.75rem 0.35rem;
+    font-size: 0.68rem;
+  }
+
+  .mobile-more-item {
+    min-height: 44px;
+    padding: 0.5rem 0.85rem;
+    gap: 0.65rem;
+    font-size: 0.88rem;
+  }
+
+  .mobile-more-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .mobile-more-badge {
+    font-size: 0.68rem;
+    padding: 0.1rem 0.4rem;
+  }
+
+  /* Compact content */
+  .list-section {
+    padding-top: 1.25rem;
+  }
+
+  .list-section h3,
+  .upload-section h3,
+  .admin-form h3 {
+    font-size: 0.9rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .list-item {
+    flex-wrap: wrap;
+    padding: 0.5rem 0.65rem;
+    margin-bottom: 0.45rem;
+    gap: 0.55rem;
+    border-radius: 6px;
+  }
+
+  .list-item-title {
+    font-size: 0.82rem;
+  }
+
+  .list-item-meta {
+    font-size: 0.68rem;
+  }
+
+  .thumb,
+  .thumb-wrap {
+    width: 56px;
+    height: 56px;
+  }
+
+  .delete-btn,
+  .dl-btn,
+  .replace-btn,
+  .dl-all-btn {
+    font-size: 0.75rem;
+    padding: 0.3rem 0.55rem;
+  }
+
+  .admin-form {
+    gap: 0.85rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .form-group {
+    gap: 0.3rem;
+  }
+
+  .form-group label {
+    font-size: 0.78rem;
+  }
+
+  .form-group input[type="text"],
+  .form-group textarea {
+    padding: 0.5rem 0.55rem;
+    font-size: 0.85rem;
+    border-radius: 5px;
+  }
+
+  .form-group input[type="file"] {
+    padding: 0.55rem;
+    font-size: 0.82rem;
+  }
+
+  .staging-area {
+    margin-top: 0.65rem;
+    border-radius: 6px;
+  }
+
+  .staging-header {
+    padding: 0.5rem 0.65rem;
+  }
+
+  .staging-count {
+    font-size: 0.78rem;
+  }
+
+  .staged-item {
+    padding: 0.5rem 0.65rem;
+    gap: 0.55rem;
+  }
+
+  .staged-thumb {
+    width: 64px;
+    height: 64px;
+  }
+
+  .staged-filename {
+    font-size: 0.72rem;
+  }
+
+  .commissions-list {
+    gap: 0.4rem;
+  }
+
+  .commission-card {
+    border-radius: 6px;
+  }
+
+  .commission-header {
+    padding: 0.5rem 0.65rem;
+  }
+
+  .commission-name {
+    font-size: 0.82rem;
+  }
+
+  .commission-type-label {
+    font-size: 0.72rem;
+  }
+
+  .commission-date {
+    font-size: 0.68rem;
+  }
+
+  .commission-badge {
+    font-size: 0.62rem;
+    padding: 0.12rem 0.4rem;
+  }
+
+  .commission-id {
+    font-size: 0.62rem;
+  }
+
+  .commission-details {
+    padding: 0.65rem;
+  }
+
+  .detail-label {
+    font-size: 0.72rem;
+  }
+
+  .detail-value {
+    font-size: 0.8rem;
+  }
+
+  .price-input {
+    font-size: 0.8rem;
+    padding: 0.2rem 0.4rem;
+    width: 100px;
+  }
+
+  .copy-btn,
+  .reply-btn,
+  .send-artwork-btn,
+  .preview-email-btn {
+    font-size: 0.68rem;
+    padding: 0.18rem 0.45rem;
+  }
+
+  .save-btn {
+    font-size: 0.82rem;
+    padding: 0.45rem 0.85rem;
+  }
+
+  .reviews-list {
+    padding: 0.65rem;
+    gap: 0.55rem;
+  }
+
+  .review-admin-card {
+    padding: 0.6rem 0.75rem;
+    gap: 0.4rem;
+    border-radius: 6px;
+  }
+
+  .review-admin-stars {
+    font-size: 0.85rem;
+  }
+
+  .review-admin-nickname {
+    font-size: 0.82rem;
+  }
+
+  .review-admin-commission,
+  .review-admin-date,
+  .review-admin-ratings {
+    font-size: 0.68rem;
+  }
+
+  .review-status-badge {
+    font-size: 0.62rem;
+    padding: 0.12rem 0.4rem;
+  }
+
+  .approve-btn,
+  .deny-btn {
+    font-size: 0.72rem;
+    padding: 0.22rem 0.5rem;
+  }
+
+  .review-admin-text {
+    font-size: 0.8rem;
+  }
+
+  .review-admin-private {
+    padding: 0.45rem 0.6rem;
+  }
+
+  .private-label {
+    font-size: 0.68rem;
+  }
+
+  .review-admin-private p {
+    font-size: 0.78rem;
+  }
+
   .item-btns { flex-direction: row; width: 100%; justify-content: flex-end; }
   .staged-item { flex-wrap: wrap; }
   .staged-status { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; }
   .staging-header { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
   .submit-btn { align-self: stretch; text-align: center; }
-  .commissions-toolbar { flex-direction: column; align-items: flex-start; }
-  .commission-quick-actions { flex-wrap: wrap; }
-  .art-grid-admin { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+  .commissions-toolbar { flex-direction: column; align-items: stretch; gap: 0.75rem; }
+  .commissions-toolbar input[type="search"],
+  .commissions-toolbar .search-input { width: 100%; max-width: none; }
+  .art-grid-admin { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .list-toolbar { flex-direction: column; align-items: stretch; }
   .view-toggle { align-self: flex-end; }
+
+  /* Commission cards */
+  .commission-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .commission-summary {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+  }
+
+  .commission-header-right {
+    width: 100%;
+  }
+
+  .commission-quick-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x mandatory;
+    gap: 0.4rem;
+    padding-bottom: 0.25rem;
+    width: 100%;
+  }
+
+  .commission-quick-actions .qa-btn,
+  .commission-quick-actions .qa-confirm-label {
+    scroll-snap-align: start;
+    flex-shrink: 0;
+  }
+
+  .qa-btn {
+    padding: 0.3rem 0.55rem;
+    font-size: 0.68rem;
+  }
+
+  .qa-confirm-label {
+    font-size: 0.68rem;
+  }
+
+  .expand-arrow {
+    font-size: 0.85rem;
+  }
+
+  .detail-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+
+  .detail-label {
+    min-width: unset;
+  }
+
+  .email-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .email-actions .copy-btn,
+  .email-actions .reply-btn,
+  .email-actions .send-artwork-btn,
+  .email-actions .preview-email-btn {
+    flex: 1 1 auto;
+    min-width: calc(50% - 0.25rem);
+    text-align: center;
+  }
+
+  .pipeline-timeline {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    padding-bottom: 0.35rem;
+  }
+
+  .pipeline-node {
+    scroll-snap-align: start;
+  }
+
+  .commission-controls-footer .save-btn {
+    width: 100%;
+  }
+
+  /* Modals — bottom sheet */
+  .email-preview-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .email-preview-modal,
+  .artwork-send-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100dvh;
+    border-radius: 12px 12px 0 0;
+    margin: 0;
+  }
+
+  .email-preview-modal {
+    height: 100dvh;
+  }
+
+  .email-preview-frame {
+    min-height: 50dvh;
+    flex: 1;
+  }
+
+  .artwork-send-modal {
+    border-radius: 12px 12px 0 0;
+  }
 }
 
 /* ─── Reviews tab ────────────────────────────────────────── */
@@ -4645,6 +6428,106 @@ const sectionTitle = computed(() => ({
   border-color: rgba(239,68,68,0.4);
   color: #fca5a5;
 }
+
+/* ── Thumbnail Regeneration ─────────────────────────────────────────── */
+.thumb-regen-body {
+  padding: 0.5rem 0;
+}
+.thumb-quality-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.thumb-quality-label {
+  white-space: nowrap;
+  font-size: 0.9rem;
+  color: #ccc;
+  min-width: 110px;
+}
+.thumb-slider {
+  flex: 1;
+  accent-color: var(--accent-light, #aaaaff);
+  cursor: pointer;
+}
+.thumb-preview-row {
+  display: flex;
+  gap: 1.5rem;
+  margin-bottom: 1.2rem;
+  flex-wrap: wrap;
+}
+.thumb-preview-box {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.thumb-preview-label {
+  font-size: 0.78rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.thumb-preview-img {
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: #111;
+  display: block;
+}
+.thumb-preview-size {
+  font-size: 0.82rem;
+  color: #aaa;
+  font-variant-numeric: tabular-nums;
+}
+.thumb-preview-size.size-good { color: #5ddd5d; }
+.thumb-preview-size.size-warn { color: #ffbb44; }
+.thumb-progress {
+  margin-bottom: 0.8rem;
+}
+.thumb-progress-bar {
+  height: 6px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 0.4rem;
+}
+.thumb-progress-fill {
+  height: 100%;
+  background: var(--accent-light, #aaaaff);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.thumb-progress-text {
+  font-size: 0.8rem;
+  color: #888;
+}
+.thumb-done {
+  font-size: 0.85rem;
+  color: #5ddd5d;
+  margin-bottom: 0.8rem;
+}
+.thumb-error {
+  font-size: 0.82rem;
+  color: #ff8888;
+  margin-bottom: 0.8rem;
+}
+.thumb-regen-btn {
+  background: var(--accent-base, #5e409c);
+  color: #fff;
+  border: none;
+  border-radius: 7px;
+  padding: 0.6rem 1.2rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.thumb-regen-btn:hover:not(:disabled) { opacity: 0.85; }
+.thumb-regen-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Sidebar bottom slot */
 .sidebar-bottom {

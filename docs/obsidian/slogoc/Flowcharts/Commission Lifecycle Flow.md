@@ -18,8 +18,10 @@ flowchart TD
     F --> G[Send emails via Resend]
     G --> G1[📧 Receipt → client\ncommission #ID + summary]
     G --> G2[📧 Notification → owner\nwith pending count + all details]
-
-    F --> H[Commission is now PENDING]
+    G --> G3{DISCORD_WEBHOOK_URL\nconfigured?}
+    G3 -->|Yes| G4[Discord embed\nnew commission]
+    G3 -->|No| H
+    G4 --> H[Commission is now PENDING]
 
     subgraph ADMIN["Admin Dashboard — Pipeline Management"]
         H --> I[Admin reviews\nin AdminDashboard.vue]
@@ -136,21 +138,19 @@ flowchart TD
 
 ---
 
-## Commission Form Fields
+## Commission form fields (high level)
 
-| Field | Required | Notes |
-|---|---|---|
-| `name` | ✅ | Nickname/username |
-| `name_platform` | ✅ | Instagram, Twitter/X, Discord, etc. |
-| `email` | ✅ | Contact for status updates |
-| `commission_type` | ✅ | headshot / halfbody / fullbody / reference_sheet / other |
-| `description` | ✅ | Character/scene description |
-| `reference_urls` | ❌ | Links to references |
-| `budget` | ❌ | Client's budget |
-| `gallery_agreed` | ✅ | yes/no permission to post in gallery |
-| `website` | 🍯 | Honeypot — must be empty |
+| Area | Examples | Persisted in D1? |
+|------|----------|------------------|
+| Identity | `name`, `name_platform`, `email` | Yes (`Commissions` columns) |
+| Slot | `commission_style`, `commission_size`, `commission_background` | Style yes; size/bg folded into `commission_type` / quote (see [[Database Schema]]) |
+| Brief | `description` | Yes |
+| References | multipart `ref_image_*` | Yes (`reference_urls` JSON after R2 upload) |
+| Coupon | `coupon_code` | Yes (`coupon_code`, `discount_applied`, redemption row) |
+| Consent | `gallery_agreed` | Yes |
+| Bot trap | honeypot `website` | Must be empty to accept |
 
-## Related Notes
+## Related notes
 
 - [[Review Token Flow]] — Detailed review submission diagram
 - [[Admin Auth Flow]] — How admin passcode works

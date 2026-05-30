@@ -56,6 +56,23 @@ flowchart LR
     A8 --> KV
 ```
 
+### More endpoints (same storage model)
+
+The diagram above is simplified. Also in the repo:
+
+| Endpoint | Auth | Storage |
+|----------|------|---------|
+| `GET` / `POST` / `PATCH` / `DELETE` `/api/blog` | mixed | D1 |
+| `GET` / `POST` / `PATCH` / `DELETE` `/api/donations` | mixed | D1 |
+| `POST` `/api/kofi-webhook` | Ko-fi signature | D1 |
+| `GET` / `POST` / `PATCH` / `DELETE` `/api/coupons` | admin | D1 |
+| `POST` `/api/coupons/validate` | public | D1 + KV |
+| `POST` `/api/commissions/send-artwork` | admin | R2 + Resend |
+| `POST` `/api/admin/thumbnails` | admin | R2 + D1 |
+| `POST` `/api/discord-ping` | admin | KV + Discord |
+
+See [[Architecture]] for the full route table.
+
 ---
 
 ## Request / Response Detail
@@ -78,9 +95,10 @@ flowchart TD
     end
 
     subgraph POST_COMMISSION["POST /api/commissions"]
-        PC1[Validate fields\nhoneypot check] --> PC2[INSERT INTO Commissions\nstatus = pending]
+        PC1[Validate fields\nhoneypot + KV rate limit] --> PC2[INSERT INTO Commissions\nstatus = pending]
         PC2 --> PC3[Send receipt + owner\nnotification emails]
-        PC3 --> PC4[Return 201 + new row]
+        PC3 --> PC3b[Optional Discord embed\nif DISCORD_WEBHOOK_URL set]
+        PC3b --> PC4[Return JSON success + id]
     end
 ```
 
@@ -163,6 +181,7 @@ erDiagram
         int id PK
         text title
         text content
+        int pinned
         timestamp created_at
     }
 

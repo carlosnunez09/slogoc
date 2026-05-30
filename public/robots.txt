@@ -1,6 +1,8 @@
 User-agent: *
 Allow: /
 
+Sitemap: https://slogoc.com/sitemap.xml
+
 # Block AI and image scrapers
 User-agent: AI2Bot
 Disallow: /

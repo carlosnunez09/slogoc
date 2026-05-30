@@ -1,8 +1,28 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/coupons — admin CRUD for discount codes.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Schema (Coupons table):
+//   code               — uppercase A-Z 0-9 _ -, unique
+//   discount_type      — 'percentage' | 'amount' | 'free'
+//   discount_value     — number (% for percentage, $ for amount, null for free)
+//   max_uses           — null = unlimited
+//   uses_count         — bumped on each successful redemption (commissions.js)
+//   expires_at         — ISO date (inclusive — valid through that whole day)
+//   locked_style/size/background — optional constraints on what the coupon applies to
+//
+// The PUBLIC validation endpoint lives in coupons/validate.js — this file
+// is admin-only.
+
 import { checkAdminPasscode } from './auth';
 
 /**
  * GET /api/coupons — Admin only
  * List all coupons with redemption counts.
+ *
+ * LEFT JOIN + COUNT() pulls each coupon's actual redemption count from
+ * CouponRedemptions in one query. Note: redemption_count may differ from
+ * uses_count if redemptions were ever deleted manually.
  */
 export async function onRequestGet({ request, env }) {
     try {
@@ -34,6 +54,15 @@ export async function onRequestGet({ request, env }) {
  * POST /api/coupons — Admin only
  * Create a new coupon.
  * Body: { code, discount_type, discount_value, max_uses, expires_at, notes }
+ *
+ * Validation:
+ *   - Code is sanitized to /A-Z0-9_-/ and uppercased — so "freeart!!" becomes "FREEART".
+ *   - Length 2-32, otherwise rejected.
+ *   - For percentage type, value must be 1-100.
+ *   - For amount type, value must be > 0.
+ *   - locked_style/size/background only accepted if they match the known whitelist.
+ *
+ * UNIQUE constraint on `code` is caught at the catch level → 409 Conflict.
  */
 export async function onRequestPost({ request, env }) {
     try {
@@ -126,6 +155,9 @@ export async function onRequestPost({ request, env }) {
  * PATCH /api/coupons?id=<id> — Admin only
  * Update a coupon's active state or notes.
  * Body: { active?, notes? }
+ *
+ * Dynamic update — any subset of fields can be sent. Builds a SQL SET clause
+ * from whatever's present in the body. Same pattern as commissions PATCH.
  */
 export async function onRequestPatch({ request, env }) {
     try {
@@ -231,6 +263,10 @@ export async function onRequestPatch({ request, env }) {
 /**
  * DELETE /api/coupons?id=<id> — Admin only
  * Permanently delete a coupon and its redemption history.
+ *
+ * The schema's ON DELETE CASCADE on CouponRedemptions removes redemption
+ * rows automatically. Linked Commissions keep their `coupon_code` string —
+ * just the FK is nulled. So no historical records are lost.
  */
 export async function onRequestDelete({ request, env }) {
     try {

@@ -1,5 +1,20 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/discord-ping — admin Discord webhook utilities.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Two purposes:
+//   1. "admin_visit" — silently notify Discord when the admin panel is opened.
+//      Rate-limited to 1 per IP per 48 hours so casual revisits don't spam.
+//      Useful for the artist as a "someone else is poking at /admin" canary.
+//   2. "test" — fired from the Settings tab's "test webhook" button to
+//      verify the DISCORD_WEBHOOK_URL secret is correctly configured.
+//
+// Both modes require the admin passcode — even the admin_visit ping, which
+// means a random visitor opening /admin won't trigger Discord noise.
+
 import { checkAdminPasscode } from './auth.js';
 
+// Tiny helper for JSON responses with status codes.
 const json = (data, status = 200) =>
     new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 

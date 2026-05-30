@@ -1,3 +1,16 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/coupons/validate — PUBLIC coupon checker for the commission form.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Called when the user types a coupon code and clicks "Apply" on the
+// commission request form. This endpoint ONLY validates — it does not
+// redeem the coupon. Redemption happens server-side when the commission
+// is actually submitted (see commissions.js POST handler).
+//
+// Returns expiry / usage-limit info in the response so the frontend can
+// show "expired" / "out of uses" feedback. Locked style/size/background
+// are returned too so the frontend can disable those dropdowns.
+
 /**
  * POST /api/coupons/validate — Public (rate-limited)
  * Validates a coupon code without redeeming it.
@@ -10,6 +23,9 @@ export async function onRequestPost({ request, env }) {
         const ip = request.headers.get('cf-connecting-ip') || 'unknown-ip';
 
         // Rate limit: 15 validation attempts per IP per minute
+        // Higher than the admin rate-limit because legitimate users may
+        // mistype a code a few times. Low enough that brute-forcing a
+        // coupon code space is impractical.
         const rlKey = `coupon_validate:${ip}`;
         let attempts = await env.RATE_LIMITS.get(rlKey);
         attempts = attempts ? parseInt(attempts, 10) : 0;

@@ -1,9 +1,27 @@
-import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/art — public list (GET) + admin delete/replace (DELETE/PATCH).
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// GET   → returns every artwork from D1 + their R2 image URLs.
+// DELETE → removes one artwork (DB row + R2 objects).
+// PATCH → either updates metadata (caption/tags) or replaces the image entirely.
+//
+// All admin operations gated by `x-admin-passcode` + KV rate limit.
 
+import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
+/// SUGGESTION: this file uses the low-level rate-limit primitives. Migrate to
+/// the higher-level `checkAdminPasscode` (also in ./auth) to collapse the
+/// repeated ~15-line auth block at the top of each handler.
+
+// URL-encode each path segment but not the slashes between them.
+// Needed because R2 keys can contain spaces or special chars that break the
+// browser's URL parser if shoved raw into an <img src>.
 function encodeR2Key(key) {
     return key.split('/').map(seg => encodeURIComponent(seg)).join('/');
 }
 
+// Legacy migration: old artworks were stored under /assets/watermarked/ before
+// the R2 move. Strip that prefix so the URL points at the bucket root.
 function normaliseKey(key) {
     if (key?.startsWith('/assets/watermarked/')) {
         return key.replace('/assets/watermarked/', '');
@@ -11,6 +29,10 @@ function normaliseKey(key) {
     return key;
 }
 
+// Public: list every artwork. No auth.
+// Returns each row enriched with absolute URLs for the watermarked image,
+// thumbnail, and (if present) original — so the frontend doesn't need to
+// know about /api/image/ key formatting.
 export async function onRequestGet(context) {
     const { env } = context;
 
@@ -19,14 +41,20 @@ export async function onRequestGet(context) {
 
         const artworks = results.map(art => {
             const r2Key = normaliseKey(art.filename);
-            const original_url = art.original_filename
+            const original_url   = art.original_filename
                 ? `/api/image/${encodeR2Key(art.original_filename)}`
+                : null;
+            const thumbnail_url  = art.thumbnail_filename
+                ? `/api/image/${encodeR2Key(art.thumbnail_filename)}`
                 : null;
 
             return {
                 ...art,
                 tags: art.tags ? JSON.parse(art.tags) : [],
                 url: `/api/image/${encodeR2Key(r2Key)}`,
+                thumbnail_url,
+                thumbnail_width:  art.thumbnail_width  || null,
+                thumbnail_height: art.thumbnail_height || null,
                 original_url,
             };
         });
@@ -43,6 +71,9 @@ export async function onRequestGet(context) {
     }
 }
 
+// Admin: hard-delete an artwork. Removes the DB row and all R2 objects
+// associated with it (watermarked copy, thumbnail, original if present).
+// No soft-delete here — deletes are permanent and not recoverable.
 export async function onRequestDelete({ request, env }) {
     try {
         const rateLimit = await checkRateLimit(request, env);
@@ -70,10 +101,19 @@ export async function onRequestDelete({ request, env }) {
         }
 
         // Delete DB record first
+        // Why first: if R2 deletes fail mid-way, at least the gallery won't
+        // try to render an artwork whose files are partially gone.
         await env.DB.prepare('DELETE FROM Artworks WHERE id = ?').bind(id).run();
 
         // Delete watermarked copy from R2
+        /// SUGGESTION: the three R2 deletes below run sequentially but are
+        /// independent — wrap in Promise.all to do them in one network round-trip.
         await env.MEDIA_BUCKET.delete(normaliseKey(artwork.filename));
+
+        // Delete thumbnail from R2 if it exists
+        if (artwork.thumbnail_filename) {
+            await env.MEDIA_BUCKET.delete(artwork.thumbnail_filename);
+        }
 
         // Delete original from R2 if it exists
         if (artwork.original_filename) {
@@ -89,6 +129,14 @@ export async function onRequestDelete({ request, env }) {
     }
 }
 
+// Admin: PATCH /api/art?id=N — either metadata update OR full image replace.
+//
+// Two modes detected from Content-Type:
+//   - JSON     → just update caption / display_caption / tags
+//   - multipart → also upload new image/thumbnail/original and delete the old R2 objects
+//
+// Image replace keeps the original year-folder R2 path so external links
+// stay valid (e.g. embeds pointing at a specific filename).
 export async function onRequestPatch({ request, env }) {
     try {
         const rateLimit = await checkRateLimit(request, env);
@@ -114,9 +162,12 @@ export async function onRequestPatch({ request, env }) {
 
         // ── Image replacement (multipart) ──────────────────────────────────────
         if (contentType.includes('multipart/form-data')) {
-            const formData = await request.formData();
-            const file     = formData.get('image');    // watermarked
-            const original = formData.get('original'); // raw original
+            const formData  = await request.formData();
+            const file      = formData.get('image');     // watermarked
+            const thumbnail = formData.get('thumbnail'); // resized thumbnail
+            const original  = formData.get('original'); // raw original
+            const thumbnail_width  = parseInt(formData.get('thumbnail_width')  || '0', 10) || null;
+            const thumbnail_height = parseInt(formData.get('thumbnail_height') || '0', 10) || null;
 
             if (!file) {
                 return new Response(JSON.stringify({ error: 'No image provided' }), { status: 400 });
@@ -139,6 +190,16 @@ export async function onRequestPatch({ request, env }) {
                 httpMetadata: { contentType: file.type }
             });
 
+            // Upload new thumbnail if provided
+            let newThumbnailFilename = null;
+            if (thumbnail && thumbnail.size > 0) {
+                const thumbSafeName    = thumbnail.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+                newThumbnailFilename   = `thumbnails/${yearFolder}/${stamp}-${thumbSafeName}`;
+                await env.MEDIA_BUCKET.put(newThumbnailFilename, await thumbnail.arrayBuffer(), {
+                    httpMetadata: { contentType: 'image/webp' }
+                });
+            }
+
             // Upload new original if provided
             let newOriginalFilename = null;
             if (original && original.size > 0) {
@@ -151,14 +212,17 @@ export async function onRequestPatch({ request, env }) {
 
             // Delete old files from R2
             await env.MEDIA_BUCKET.delete(existingKey);
+            if (existing.thumbnail_filename) {
+                await env.MEDIA_BUCKET.delete(existing.thumbnail_filename);
+            }
             if (existing.original_filename) {
                 await env.MEDIA_BUCKET.delete(existing.original_filename);
             }
 
-            // Update DB with new filenames
+            // Update DB with new filenames and dimensions
             const result = await env.DB.prepare(
-                'UPDATE Artworks SET filename = ?, original_filename = ? WHERE id = ? RETURNING *'
-            ).bind(newFilename, newOriginalFilename, id).first();
+                'UPDATE Artworks SET filename = ?, thumbnail_filename = ?, thumbnail_width = ?, thumbnail_height = ?, original_filename = ? WHERE id = ? RETURNING *'
+            ).bind(newFilename, newThumbnailFilename, thumbnail_width, thumbnail_height, newOriginalFilename, id).first();
 
             return new Response(JSON.stringify({ success: true, artwork: result }), {
                 headers: { 'Content-Type': 'application/json' },

@@ -1,3 +1,22 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/reviews/submit — public review submission via one-time token.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Triggered when a client clicks the "Leave a Review" link in their
+// commission-complete email. Token is a UUID minted when commission status
+// first reaches 'finished' (see commissions.js PATCH handler).
+//
+// Flow:
+//   1. Look up the commission by token (404 if it's been used or doesn't exist)
+//   2. Validate the review payload (ratings in 1-5, lengths, etc.)
+//   3. Insert review row with status='pending' (admin must approve before
+//      it appears on the public queue)
+//   4. NULL the token so this link can't be used again
+//   5. If private_feedback was provided, email it to the artist directly
+//
+// /// SUGGESTION: same escHtml helper as commissions.js and contact.js.
+// /// Extract once.
+
 function escHtml(str) {
     return String(str ?? '')
         .replace(/&/g, '&amp;')

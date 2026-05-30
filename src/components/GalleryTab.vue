@@ -1,4 +1,23 @@
 <script setup>
+// ─── GalleryTab ─────────────────────────────────────────────────────────────
+// Full gallery view with tag filtering, search, sort, and infinite scroll.
+// Renders the art as a multi-column "masonry" layout — each column is a
+// flexbox stack and items are round-robin distributed across columns.
+//
+// Big-picture state:
+//   allArtData    — the full /api/art response (filtered/sorted client-side)
+//   selectedTags  — array of tag strings the user has activated
+//   searchQuery   — substring filter (matches caption + tags)
+//   sortOrder     — 'newest' | 'oldest' (sorts by year tag then id)
+//   displayedCount — how many items to render right now (infinite scroll)
+//
+// Tag logic is a little involved: when a year tag is active, the other year
+// tags stay clickable so the user can switch years; non-year tags are
+// AND-combined (every selected tag must be present).
+//
+// /// SUGGESTION: /api/art is also fetched by HomeTab and CommissionsTab on
+// /// mount. A shared useArtData() composable would dedupe the three requests.
+
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useHaptics } from '../composables/useHaptics.js';
 
@@ -6,6 +25,7 @@ const { haptic } = useHaptics();
 
 const emit = defineEmits(['openModal']);
 
+// Raw /api/art response. Filters/sorts run as computeds over this.
 const allArtData = ref([]);
 const loading = ref(true);
 
@@ -22,11 +42,15 @@ onMounted(async () => {
   }
 });
 
+// 'newest' (default) or 'oldest' — controls the sort direction.
 const sortOrder = ref('newest');
+// Array of currently-active tag filters. Multiple tags = AND.
 const selectedTags = ref([]);
+// Free-text search box value — matches caption + any tag.
 const searchQuery = ref('');
 
 // Extract all unique tags sorted alphabetically
+// Built once-per-data-load — used to render the full tag chip row.
 const allTags = computed(() => {
   const tags = new Set();
   allArtData.value.forEach(art => {
@@ -38,10 +62,15 @@ const allTags = computed(() => {
 });
 
 // Filtered + sorted art
+// Recomputes whenever allArtData, selectedTags, searchQuery, or sortOrder change.
+// /// SUGGESTION: getYearTag here re-scans art.tags on every comparison during
+// /// sort — for large galleries this is O(n log n × tags). Cache the year
+// /// once per item with a .map() pass before sorting.
 const allArt = computed(() => {
   let filtered = [...allArtData.value];
 
   // Tag filter (requires ALL selected tags to be present)
+  // .every() = AND semantics — pick "Furry" + "2026" and you only see Furry-from-2026.
   if (selectedTags.value.length > 0) {
     filtered = filtered.filter(art =>
       art.tags && selectedTags.value.every(tag => art.tags.includes(tag))
@@ -49,6 +78,7 @@ const allArt = computed(() => {
   }
 
   // Search filter (caption or tags)
+  // Case-insensitive substring match on display_caption OR any tag.
   const q = searchQuery.value.trim().toLowerCase();
   if (q) {
     filtered = filtered.filter(art => {
@@ -59,6 +89,8 @@ const allArt = computed(() => {
   }
 
   // Sort — year tag takes priority, then id within same year
+  // Why year-first: lets the artist "feature" recent work without manually
+  // sorting via uploaded_at. The 4-digit tag (e.g. "2026") is the source of truth.
   function getYearTag(art) {
     const year = art.tags?.find(t => /^\d{4}$/.test(t));
     return year ? parseInt(year) : 0;
@@ -67,6 +99,8 @@ const allArt = computed(() => {
     filtered.sort((a, b) => {
       const yearDiff = getYearTag(b) - getYearTag(a);
       if (yearDiff !== 0) return yearDiff;
+      // IMPORTANT: id tiebreak is intentional — higher id = more recently uploaded.
+      // Don't switch to created_at; it would change which art wins ties.
       return b.id - a.id;
     });
   } else if (sortOrder.value === 'oldest') {
@@ -80,10 +114,19 @@ const allArt = computed(() => {
 });
 
 // Calculate which tags are available to filter by, based on the current selection.
+// "Available" means clickable. Tags that would yield zero results are disabled
+// in the chip row so users can't dead-end themselves.
+//
+// /// SUGGESTION: the year-tag branch here duplicates the filter logic from
+// /// `allArt`. If filtering grows more complex, extract a single
+// /// `filterArt(data, { tags, query })` helper and call it twice (once with
+// /// the year tag included, once without). Cuts ~30 lines.
 const availableTags = computed(() => {
   const available = new Set();
-  
+
   // 1. All tags present in currently filtered results are active
+  // (If the user toggles a tag that's present on a currently-visible item,
+  // it'll narrow the results further.)
   allArt.value.forEach(art => {
     if (art.tags && Array.isArray(art.tags)) {
       art.tags.forEach(t => available.add(t));
@@ -93,17 +136,19 @@ const availableTags = computed(() => {
   // 2. Year tags act as mutually exclusive swaps.
   // Evaluate what years would be available if we removed the current year filter,
   // but kept ALL OTHER filters (including search).
+  // Example: user has [2026, Furry] selected. We want 2025 to stay clickable
+  // so they can switch years without first deselecting 2026.
   const hasYearSelected = selectedTags.value.some(t => /^\d{4}$/.test(t));
   if (hasYearSelected && selectedTags.value.length > 0) {
     const nonYearTags = selectedTags.value.filter(t => !/^\d{4}$/.test(t));
     const q = searchQuery.value.trim().toLowerCase();
-    
+
     // Reproduce filters minus the year tag
     const artWithoutYearFilter = allArtData.value.filter(art => {
       // Must match all non-year tags
       const hasTags = nonYearTags.every(nt => art.tags && art.tags.includes(nt));
       if (!hasTags) return false;
-      
+
       // Must match search
       if (q) {
         const inCaption = art.display_caption?.toLowerCase().includes(q);
@@ -126,14 +171,21 @@ const availableTags = computed(() => {
   }
 
   // 3. User's currently selected tags are always available (to unselect)
+  // — even if they'd be dimmed by rule 1, we never want the user to be
+  // stuck with a selected-but-not-clickable chip.
   selectedTags.value.forEach(t => available.add(t));
 
   return Array.from(available);
 });
 
+// Infinite scroll: render this many items at a time. Resets to 15 when a
+// filter changes so the user always sees the first page of new results.
 const displayedCount = ref(15);
+// How many masonry columns to render. Set from window.innerWidth breakpoints.
 const colCount = ref(3);
 
+// Adjust column count based on viewport width.
+// Mirrors the CSS breakpoints: 600 = mobile, 900 = tablet, larger = desktop.
 const updateColCount = () => {
   if (window.innerWidth <= 600) colCount.value = 1;
   else if (window.innerWidth <= 900) colCount.value = 2;
@@ -141,18 +193,30 @@ const updateColCount = () => {
 };
 
 // Reset displayed count when filters change
+// Otherwise switching from a 200-item result to a 5-item result might leave
+// the scroll position past the end of the new shorter list.
 watch([sortOrder, selectedTags, searchQuery], () => {
   displayedCount.value = 15;
 });
 
+// The slice currently visible. Re-rendered when displayedCount or allArt changes.
 const displayedArt = computed(() => allArt.value.slice(0, displayedCount.value));
 
+// Round-robin distribute items into N columns for the masonry layout.
+// Item 0 → col 0, item 1 → col 1, item 2 → col 2, item 3 → col 0, ...
+// This keeps column heights roughly even without measuring individual heights.
 const columnedArt = computed(() => {
   const cols = Array.from({ length: colCount.value }, () => []);
   displayedArt.value.forEach((art, i) => cols[i % colCount.value].push(art));
   return cols;
 });
 
+// Infinite scroll trigger. When the user is within 800px of the bottom, load
+// 15 more items (if any remain).
+/// SUGGESTION: this fires on every scroll event without throttling, and reads
+/// three layout properties (innerHeight, scrollY, offsetHeight) each call,
+/// causing forced reflow. Add `{ passive: true }` to the listener and
+/// throttle to requestAnimationFrame so it only runs once per frame.
 const handleScroll = () => {
   if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 800) {
     if (displayedCount.value < allArt.value.length) {
@@ -162,9 +226,15 @@ const handleScroll = () => {
 };
 
 onMounted(() => {
+  /// SUGGESTION: scroll listener should be { passive: true } so the browser
+  /// can optimize touch/wheel scrolling. Same goes for the resize listener,
+  /// which fires every pixel during a window drag — debounce or use
+  /// window.matchMedia() change events instead.
   window.addEventListener('scroll', handleScroll);
   window.addEventListener('resize', updateColCount);
   updateColCount();
+  // Call once at mount in case the initial content is already short enough
+  // to need backfilling (e.g. on a tall monitor with few items).
   handleScroll();
 });
 
@@ -173,6 +243,9 @@ onUnmounted(() => {
   window.removeEventListener('resize', updateColCount);
 });
 
+// Toggle a tag in/out of the active filter set.
+// Special case: year tags are mutually exclusive — picking 2026 deselects 2025
+// automatically (matches the user's mental model of "show me one year's work").
 function selectTag(tag) {
   if (selectedTags.value.includes(tag)) {
     // Deselect if already selected
@@ -187,6 +260,7 @@ function selectTag(tag) {
   }
 }
 
+// "All" chip — drops every filter at once.
 function clearTags() {
   selectedTags.value = [];
 }
@@ -252,7 +326,34 @@ function clearTags() {
         <div v-for="(col, ci) in columnedArt" :key="ci" class="art-column">
           <div v-for="art in col" :key="art.id" class="art-card">
             <div class="art-img-container" @click="emit('openModal', art)">
-              <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" width="336" height="336" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
+              <video
+                v-if="art.media_type === 'video'"
+                :src="art.url"
+                :poster="art.thumbnail_url || undefined"
+                class="art-image"
+                autoplay loop muted playsinline
+                :width="art.thumbnail_width || 600"
+                :height="art.thumbnail_height || undefined"
+              />
+              <img
+                v-else-if="art.media_type === 'gif'"
+                :src="art.url"
+                :alt="art.display_caption || art.caption"
+                class="art-image"
+                loading="lazy"
+                :width="art.thumbnail_width || 600"
+                :height="art.thumbnail_height || undefined"
+              />
+              <img
+                v-else
+                :src="art.thumbnail_url || art.url"
+                :alt="art.display_caption || art.caption"
+                class="art-image"
+                loading="lazy"
+                :width="art.thumbnail_width || 600"
+                :height="art.thumbnail_height || undefined"
+                @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }"
+              />
             </div>
             <div class="art-caption-area">
               <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>
