@@ -1,12 +1,30 @@
 <script setup>
+// ─── CommissionsTab ─────────────────────────────────────────────────────────
+// The commission-request page — the main money-making tab.
+// Two-column layout on desktop:
+//   LEFT  — pricing table, example art, will/won't list, TOS snippet
+//   RIGHT — the multi-step request form (input → review → success)
+//
+// On mobile the left panel collapses into three accordions below the form.
+//
+// Form is a 3-step state machine controlled by `formStep` (1 = fill, 2 =
+// review, 3 = success). Reference images are auto-converted to WebP in the
+// browser before being attached to the FormData submission.
+//
+// /// SUGGESTION: /api/art is also fetched by HomeTab and GalleryTab. A
+// /// shared useArtData() composable would dedupe all three requests.
+
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useHaptics } from '../composables/useHaptics.js';
 
 const { haptic, hapticConfirm } = useHaptics();
 
+// Emitted when the user clicks an "example" thumbnail. Parent opens the lightbox.
 const emit = defineEmits(['openModal']);
 
 // ─── Gallery State ──────────────────────────────────────────────────────────
+// We fetch the full /api/art so we can filter to "commissions"-tagged items
+// (for the Examples grid) and "ych"-tagged items (for the pose-ideas modal).
 const allArtData = ref([]);
 const loading = ref(true);
 
@@ -22,6 +40,8 @@ onMounted(async () => {
     loading.value = false;
   }
 
+  // Measure the sticky nav bar so the mobile price pill can sit just below it.
+  // ResizeObserver re-fires whenever the bar wraps to a new height on resize.
   const nav = document.querySelector('.nav-bar');
   if (nav) {
     navHeight.value = nav.offsetHeight;
@@ -30,6 +50,8 @@ onMounted(async () => {
   }
 });
 
+// First 6 artworks tagged "commissions" — shown in the Examples grid on the
+// left panel. Case-insensitive match so legacy "Commissions" tags still work.
 const commissionsArt = computed(() => {
   return [...allArtData.value]
     .filter(art => {
@@ -42,6 +64,8 @@ const commissionsArt = computed(() => {
 });
 
 // ─── YCH Pose Modal ─────────────────────────────────────────────────────────
+// "YCH" = Your Character Here — reusable pose templates the client can pick.
+// Triggered by the "Not sure what pose you want?" link next to the description.
 const ychArt = computed(() =>
   allArtData.value.filter(art =>
     Array.isArray(art.tags) && art.tags.some(t => t.toLowerCase() === 'ych')
@@ -51,22 +75,30 @@ const ychArt = computed(() =>
 const ychOpen    = ref(false);
 const ychIndex   = ref(0);
 
+// Open the modal at a random pose to surface variety rather than the same
+// first item every time.
 function openYch() {
   if (ychArt.value.length) {
     ychIndex.value = Math.floor(Math.random() * ychArt.value.length);
   }
   ychOpen.value = true;
 }
+// Carousel navigation — wraps around at both ends.
 function ychPrev() { ychIndex.value = (ychIndex.value - 1 + ychArt.value.length) % ychArt.value.length; }
 function ychNext() { ychIndex.value = (ychIndex.value + 1) % ychArt.value.length; }
 
 // ─── Commission Types & Pricing ─────────────────────────────────────────────
+// These three constants drive every dropdown, the pricing table cells, and
+// the live price computation. Add/remove an entry here and the UI follows.
+// `startingAt` is the cheapest size's price for the dropdown label.
 const commissionStyles = [
   { value: 'lineart',     label: 'Lineart',     startingAt: '$5'  },
   { value: 'flat_color',  label: 'Flat Color',  startingAt: '$10' },
   { value: 'full_render', label: 'Full Render', startingAt: '$15' },
 ];
 
+// `tbd: true` means the price is variable — these sizes show "Variable" in
+// the table and don't get a numeric price added to the running total.
 const commissionSizes = [
   { value: 'bust',                  label: 'Bust'                    },
   { value: 'halfbody',              label: 'Halfbody'                },
@@ -76,12 +108,19 @@ const commissionSizes = [
   { value: 'multiple_characters',   label: 'Multiple Characters', tbd: true },
 ];
 
+// Background pricing is a flat add-on on top of the (style × size) price.
 const commissionBackgrounds = [
   { value: 'transparent', label: 'Simple Background',   price: 0  },
   { value: 'flat_color',  label: 'Standard Background', price: 15 },
   { value: 'detailed',    label: 'Detailed Background', price: 30 },
 ];
 
+// (style × size) → base price. Background is added separately (see selectedPrice).
+// 'Variable' rows skip the math entirely — they're priced after a conversation.
+/// SUGGESTION: prices are stored as strings ('$5') which forces parseInt()
+/// + replace() every time we do discount math. Store as numbers
+/// ({ bust: 5, halfbody: 10, ... }) and format only at display time —
+/// cuts a tiny but per-render-recurring cost.
 const pricingMatrix = {
   lineart:     { bust: '$5',  halfbody: '$10', fullbody: '$15', standard_ref_sheet: '$30', custom_ref_sheet: 'Variable', multiple_characters: 'Variable' },
   flat_color:  { bust: '$10', halfbody: '$15', fullbody: '$20', standard_ref_sheet: '$45', custom_ref_sheet: 'Variable', multiple_characters: 'Variable' },
@@ -89,35 +128,46 @@ const pricingMatrix = {
 };
 
 // ─── Size option label — shows exact price when a style is selected, range otherwise
+// Examples:
+//   No style picked → "Bust ($5–$15)"
+//   Lineart picked  → "Bust ($5)"
+//   Variable size   → "Custom Ref Sheet (Variable)"
 function sizeOptionLabel(size) {
   if (size.tbd) return `${size.label} (Variable)`;
   const style = form.value.commission_style;
   if (style) {
     return `${size.label} (${pricingMatrix[style][size.value]})`;
   }
+  // No style yet — show a range across all three styles for this size.
   const prices = commissionStyles.map(s => parseInt(pricingMatrix[s.value][size.value].replace('$', '')));
   const min = Math.min(...prices), max = Math.max(...prices);
   return min === max ? `${size.label} ($${min})` : `${size.label} ($${min}–$${max})`;
 }
 
 // ─── Mobile Accordion State ─────────────────────────────────────────────────
+// On mobile the desktop left-panel content is collapsed into three accordions
+// below the form. Each ref tracks open/closed state for one of them.
 const pricingOpen  = ref(false);
 const willDrawOpen = ref(false);
 const tosOpen      = ref(false);
 
 // ─── Commission Form State ──────────────────────────────────────────────────
+// 3-step state machine: 1 = filling form, 2 = review summary, 3 = success card.
 const formStep = ref(1);
-const submitting = ref(false);
-const submitError = ref('');
-const commissionId = ref(null);
-const tosAgreed = ref(false);
-const galleryAgreed = ref(false);
+const submitting = ref(false);     // disables submit button during the POST
+const submitError = ref('');       // top-level error displayed on the review screen
+const commissionId = ref(null);    // server-assigned ID, shown on the success card
+const tosAgreed = ref(false);      // required — submit is blocked if false
+const galleryAgreed = ref(false);  // optional — sent as 'yes'/'no' to the server
 
+// Dropdown for "where is this username from?" — purely informational, helps
+// the artist contact the client on the right platform if email bounces.
 const usernamePlatforms = [
   'Instagram', 'Twitter / X', 'Toyhouse', 'DeviantArt', 'Furaffinity',
   'Bluesky', 'Tumblr', 'Discord', 'Other',
 ];
 
+// Single source of form state. `website` is the honeypot — see submitCommission.
 const form = ref({
   name: '',
   name_platform: '',
@@ -130,17 +180,26 @@ const form = ref({
 });
 
 // ─── WebP Conversion ─────────────────────────────────────────────────────────
+// Convert a user-picked image File → WebP File in the browser before upload.
+// Saves bandwidth + storage cost: a typical 5MB JPEG becomes ~800KB as WebP
+// at quality 0.9, and the visual difference is negligible.
+//
+// Returns a Promise that resolves with the new File. No quality fallback —
+// every browser that supports canvas.toBlob('image/webp') is in our target
+// matrix (98%+ globally as of 2026).
 function toWebP(file) {
   return new Promise((resolve) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
+      // Free the source object URL as soon as the image is decoded.
       URL.revokeObjectURL(url);
       const canvas = document.createElement('canvas');
       canvas.width = img.width;
       canvas.height = img.height;
       canvas.getContext('2d').drawImage(img, 0, 0);
       canvas.toBlob((blob) => {
+        // Strip the original extension and append .webp.
         const webpName = file.name.replace(/\.[^.]+$/, '') + '.webp';
         resolve(new File([blob], webpName, { type: 'image/webp' }));
       }, 'image/webp', 0.9);
@@ -150,18 +209,24 @@ function toWebP(file) {
 }
 
 // ─── Reference Image Upload State ───────────────────────────────────────────
+// Each entry is { file, preview, name } where `preview` is a blob: URL kept
+// alive until the component unmounts or the image is removed.
 const referenceImages = ref([]);
 const imageError = ref('');
-const MAX_IMAGES = 10;
-const MAX_SIZE_MB = 50;
-const isDragging = ref(false);
+const MAX_IMAGES = 10;     // server also enforces this — see commissions.js
+const MAX_SIZE_MB = 50;    // per-image cap; UI prevents oversize before upload
+const isDragging = ref(false); // toggles the dropzone hover style during drag-over
 
+// File picker handler. Resetting `e.target.value` after reading lets the
+// user pick the same file twice in a row (browsers ignore identical selections).
 function handleImageSelect(e) {
   const files = Array.from(e.target.files || []);
   addImages(files);
   e.target.value = '';
 }
 
+// Drag-and-drop handler. Drops outside of an input still bubble up here.
+// We filter to image MIME types so dragging a PDF doesn't get weirdly accepted.
 function handleDrop(e) {
   e.preventDefault();
   isDragging.value = false;
@@ -169,6 +234,7 @@ function handleDrop(e) {
   addImages(files);
 }
 
+// Required to make the dropzone a valid drop target. Default behavior is "no drop".
 function handleDragOver(e) {
   e.preventDefault();
   isDragging.value = true;
@@ -178,6 +244,9 @@ function handleDragLeave() {
   isDragging.value = false;
 }
 
+// Validate + convert + store each file. Iterates in order so the first error
+// gets surfaced; uses `break` for "too many" (one error, stop), `continue`
+// for per-file rejections (skip bad ones, keep good ones).
 async function addImages(files) {
   imageError.value = '';
   for (const file of files) {
@@ -193,12 +262,15 @@ async function addImages(files) {
       imageError.value = `"${file.name}" is not an image file.`;
       continue;
     }
+    // Convert to WebP and create a blob URL for preview rendering.
     const webpFile = await toWebP(file);
     const preview = URL.createObjectURL(webpFile);
     referenceImages.value.push({ file: webpFile, preview, name: webpFile.name });
   }
 }
 
+// Remove a reference image. Revokes the blob URL so the browser can free
+// the underlying ArrayBuffer.
 function removeImage(index) {
   URL.revokeObjectURL(referenceImages.value[index].preview);
   referenceImages.value.splice(index, 1);
@@ -206,17 +278,24 @@ function removeImage(index) {
 }
 
 onUnmounted(() => {
+  // Always revoke remaining blob URLs to avoid leaking memory.
   referenceImages.value.forEach(img => URL.revokeObjectURL(img.preview));
+  // Disconnect the nav-height observer set up in onMounted.
   if (navRo) navRo.disconnect();
 });
 
 // ─── Validation ─────────────────────────────────────────────────────────────
+// Map of field-name → error message. Empty means "no errors anywhere".
+// Renders inline below each field via the `validationErrors.foo` lookups.
 const validationErrors = ref({});
 
+// Client-side validation gate before moving to the review step.
+// Server re-validates everything on submit — this is purely UX.
 function validateForm() {
   const errors = {};
   if (!form.value.name.trim()) errors.name = 'Name is required';
   if (!form.value.email.trim()) errors.email = 'Email is required';
+  // Loose email check — must contain @ and a dot.
   else if (!form.value.email.includes('@') || !form.value.email.includes('.')) errors.email = 'Please enter a valid email';
   if (!form.value.commission_style) errors.commission_style = 'Please select a commission type';
   if (!form.value.commission_size) errors.commission_size = 'Please select a size';
@@ -227,6 +306,8 @@ function validateForm() {
   return Object.keys(errors).length === 0;
 }
 
+// Step 1 → Step 2. Scrolls back to the top of the form so the user sees the
+// review summary without having to scroll up after submitting a long description.
 function goToReview() {
   if (validateForm()) {
     formStep.value = 2;
@@ -235,11 +316,18 @@ function goToReview() {
   }
 }
 
+// Step 2 → Step 1. Keeps all the user's input in place.
 function goBackToForm() {
   formStep.value = 1;
 }
 
 // ─── Submit ─────────────────────────────────────────────────────────────────
+// POST the full request (text fields + reference images) as multipart/form-data.
+// Server returns { id: N } on success — we jump straight to the success card.
+//
+// `commission_type` is a human-readable concat ("Lineart - Bust - Simple
+// Background") used in emails. The structured pieces (style/size/background)
+// are sent separately for filtering + analytics on the backend.
 async function submitCommission() {
   submitting.value = true;
   submitError.value = '';
@@ -255,8 +343,11 @@ async function submitCommission() {
     formData.append('estimated_price', selectedPrice.value);
     if (appliedCoupon.value) formData.append('coupon_code', appliedCoupon.value.code);
     formData.append('description', form.value.description.trim());
+    // Honeypot — real users never fill this; bots do.
     formData.append('website', form.value.website);
     formData.append('gallery_agreed', galleryAgreed.value ? 'yes' : 'no');
+    // Reference images attached with indexed keys so the server can match
+    // them in order. Server expects ref_image_0..ref_image_9.
     referenceImages.value.forEach((img, i) => {
       formData.append(`ref_image_${i}`, img.file);
     });
@@ -272,6 +363,9 @@ async function submitCommission() {
   }
 }
 
+// "Submit Another Request" button on the success card. Wipes every piece
+// of form state so the next submission starts fresh. Also revokes blob URLs
+// for the reference image previews so the browser can free their memory.
 function resetForm() {
   referenceImages.value.forEach(img => URL.revokeObjectURL(img.preview));
   form.value = { name: '', name_platform: '', email: '', commission_style: '', commission_size: '', commission_background: '', description: '', website: '' };
@@ -286,11 +380,16 @@ function resetForm() {
 }
 
 // ─── Coupon State ────────────────────────────────────────────────────────────
-const couponInput = ref('');
-const appliedCoupon = ref(null);
-const couponError = ref('');
-const couponLoading = ref(false);
+// Coupons are validated server-side; on success the server returns metadata
+// including any `locked_*` constraints — those force the form's style/size/
+// background to specific values (e.g. a "free bust" coupon locks size=bust).
+const couponInput = ref('');      // raw input as the user types
+const appliedCoupon = ref(null);  // server response if validation succeeded
+const couponError = ref('');      // inline error if validation failed
+const couponLoading = ref(false); // disables the Apply button mid-request
 
+// POST the code to /api/coupons/validate. If accepted, lock any constrained
+// fields and flip the form into the "coupon applied" UI state.
 async function validateCoupon() {
   const code = couponInput.value.trim().toUpperCase();
   if (!code) return;
@@ -307,6 +406,8 @@ async function validateCoupon() {
     if (data.valid) {
       appliedCoupon.value = data;
       couponError.value = '';
+      // Lock the form to the coupon's constraints. The selects become
+      // disabled in the template once appliedCoupon.locked_* is set.
       if (data.locked_style) form.value.commission_style = data.locked_style;
       if (data.locked_size) form.value.commission_size = data.locked_size;
       if (data.locked_background) form.value.commission_background = data.locked_background;
@@ -320,6 +421,8 @@ async function validateCoupon() {
   }
 }
 
+// Remove a previously applied coupon. Clears the locked fields so the user
+// can pick different style/size/background, then resets coupon state.
 function clearCoupon() {
   if (appliedCoupon.value?.locked_style) form.value.commission_style = '';
   if (appliedCoupon.value?.locked_size) form.value.commission_size = '';
@@ -330,10 +433,15 @@ function clearCoupon() {
 }
 
 // ─── Computed Helpers ───────────────────────────────────────────────────────
+// Human-readable labels for the currently-selected dropdown values.
+// Used in the review screen and the success card.
 const selectedStyleLabel = computed(() => commissionStyles.find(s => s.value === form.value.commission_style)?.label || '');
 const selectedSizeLabel = computed(() => commissionSizes.find(s => s.value === form.value.commission_size)?.label || '');
 const selectedBackgroundLabel = computed(() => commissionBackgrounds.find(b => b.value === form.value.commission_background)?.label || '');
 
+// Base price (style × size) + background add-on. Updates live as the user
+// changes any dropdown. Returns '$-' when style/size are incomplete and
+// 'Variable' for the TBD sizes (custom ref sheet, multiple characters).
 const selectedPrice = computed(() => {
   if (!form.value.commission_style || !form.value.commission_size) return '$-';
   const base = pricingMatrix[form.value.commission_style]?.[form.value.commission_size];
@@ -341,9 +449,19 @@ const selectedPrice = computed(() => {
   if (base === 'Variable') return 'Variable';
   const bg = commissionBackgrounds.find(b => b.value === form.value.commission_background);
   const bgPrice = bg ? bg.price : 0;
+  /// SUGGESTION: parseInt(base.replace('$', '')) here parses the string form
+  /// of the price every recompute. Storing pricingMatrix as numbers would
+  /// remove this entirely. Also see discountedPrice below.
   return `$${parseInt(base.replace('$', '')) + bgPrice}`;
 });
 
+// Apply the active coupon to `selectedPrice`. Returns null when no coupon
+// is applied, the price is '$-', or the price is 'Variable' (no math to do).
+// Discount types:
+//   free       → final price is $0
+//   percentage → discount_value is a percent off (e.g. 50 = half off)
+//   amount     → discount_value is a flat dollar amount off
+// In all cases we clamp at $0 so a too-big discount doesn't show negative.
 const discountedPrice = computed(() => {
   if (!appliedCoupon.value || selectedPrice.value === '$-' || selectedPrice.value === 'Variable') return null;
   if (appliedCoupon.value.discount_type === 'free') return '$0';
@@ -358,8 +476,13 @@ const discountedPrice = computed(() => {
   return null;
 });
 
+// Final amount the user is quoted. Falls back to the undiscounted price
+// when no coupon is applied or the price is Variable/incomplete.
 const finalPrice = computed(() => discountedPrice.value || selectedPrice.value);
 
+// Helper notes shown beneath the Size dropdown when certain options are
+// picked. Only some sizes have a note (ref sheets, multi-char) — the rest
+// are self-explanatory and don't trigger the inline panel.
 const sizeNotes = {
   standard_ref_sheet: {
     lines: [
@@ -378,24 +501,38 @@ const sizeNotes = {
   },
 };
 
+// Notes shown beneath the Background dropdown for each option.
 const backgroundNotes = {
   transparent: { lines: ['This includes flat colors (single or multi), gradient color, basic textured, transparent and photo backgrounds. You can still request 1 small prop with this background type.'] },
   flat_color:  { lines: ['This includes a background with flat colors and minimal shading and texture, basic scenes (indoor and outdoor) and up to 3 props.'] },
   detailed:    { lines: ['This includes a colored background with complicated texture and shading, allows multiple props and any scene type.'] },
 };
 
+// Currently-active note for the selected size/background (or null = no note).
 const selectedSizeNote = computed(() => sizeNotes[form.value.commission_size] || null);
 const selectedBackgroundNote = computed(() => backgroundNotes[form.value.commission_background] || null);
 
 // ─── Nav height tracking (for sticky price pill) ─────────────────────────────
+// On mobile the sticky price pill needs to sit right below the AppHeader nav.
+// We measure the nav bar at mount + watch for resizes, then use the height
+// as a CSS `top:` offset for the pill (see template `:style` binding).
 const navHeight = ref(60);
-let navRo = null;
+let navRo = null; // ResizeObserver disposed in onUnmounted
 </script>
 
 <template>
   <div class="main-content commission-page">
 
     <!-- ═══ LEFT PANEL — desktop only ═══ -->
+    <!--
+      /// SUGGESTION: the Pricing Table, Will/Won't Draw lists, and Terms of
+      /// Service content below are re-rendered inside the "Mobile Info Accordions"
+      /// section further down (≈ line 720+ in the original file). Same literal
+      /// content in two places. Extract <PricingTable>, <WillDrawList>,
+      /// and <TosList> components (or just shared <template> partials) and
+      /// render each twice. Currently a TOS change must be edited 3 times
+      /// (here, the mobile accordion, AND src/components/TosPage.vue).
+    -->
     <aside class="commission-left-panel" v-if="formStep !== 3">
       <div class="pricing-card" id="pricing-section">
         <h2 class="panel-title">Commission Prices</h2>
@@ -533,6 +670,12 @@ let navRo = null;
         </div>
 
         <form class="commission-form" @submit.prevent="goToReview" id="commission-request-form">
+          <!--
+            Honeypot field — hidden off-screen via the .honeypot-field CSS.
+            Bots autofill anything labelled "Website"; real users never see it.
+            The submit handler rejects requests where this field is populated.
+            (tabindex="-1" and autocomplete="off" further hide it from human users.)
+          -->
           <div class="honeypot-field" aria-hidden="true">
             <label for="website">Website</label>
             <input type="text" id="website" v-model="form.website" tabindex="-1" autocomplete="off" />
@@ -714,6 +857,11 @@ let navRo = null;
     </main>
 
     <!-- ═══ Mobile Info Accordions ═══ -->
+    <!--
+      Mobile-only collapsed view of the same Pricing / Will-Won't / TOS
+      content rendered in the desktop left panel above. See the SUGGESTION
+      block on the left panel for the duplication note.
+    -->
     <div class="mobile-info-sections" v-if="formStep !== 3">
 
       <div class="accordion-item">

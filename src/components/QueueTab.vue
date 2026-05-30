@@ -1,21 +1,37 @@
 <script setup>
+// ─── QueueTab ───────────────────────────────────────────────────────────────
+// Public-facing queue page. Two columns side-by-side:
+//   - Active:   commissions currently in progress (any non-terminal status)
+//   - Finished: commissions marked finished/completed, newest first
+//
+// Each active item shows a pipeline timeline so the client can see exactly
+// which stage their commission is at (sketching → lining → ... → finished).
+// Finished items, when an approved review exists, also show the review inline.
+//
+// Note: this view is intentionally read-only and shows everyone's queue
+// position. Client identity is just the display name they submitted, not
+// their email.
+
 import { ref, computed, onMounted } from 'vue';
 import { getPipeline, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES } from '../utils/pipelines.js';
 
 // SQLite timestamps are UTC but lack a 'Z' suffix — append it so the JS parser
 // treats them as UTC and toLocaleDateString() converts to the viewer's timezone.
+// Used everywhere we display a date pulled from D1.
 function parseUTC(ts) {
   if (!ts) return new Date(NaN);
   return new Date(ts.replace(' ', 'T') + (ts.includes('Z') || ts.includes('+') ? '' : 'Z'));
 }
 
-const queue = ref([]);
-const reviews = ref([]);
+const queue = ref([]);          // all visible commissions (active + finished)
+const reviews = ref([]);        // approved reviews — joined client-side to finished items
 const loading = ref(true);
 const error = ref('');
 
 onMounted(async () => {
   try {
+    // Both endpoints are independent — fetch them in parallel.
+    // (Good pattern; HomeTab does this sequentially and should be updated.)
     const [queueRes, reviewsRes] = await Promise.all([
       fetch('/api/queue'),
       fetch('/api/reviews'),
@@ -30,21 +46,33 @@ onMounted(async () => {
   }
 });
 
+// Index reviews by commission_id for O(1) lookup in the template.
+// Without this we'd .find() through `reviews` for every finished item.
 const reviewsByCommission = computed(() => {
   const map = {};
   reviews.value.forEach(r => { map[r.commission_id] = r; });
   return map;
 });
 
+// Items still in progress — anything matching the ACTIVE_STAGES set.
+// Sort order: whatever the API returned (server sorts by created_at).
 const activeQueue = computed(() =>
   queue.value.filter(c => ACTIVE_STAGES.has(c.status))
 );
 
+// Completed items, newest-finished first. Falls back to updated_at if
+// finished_at isn't populated (legacy data from before that column existed).
 const finishedQueue = computed(() =>
   queue.value.filter(c => c.status === 'completed' || c.status === 'finished')
     .sort((a, b) => parseUTC(b.finished_at || b.updated_at) - parseUTC(a.finished_at || a.updated_at))
 );
 
+// Map status → hex color for the status pill.
+// Waiting stages (w_*) are intentionally gray so they look subdued — the
+// client is the bottleneck there, not the artist.
+/// SUGGESTION: this is duplicated in AdminDashboard.vue. Consolidate into
+/// utils/commission-status.js so the visual language stays in sync between
+/// the public queue and the admin view.
 function statusColor(status) {
   const colors = {
     pending:     '#d4a017',
@@ -64,6 +92,8 @@ function statusColor(status) {
   return colors[status] || '#888';
 }
 
+// Human-readable label for the status pill. Both `completed` (legacy) and
+// `finished` (current) collapse to "Completed" for the client view.
 function statusLabel(status) {
   const labels = {
     pending:     'Pending',
@@ -83,6 +113,8 @@ function statusLabel(status) {
   return labels[status] || status;
 }
 
+// Lookup helpers for the timeline. Both fall back to "no pipeline" for legacy
+// commissions submitted before commission_style was added to the schema.
 function commissionPipeline(item) {
   return item.commission_style ? getPipeline(item.commission_style) : null;
 }
@@ -92,6 +124,9 @@ function pipelineStageIndex(item) {
   return getStageIndex(item.commission_style, item.status);
 }
 
+// Map the raw commission_type column → human label.
+/// SUGGESTION: this same map is repeated in AdminDashboard, ReviewPage,
+/// and commissions.js. Move to utils/commission-status.js.
 function typeLabel(type) {
   const labels = {
     headshot: 'Headshot / Bust',
@@ -103,6 +138,7 @@ function typeLabel(type) {
   return labels[type] || type;
 }
 
+// Build "★★★☆☆" for an N-out-of-5 rating. Used in the inline review block.
 function stars(n) {
   return '★'.repeat(n) + '☆'.repeat(5 - n);
 }

@@ -1,3 +1,19 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/kofi-webhook — receives donation events from Ko-fi.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Ko-fi sends donation/subscription events as multipart/form-data with a
+// JSON-stringified `data` field. We:
+//   1. Verify Ko-fi's secret token (KOFI_VERIFICATION_TOKEN)
+//   2. Skip non-Donation events (subscriptions/shop orders)
+//   3. Attach the donation to the currently active goal (if any)
+//   4. Insert via "INSERT OR IGNORE" to make the call idempotent —
+//      Ko-fi retries on failure, so getting the same transaction twice
+//      shouldn't double-count.
+//
+// We always return 200 OK to Ko-fi unless the payload is malformed/invalid,
+// even for "skipped" types — otherwise Ko-fi keeps retrying.
+
 /**
  * POST /api/kofi-webhook
  * Receives Ko-fi donation webhooks. Verifies the token, then records the donor.

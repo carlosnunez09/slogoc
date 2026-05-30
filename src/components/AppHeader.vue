@@ -1,17 +1,32 @@
 <script setup>
+// ─── AppHeader ──────────────────────────────────────────────────────────────
+// Top-of-page banner + sticky navigation bar.
+// Owns: the banner image, the round profile pic that overlaps the banner edge,
+// the tab buttons (Home / Gallery / Commissions / Queue / Contact / Donors),
+// and the row of social icons on the right.
+//
+// State pattern: `activeTab` is fully controlled by the parent (MainLayout)
+// via `v-model:activeTab`. AppHeader never owns the state; clicking a button
+// just emits `update:activeTab` and the parent decides what to do.
+
 import { useHaptics } from '../composables/useHaptics.js';
 
 const props = defineProps({
+  // Which tab is currently selected — used to highlight the active button.
+  // Controlled by the parent via v-model:activeTab.
   activeTab: {
     type: String,
     required: true
   }
 });
 
+// Emits the new tab name up to the parent (MainLayout) when a button is clicked.
 const emit = defineEmits(['update:activeTab']);
 
 const { haptic } = useHaptics();
 
+// Called on every nav button click. Fires a tiny vibration on Android (no-op
+// on iOS — see useHaptics.js) and notifies the parent of the new tab.
 function navClick(tab) {
   haptic();
   emit('update:activeTab', tab);

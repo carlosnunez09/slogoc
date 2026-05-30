@@ -1,4 +1,14 @@
 <script setup>
+// ─── MainLayout ─────────────────────────────────────────────────────────────
+// The landing-page shell ("/"). Renders the header, one of the six tab
+// components, and the art lightbox modal when an artwork is clicked.
+//
+// Routing model: there's only one *real* route here ("/"). Tabs (Home,
+// Gallery, Commissions, etc.) are switched in-page using URL hashes
+// (#gallery, #commissions...) so the browser back/forward buttons still work
+// without triggering a SPA route change. The home tab uses no hash so the
+// URL stays clean.
+
 import { ref, watch, onMounted, onUnmounted } from 'vue';
 
 import AppHeader from './AppHeader.vue';
@@ -10,8 +20,13 @@ import ContactTab from './ContactTab.vue';
 import DonorsTab from './DonorsTab.vue';
 import ArtModal from './ArtModal.vue';
 
+// Whitelist of tab names — anything else in the URL hash is treated as "home".
+// Acts as both validation (preventing junk hashes from breaking the UI) and
+// as the single source of truth for valid tab keys.
 const VALID_TABS = ['home', 'gallery', 'commissions', 'queue', 'contact', 'donors'];
 
+// `document.title` shown in the browser tab when each tab is active.
+// Helps with SEO + makes browser history more readable.
 const TAB_TITLES = {
   home:        'Slogoc — Commission',
   gallery:     'Gallery — Slogoc',
@@ -21,13 +36,22 @@ const TAB_TITLES = {
   donors:      'Donors — Slogoc',
 };
 
+// Read the current URL hash, strip the `#`, and validate it.
+// Used both on initial mount and whenever the user uses back/forward.
 function tabFromHash() {
   const hash = window.location.hash.replace('#', '');
   return VALID_TABS.includes(hash) ? hash : 'home';
 }
 
+// The currently-active tab. Seeded from the URL so deep-links like
+// /#commissions land on the right tab.
 const activeTab = ref(tabFromHash());
 
+// Side-effects when the user clicks a tab button:
+//   1. Update the document title.
+//   2. Update the URL hash (or strip it on Home).
+// Using replaceState (not pushState) for Home means we don't pile up history
+// entries every time someone clicks Home → Gallery → Home → Gallery.
 watch(activeTab, (tab) => {
   document.title = TAB_TITLES[tab] ?? TAB_TITLES.home;
   if (tab === 'home') {
@@ -37,6 +61,8 @@ watch(activeTab, (tab) => {
   }
 });
 
+// When the user hits the browser back/forward buttons, the hash changes
+// without us triggering the watch above. Sync activeTab from the URL.
 const onHashChange = () => { activeTab.value = tabFromHash(); };
 
 onMounted(() => {
@@ -46,6 +72,10 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('hashchange', onHashChange);
 });
+
+// ─── Art lightbox state ─────────────────────────────────────────────────────
+// All tabs emit 'openModal' with an artwork object; we store it here and
+// render <ArtModal> at the bottom. Set to null to close.
 const selectedImage = ref(null);
 
 function openModal(art) {

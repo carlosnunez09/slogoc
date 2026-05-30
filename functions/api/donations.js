@@ -1,5 +1,22 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/donations — fundraising goals + donor records.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// GET (public)       — active goal + last 50 donors (for HomeTab + DonorsTab widgets)
+// GET ?admin=1       — full goal/donor lists for the admin Donations tab
+// POST               — create a new goal
+// POST ?simulate=1   — insert a test donation (admin tool for testing)
+// PATCH ?id=N        — update a goal (activating one auto-deactivates others)
+// DELETE ?id=N       — remove goal or donor (?type=goal|donor)
+//
+// Note: this file uses a single `onRequest` dispatcher rather than the
+// per-method onRequestGet/Post handlers (atypical for this codebase but
+// it works fine). The dispatcher first checks auth on writes, then
+// branches on method.
+
 import { checkAdminPasscode } from './auth.js';
 
+// Tiny helper for JSON responses. Shared shape with discord-ping.js.
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -59,6 +76,10 @@ async function handleAdminGet(env) {
   ).all();
 
   // Attach raised total to each goal
+  /// SUGGESTION: this loop runs one DB query per goal. With many archived
+  /// goals it adds up. Replace with a single GROUP BY query:
+  ///   SELECT goal_id, SUM(amount) AS total FROM Donations GROUP BY goal_id
+  /// then merge the results into the goals array in-memory.
   for (const g of goals) {
     const r = await env.DB.prepare(
       'SELECT COALESCE(SUM(amount), 0) AS total FROM Donations WHERE goal_id = ?'
@@ -112,6 +133,10 @@ async function handlePost(request, env, url) {
 // ─── PATCH ────────────────────────────────────────────────────────────────────
 // ?id=N  — update a goal (title/description/target_amount/active)
 // activating a goal auto-deactivates all others
+//
+// The "deactivate all then activate one" pattern guarantees there's always
+// at most one active goal. Public GET assumes this — it uses LIMIT 1 to
+// pick the active goal. Two active goals would be a bug.
 async function handlePatch(request, env, url) {
   const id = url.searchParams.get('id');
   if (!id) return json({ error: 'id required' }, 400);

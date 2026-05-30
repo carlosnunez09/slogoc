@@ -1,32 +1,33 @@
-# Slogoc - Vault Index
+# Slogoc — vault index
 
 Artist portfolio and commission platform for [slogoc.com](https://slogoc.com).
 
-## Start Here
+## Start here
 
 | Note | Description |
-|---|---|
-| [[Repository Snapshot]] | Latest upstream git snapshot, repo layout, and recent commits |
-| [[Architecture]] | Stack, routes, tabs, API surface, bindings, and integrations |
-| [[Commission System]] | Public request flow, coupons, review lifecycle, and admin workflow |
-| [[Database Schema]] | Current tables, important columns, and migration drift to watch |
-| [[Development Commands]] | NPM scripts, Wrangler commands, local DB workflow, and runtime env notes |
+|------|-------------|
+| [[Welcome]] | What this vault is and how to use it |
+| [[Repository Snapshot]] | Where things live in the repo and how to refresh from `origin/main` |
+| [[Architecture]] | Stack, routes, tabs, API surface, bindings, integrations |
+| [[Commission System]] | Public intake, coupons, pipeline, reviews, admin workflow |
+| [[Database Schema]] | Tables, important columns, migrations |
+| [[Development Commands]] | npm scripts, Wrangler, local D1, tests, media tooling |
+| [[Related repository docs]] | Links to `docs/*.md` outside this vault |
 
 ## Flowcharts
 
 | Note | Description |
-|---|---|
+|------|-------------|
 | [[Flowcharts/Project Overview]] | High-level system map |
-| [[Flowcharts/Commission Lifecycle Flow]] | End-to-end commission journey and stage transitions |
-| [[Flowcharts/Review Token Flow]] | One-time review link generation and submission |
-| [[Flowcharts/Admin Auth Flow]] | Passcode checks and KV-backed lockout flow |
-| [[Flowcharts/Image Upload & Gallery Flow]] | Artwork upload, watermarking, R2 storage, and gallery rendering |
-| [[Flowcharts/Data Flow & API Map]] | API endpoints, data movement, and ER diagram |
+| [[Flowcharts/Commission Lifecycle Flow]] | Commission journey and stage transitions |
+| [[Flowcharts/Review Token Flow]] | One-time review link and submission |
+| [[Flowcharts/Admin Auth Flow]] | Passcode checks and KV rate limits |
+| [[Flowcharts/Image Upload & Gallery Flow]] | Upload, R2 layout, gallery and image routes |
+| [[Flowcharts/Data Flow & API Map]] | Endpoints vs storage (D1 / R2 / KV) |
 
-## Reference
+## Integrations & runbooks
 
 | Note | Description |
-|---|---|
-| [[Issues — Open]] | Open issue snapshot kept in the vault |
-| [[Discord Webhook Alerts]] | How to set up Discord new-commission notifications via Incoming Webhooks |
-| [[Welcome]] | Minimal landing page for the vault |
+|------|-------------|
+| [[Discord Webhook Alerts]] | `DISCORD_WEBHOOK_URL`, commission alerts, admin ping endpoint |
+| [[Issues — Open]] | Snapshot of open GitHub issues (refresh periodically) |

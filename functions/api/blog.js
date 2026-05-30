@@ -1,5 +1,20 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/blog — public list (GET) + admin write operations.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Blog posts power the announcements feed in the home sidebar.
+// Schema (D1):
+//   id, title, content (markdown), pinned (0/1), created_at
+//
+// Pinned posts sort to the top; otherwise newest first.
+//
+// /// SUGGESTION: every admin handler in this file repeats the same ~12-line
+// /// rate-limit + passcode block. Replace with `checkAdminPasscode` from
+// /// ./auth.js — one function call. Same pattern applies in upload.js, art.js, etc.
+
 import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
 
+// Public: list every blog post, pinned first then newest first.
 export async function onRequestGet(context) {
     const { env } = context;
 
@@ -18,6 +33,8 @@ export async function onRequestGet(context) {
     }
 }
 
+// Admin: create a new blog post. Body is JSON: { title, content }.
+// `created_at` is set by the DB default; `pinned` defaults to 0.
 export async function onRequestPost({ request, env }) {
     try {
         const rateLimit = await checkRateLimit(request, env);
@@ -53,6 +70,7 @@ export async function onRequestPost({ request, env }) {
     }
 }
 
+// Admin: delete a blog post by id. Hard delete — no recovery.
 export async function onRequestDelete({ request, env }) {
     try {
         const rateLimit = await checkRateLimit(request, env);
@@ -96,6 +114,13 @@ export async function onRequestDelete({ request, env }) {
     }
 }
 
+// Admin: edit a blog post or toggle its pinned state.
+//
+// Two distinct shapes are supported in the JSON body:
+//   { pinned: 0|1 }                     → pin toggle only
+//   { title: '...', content: '...' }    → full edit
+// The "pin only" form is detected by the absence of title/content so a
+// quick admin pin click doesn't need to send the full body.
 export async function onRequestPatch({ request, env }) {
     try {
         const rateLimit = await checkRateLimit(request, env);

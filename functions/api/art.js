@@ -1,9 +1,27 @@
-import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/art — public list (GET) + admin delete/replace (DELETE/PATCH).
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// GET   → returns every artwork from D1 + their R2 image URLs.
+// DELETE → removes one artwork (DB row + R2 objects).
+// PATCH → either updates metadata (caption/tags) or replaces the image entirely.
+//
+// All admin operations gated by `x-admin-passcode` + KV rate limit.
 
+import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
+/// SUGGESTION: this file uses the low-level rate-limit primitives. Migrate to
+/// the higher-level `checkAdminPasscode` (also in ./auth) to collapse the
+/// repeated ~15-line auth block at the top of each handler.
+
+// URL-encode each path segment but not the slashes between them.
+// Needed because R2 keys can contain spaces or special chars that break the
+// browser's URL parser if shoved raw into an <img src>.
 function encodeR2Key(key) {
     return key.split('/').map(seg => encodeURIComponent(seg)).join('/');
 }
 
+// Legacy migration: old artworks were stored under /assets/watermarked/ before
+// the R2 move. Strip that prefix so the URL points at the bucket root.
 function normaliseKey(key) {
     if (key?.startsWith('/assets/watermarked/')) {
         return key.replace('/assets/watermarked/', '');
@@ -11,6 +29,10 @@ function normaliseKey(key) {
     return key;
 }
 
+// Public: list every artwork. No auth.
+// Returns each row enriched with absolute URLs for the watermarked image,
+// thumbnail, and (if present) original — so the frontend doesn't need to
+// know about /api/image/ key formatting.
 export async function onRequestGet(context) {
     const { env } = context;
 
@@ -49,6 +71,9 @@ export async function onRequestGet(context) {
     }
 }
 
+// Admin: hard-delete an artwork. Removes the DB row and all R2 objects
+// associated with it (watermarked copy, thumbnail, original if present).
+// No soft-delete here — deletes are permanent and not recoverable.
 export async function onRequestDelete({ request, env }) {
     try {
         const rateLimit = await checkRateLimit(request, env);
@@ -76,9 +101,13 @@ export async function onRequestDelete({ request, env }) {
         }
 
         // Delete DB record first
+        // Why first: if R2 deletes fail mid-way, at least the gallery won't
+        // try to render an artwork whose files are partially gone.
         await env.DB.prepare('DELETE FROM Artworks WHERE id = ?').bind(id).run();
 
         // Delete watermarked copy from R2
+        /// SUGGESTION: the three R2 deletes below run sequentially but are
+        /// independent — wrap in Promise.all to do them in one network round-trip.
         await env.MEDIA_BUCKET.delete(normaliseKey(artwork.filename));
 
         // Delete thumbnail from R2 if it exists
@@ -100,6 +129,14 @@ export async function onRequestDelete({ request, env }) {
     }
 }
 
+// Admin: PATCH /api/art?id=N — either metadata update OR full image replace.
+//
+// Two modes detected from Content-Type:
+//   - JSON     → just update caption / display_caption / tags
+//   - multipart → also upload new image/thumbnail/original and delete the old R2 objects
+//
+// Image replace keeps the original year-folder R2 path so external links
+// stay valid (e.g. embeds pointing at a specific filename).
 export async function onRequestPatch({ request, env }) {
     try {
         const rateLimit = await checkRateLimit(request, env);

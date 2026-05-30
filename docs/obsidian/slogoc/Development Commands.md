@@ -1,96 +1,88 @@
-# Development Commands
+# Development commands
 
-## NPM Scripts
+## npm scripts
 
-From `package.json`:
+From `package.json` (authoritative list):
 
 ```bash
-# Frontend only
+# Frontend only (Vite dev server, default port 5173)
 npm run dev
 
-# Cloudflare Pages Functions proxy for the frontend dev server
+# Pages Functions dev server proxying the Vite port (API without full stack helper)
 npm run dev:api
 
-# Recommended local full stack: Vite + Wrangler together
+# Recommended: Vite + Wrangler together (see concurrently labels in package.json)
 npm run dev:local
 
-# Local D1 setup
-npm run dev:db:init
-npm run dev:db:seed
-npm run dev:db:reset
+# Local D1 — paths live under migrations/
+npm run dev:db:init    # migrations/local-schema.sql
+npm run dev:db:seed  # migrations/seed.sql
+npm run dev:db:reset # init then seed
 
-# Utility scripts
-npm run pull:remote
-npm run gen:watermark
+# Utilities
+npm run pull:remote      # scripts/pull-remote-data.mjs
+npm run gen:watermark    # scripts/generate-watermark-png.js
+npm run copy:ffmpeg      # copy FFmpeg WASM core into place (also prebuild/postinstall)
 
-# Production bundle / local preview
+# R2 — upload FFmpeg wasm for in-browser transcoding (local or remote bucket)
+npm run r2:upload-ffmpeg:local
+npm run r2:upload-ffmpeg:remote
+
+# Production bundle
 npm run build
 npm run preview
+
+# Tests
+npm run test
+npm run test:watch
 ```
 
-## Local Database Workflow
+## Local secrets (`.dev.vars`)
+
+Keep this file **git-ignored**. Do not paste real values into Obsidian.
+
+Typical keys (exact set depends on what you are exercising):
+
+| Variable | When needed |
+|----------|-------------|
+| `ADMIN_PASSCODE` | Any admin API route or `/admin` UI against local Functions |
+| `RESEND_API_KEY` | Sending mail locally |
+| `KOFI_VERIFICATION_TOKEN` | Exercising Ko-fi webhook signature checks |
+| `DISCORD_WEBHOOK_URL` | Commission Discord embeds + `/api/discord-ping` tests |
+
+Cloudflare Pages **production** sets the same names in the dashboard; bindings (`DB`, `MEDIA_BUCKET`, `RATE_LIMITS`) come from `wrangler.toml`.
+
+## Wrangler snippets
 
 ```bash
-# Initialize the local D1 schema snapshot
-npm run dev:db:init
+# One-off SQL against local D1
+wrangler d1 execute slogoc-db --local --command "SELECT COUNT(*) FROM Commissions;"
 
-# Seed it
-npm run dev:db:seed
+# Same against production D1 (requires auth; double-check before mutating)
+wrangler d1 execute slogoc-db --command "SELECT COUNT(*) FROM Commissions;"
 
-# Reset both
-npm run dev:db:reset
-
-# Query local D1 directly
-wrangler d1 execute slogoc-db --local --command "SELECT * FROM Commissions;"
+# Apply a migration file to remote D1 (example)
+wrangler d1 execute slogoc-db --file=migrations/relax-review-ratings.sql
 ```
 
-## Production / Shared DB Utilities
-
 ```bash
-# Query the remote D1 database
-wrangler d1 execute slogoc-db --command "SELECT * FROM Commissions;"
-
-# Apply a migration file
-wrangler d1 execute slogoc-db --file migrations/relax-review-ratings.sql
-```
-
-If the target DB predates coupons or Ko-fi support, also check the supplemental migration files before assuming the schema is current.
-
-## R2 and KV Utilities
-
-```bash
-# List media objects
+# R2 object listing (remote)
 wrangler r2 object list slogoc-media
 
-# Upload a specific object
-wrangler r2 object put slogoc-media/2025/filename.webp --file ./local-file.webp
-
-# Inspect rate-limit keys
+# KV keys for the rate-limit namespace (shape varies by prefix)
 wrangler kv key list --binding RATE_LIMITS
 ```
 
-## Current Runtime Expectations
+## Schema source of truth
 
-Do not copy secrets into notes. Keep `.dev.vars` local only.
+1. **`migrations/local-schema.sql`** — baseline for fresh local DB (`npm run dev:db:init`).
+2. **`migrations/seed.sql`** — optional demo rows (`npm run dev:db:seed`).
+3. **Incremental files** in `migrations/*.sql` — production drift; apply in order when bringing an old DB forward.
 
-The current code expects environment variables such as:
+If a column is missing locally, compare `local-schema.sql` with the incremental migrations and re-init or run the missing migration.
 
-```bash
-ADMIN_PASSCODE=...
-RESEND_API_KEY=...
-KOFI_VERIFICATION_TOKEN=...
-```
+## See also
 
-Cloudflare bindings injected by Wrangler / Pages:
-
-```bash
-DB
-MEDIA_BUCKET
-RATE_LIMITS
-```
-
-## Important Corrections
-
-- The current code sends mail through Resend, not MailChannels.
-- Latest upstream is moving SQL files into `migrations/` and the Obsidian vault into `docs/obsidian/slogoc/`.
-- If you are validating "latest repo state", fetch `origin/main` first before trusting local snapshots.
+- [[Architecture]] — bindings overview
+- [[Database Schema]] — table reference
+- [[Related repository docs]] — `docs/commands.md` for stray one-liners (verify before run)

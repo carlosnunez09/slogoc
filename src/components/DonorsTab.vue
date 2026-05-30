@@ -1,10 +1,25 @@
 <script setup>
+// ─── DonorsTab ──────────────────────────────────────────────────────────────
+// Public "Donors" tab — lists everyone who's donated via Ko-fi, plus a
+// progress bar for the currently active fundraising goal.
+//
+// Single GET to /api/donations returns { goal, donors } in one round trip.
+// Donor records are stored when the Ko-fi webhook fires (see kofi-webhook.js).
+//
+// /// SUGGESTION: HomeTab also fetches /api/donations on mount and renders a
+// /// smaller version of this widget. Combining into a useDonations() composable
+// /// would let both tabs share the result instead of re-fetching when the user
+// /// switches between them.
+
 import { ref, onMounted } from 'vue';
 
+// Current active goal, or null if there's no active goal in D1.
 const goal = ref(null);
+// Array of donor records, newest first (server-side sorted).
 const donors = ref([]);
 const loading = ref(true);
 
+// Open Ko-fi in a new tab with noopener for security hygiene.
 function openDonate() {
   window.open('https://ko-fi.com/slogoc', '_blank', 'noopener');
 }
@@ -23,14 +38,17 @@ onMounted(async () => {
   loading.value = false;
 });
 
+// Format USD with 2 decimals — same helper exists in HomeTab.
 function fmtAmount(n) {
   return '$' + Number(n).toFixed(2);
 }
 
+// "Mar 29, 2026" style — unambiguous, locale-aware.
 function fmtDate(iso) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+// Progress bar fill % (0-100). Clamps overage so we never visually exceed 100.
 function pct(goal) {
   if (!goal || goal.target_amount <= 0) return 0;
   return Math.min(100, Math.round((goal.raised / goal.target_amount) * 100));

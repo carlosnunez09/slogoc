@@ -1,3 +1,15 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/queue — public queue feed for the Queue tab.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// This is a PUBLIC endpoint so the column projection matters — we only return
+// fields that are safe to show to anyone visiting the site. Email, IP,
+// reference URLs, admin notes, etc. all stay server-side.
+//
+// 'declined' is intentionally omitted: an artist declining a commission is
+// private feedback to that client; everyone else doesn't need to see "this
+// person's request was rejected".
+
 /**
  * GET /api/queue — Public
  * List active and completed commissions for the public queue.

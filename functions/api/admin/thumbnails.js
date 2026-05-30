@@ -1,5 +1,18 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/admin/thumbnails — admin endpoint for replacing an artwork's thumbnail.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Called by the AdminDashboard's "Regenerate All Thumbnails" Settings tool.
+// The browser does the actual resize+encode work (cheaper than running
+// canvas/sharp on a Worker), then ships the resulting WebP here for storage.
+//
+// On success, the old R2 thumbnail is deleted and the DB row is updated
+// to point at the new key. Returns the new public URL so the dashboard
+// can update its in-memory artList without a full reload.
+
 import { checkAdminPasscode } from '../auth.js';
 
+// URL-encode each path segment but keep slashes raw — see art.js for context.
 function encodeR2Key(key) {
     return key.split('/').map(seg => encodeURIComponent(seg)).join('/');
 }

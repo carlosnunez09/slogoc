@@ -12,6 +12,8 @@
  *   node scripts/pull-remote-data.mjs --dry-run
  *
  * Required in .dev.vars:
+ *   CLOUDFLARE_API_TOKEN=<Cloudflare API token>        ← Account → API Tokens → Create Token
+ *     (needs D1 Read + R2 Read; wrangler login alone is not enough — this script runs non-interactively)
  *   CLOUDFLARE_ACCOUNT_ID=<your 32-char account ID>   ← Cloudflare Dashboard sidebar
  *   R2_ACCESS_KEY_ID=<your R2 Access Key ID>           ┐ R2 → Manage R2 API Tokens
  *   R2_SECRET_ACCESS_KEY=<your R2 Secret Access Key>   ┘   → Create API Token
@@ -33,6 +35,7 @@ const MANIFEST     = '.wrangler/r2-sync-manifest.json';
 
 loadDevVars();
 
+const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 const ACCOUNT_ID           = process.env.CLOUDFLARE_ACCOUNT_ID;
 const R2_ACCESS_KEY_ID     = process.env.R2_ACCESS_KEY_ID;
 const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY;
@@ -50,10 +53,16 @@ function loadDevVars() {
     }
 }
 
+function isWranglerAuthenticated() {
+    const r = spawnSync('npx wrangler whoami', { shell: true, encoding: 'utf8', env: process.env, stdio: 'pipe' });
+    const out = `${r.stdout || ''}${r.stderr || ''}`;
+    return r.status === 0 && !/not authenticated/i.test(out);
+}
+
 function run(cmd) {
     console.log(`  $ ${cmd}`);
     if (DRY_RUN) return { stdout: '', stderr: '', status: 0 };
-    const r = spawnSync(cmd, { shell: true, encoding: 'utf8', env: process.env });
+    const r = spawnSync(cmd, { shell: true, encoding: 'utf8', env: process.env, stdio: 'inherit' });
     if (r.status !== 0) {
         console.error(r.stderr || r.stdout);
         throw new Error(`Command failed (exit ${r.status}): ${cmd}`);
@@ -353,6 +362,13 @@ async function pullR2() {
 
 (async () => {
     const missing = [];
+    if (!CLOUDFLARE_API_TOKEN && !isWranglerAuthenticated()) {
+        missing.push(
+            'CLOUDFLARE_API_TOKEN — not the same as R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY; ' +
+            'create at dash.cloudflare.com/profile/api-tokens (D1 Read + R2 Read), ' +
+            'or run `npx wrangler login` once in this terminal'
+        );
+    }
     if (!ACCOUNT_ID || ACCOUNT_ID.length !== 32) missing.push(`CLOUDFLARE_ACCOUNT_ID (must be 32 chars, got ${ACCOUNT_ID?.length ?? 0} — check for quotes or spaces in .dev.vars)`);
     if (!R2_ACCESS_KEY_ID)     missing.push('R2_ACCESS_KEY_ID');
     if (!R2_SECRET_ACCESS_KEY) missing.push('R2_SECRET_ACCESS_KEY');

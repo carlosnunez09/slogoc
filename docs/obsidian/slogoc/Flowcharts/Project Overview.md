@@ -17,6 +17,7 @@ flowchart TD
         D --> D3[Commissions Tab]
         D --> D4[Queue Tab]
         D --> D5[Contact Tab]
+        D --> D6[Donors Tab]
     end
 
     subgraph CF["☁️ Cloudflare Infrastructure"]
@@ -39,6 +40,10 @@ flowchart TD
         OWNER_MAIL[slogoc@slogoc.com]
     end
 
+    subgraph DISCORD["💬 Discord (optional)"]
+        DW[Incoming Webhook\nDISCORD_WEBHOOK_URL]
+    end
+
     B --> MW
     MW -->|slogoc.pages.dev| REDIRECT[301 → slogoc.com]
     MW --> STATIC
@@ -51,6 +56,8 @@ flowchart TD
     FUNC -->|status updates\nreceipts\nreview links| RESEND
     RESEND --> CUST_MAIL
     RESEND --> OWNER_MAIL
+
+    FUNC -.->|new commission embed\n+ admin ping| DW
 ```
 
 ## Key Entry Points

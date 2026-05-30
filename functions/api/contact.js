@@ -1,3 +1,18 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/contact — public-facing contact form endpoint.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Triggered by the Contact tab. Sends two emails via Resend:
+//   1. Notification to slogoc@slogoc.com with reply_to = sender's email
+//   2. Confirmation back to the sender ("got your message")
+//
+// Anti-spam: per-IP rate limit (5/hour) + honeypot field. Like commissions.js,
+// the rate-limit counter is bumped AFTER success — so a bad input doesn't
+// "spend" a slot.
+//
+// /// SUGGESTION: same escHtml helper as commissions.js. Extract to a shared
+// /// utils/html.js so the two stay in sync.
+
 /** Escape user-supplied strings before embedding them in HTML email bodies. */
 function escHtml(str) {
     return String(str ?? '')
@@ -11,6 +26,8 @@ function escHtml(str) {
 export async function onRequestPost({ request, env }) {
     try {
         // --- Rate limiting: max 5 contact messages per IP per hour ---
+        // Separate KV key prefix from the admin-passcode rate limit so a
+        // bot hammering the contact form doesn't lock out the admin too.
         const ip = request.headers.get('cf-connecting-ip') || 'unknown-ip';
         const rateLimitKey = `contact_ratelimit:${ip}`;
         let submissions = await env.RATE_LIMITS.get(rateLimitKey);
@@ -32,6 +49,9 @@ export async function onRequestPost({ request, env }) {
         const { name, email, message, website } = body;
 
         // Honeypot — bots fill this field
+        // Return a fake success so the bot thinks it worked and moves on.
+        // (Returning an error would tell them the form has a honeypot,
+        // making the next bot smarter about avoiding it.)
         if (website) {
             return Response.json({ ok: true });
         }

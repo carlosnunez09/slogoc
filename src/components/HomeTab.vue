@@ -1,34 +1,61 @@
 <script setup>
+// ─── HomeTab ────────────────────────────────────────────────────────────────
+// The landing tab. Shows:
+//   - Donation goal widget (Ko-fi) on the left
+//   - Blog & announcements feed below it
+//   - "Recent Art" grid on the right — newest 10 finished pieces
+//
+// Data: hits three independent endpoints on mount (/api/art, /api/blog,
+// /api/donations) — see the SUGGESTION blocks for known inefficiencies.
+
 import { ref, computed, onMounted } from 'vue';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
+// Convert blog markdown → sanitized HTML. DOMPurify strips any unsafe tags
+// that a malformed/malicious post might contain (script, iframe, on* attrs).
+/// SUGGESTION: marked.parse() runs every time a blog post re-renders. For a
+/// blog that rarely changes mid-session, wrap each post's HTML in a computed
+/// (or pre-compute once when blogPosts arrives) so the parse happens once
+/// per post instead of every render tick.
 const renderMarkdown = (text) => DOMPurify.sanitize(marked.parse(text || ''));
 
+// Single event up to the parent: clicking an artwork opens the lightbox.
+// Parent (MainLayout) owns the modal state.
 const emit = defineEmits(['openModal']);
 
-const recentArtData = ref([]);
-const blogPosts = ref([]);
-const loading = ref(true);
-const artError = ref('');
-const blogError = ref('');
+const recentArtData = ref([]);   // raw response from /api/art (unfiltered)
+const blogPosts = ref([]);       // raw response from /api/blog
+const loading = ref(true);       // true until all three fetches resolve
+const artError = ref('');        // shown if /api/art fails
+const blogError = ref('');       // shown if /api/blog fails (donations failure is silent)
 
-const donationGoal = ref(null);
+const donationGoal = ref(null);  // single active goal, or null if none configured
 
+// Open Ko-fi in a new tab. `noopener` blocks the popup from accessing
+// window.opener — minor security hygiene.
 function openDonate() {
   window.open('https://ko-fi.com/slogoc', '_blank', 'noopener');
 }
 
+// Format a number as a USD amount with 2 decimals. Used for "raised" + "goal".
 function fmtAmount(n) {
   return '$' + Number(n).toFixed(2);
 }
 
+// Compute the progress bar fill % (0-100). Clamps to 100 if the goal has been
+// exceeded, and returns 0 for missing/invalid goals so we never NaN the bar.
 function goalPct(g) {
   if (!g || g.target_amount <= 0) return 0;
   return Math.min(100, Math.round((g.raised / g.target_amount) * 100));
 }
 
 onMounted(async () => {
+  /// SUGGESTION: these three fetches are independent but run sequentially —
+  /// each waits for the previous to finish. Use Promise.allSettled so they
+  /// run in parallel and the total wait is max(t1,t2,t3) instead of t1+t2+t3.
+  /// Also see the bigger SUGGESTION: /api/art is fetched here, in GalleryTab,
+  /// AND in CommissionsTab — one shared composable would dedupe all three.
   try {
     const artRes = await fetch('/api/art');
     if (artRes.ok) {
@@ -67,11 +94,15 @@ onMounted(async () => {
 });
 
 // Flatten tags — handles both clean arrays and legacy newline/comma-in-one-element entries
+// Historically some artworks were saved with all tags squashed into a single
+// string like ["finished, 2026, fullbody"] or even ["finished\n2026"]. This
+// splits those apart so filtering by tag works for both old and new data.
 function flattenTags(tags) {
   if (!Array.isArray(tags)) return [];
   const result = [];
   for (const t of tags) {
     if (typeof t === 'string') {
+      // Split on newlines or commas, then strip leading '#' and lowercase.
       t.split(/[\n,]+/).forEach(seg => {
         const clean = seg.trim().replace(/^#+/, '').trim();
         if (clean) result.push(clean.toLowerCase());
@@ -82,18 +113,29 @@ function flattenTags(tags) {
 }
 
 // Extract year tag (e.g. "2026", "2025") from tags, defaulting to 0 if none
+// Used to sort the gallery — newer years bubble to the top, falling back to
+// 0 for legacy art with no year tag (which sorts to the bottom).
 function getYearTag(art) {
   const year = flattenTags(art.tags).find(t => /^\d{4}$/.test(t));
   return year ? parseInt(year) : 0;
 }
 
 // Only show items tagged "#Finished", sorted by year tag desc then id desc, capped at 10
+/// SUGGESTION: flattenTags(art.tags) gets called once per item for the
+/// filter AND again inside getYearTag during the sort — for the same art.
+/// Compute the flattened tags + year once per item in a .map() pass:
+///   const tagged = recentArtData.value.map(a => ({ a, tags: flattenTags(a.tags), year: ... }));
+/// then filter/sort over `tagged`. Bigger win on the gallery (which has the
+/// same pattern over many more items).
 const recentArt = computed(() => {
   return [...recentArtData.value]
     .filter(art => flattenTags(art.tags).includes('finished'))
     .sort((a, b) => {
       const yearDiff = getYearTag(b) - getYearTag(a);
       if (yearDiff !== 0) return yearDiff;
+      // Tiebreak: higher id = more recently uploaded.
+      // IMPORTANT: id order is intentional — don't switch to created_at, it
+      // would change which artwork wins the tiebreak.
       return b.id - a.id;
     })
     .slice(0, 10);
@@ -105,6 +147,15 @@ const recentArt = computed(() => {
     <aside class="sidebar">
 
       <!-- Donation goal widget -->
+      <!--
+        Two variants:
+        1. donationGoal is set → full progress widget with title + bar + amounts
+        2. no goal configured → minimal "Support the Art" card with just the Donate button
+
+        /// SUGGESTION: the Donate button + Ko-fi badge markup is duplicated
+        /// between both branches. Extract a <GoalWidgetFooter> (or just a
+        /// shared <template> snippet) so the buttons live in one place.
+      -->
       <div v-if="donationGoal" class="goal-widget">
         <div class="goal-widget-title">{{ donationGoal.title }}</div>
         <p v-if="donationGoal.description" class="goal-widget-desc">{{ donationGoal.description }}</p>
@@ -163,6 +214,16 @@ const recentArt = computed(() => {
       <div v-if="loading" style="color: rgba(255,255,255,0.85);">Loading artwork...</div>
       <div v-else-if="artError" style="color: #ff8888;">{{ artError }}</div>
       <div v-else class="art-grid">
+        <!--
+          Three branches per item depending on media_type:
+          - video: native <video> with autoplay/loop/muted (silent loop preview)
+          - gif:   plain <img> using the .gif URL (browser handles animation)
+          - else:  static <img> using thumbnail when present, original URL as fallback
+
+          loading="eager" for the first two cards (above the fold, LCP candidates)
+          and "lazy" for the rest. fetchpriority="high" on the very first image
+          tells the browser to prioritize its download — improves LCP.
+        -->
         <div v-for="(art, index) in recentArt" :key="art.id" class="art-card">
           <div class="art-img-container" @click="emit('openModal', art)">
             <video
@@ -195,6 +256,12 @@ const recentArt = computed(() => {
               @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }"
             />
           </div>
+          <!--
+            /// SUGGESTION: the @error WebP-to-PNG fallback above is duplicated
+            /// in GalleryTab.vue, CommissionsTab.vue, and ArtModal.vue. Extract
+            /// to a shared util (utils/imageFallback.js) and reference by name —
+            /// also avoids creating a new closure per render.
+          -->
           <div class="art-caption-area">
             <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>
             <div class="art-tags">

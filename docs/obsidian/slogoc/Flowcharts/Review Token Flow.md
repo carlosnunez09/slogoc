@@ -40,20 +40,22 @@ flowchart TD
 
 ---
 
-## Review Submission Form Fields
+## Review submission form fields
 
 ```mermaid
 flowchart LR
-    subgraph FORM["ReviewPage.vue Form"]
-        F1["nickname\nRequired · max 100 chars"]
-        F2["overall_rating\nRequired · 1–5 stars"]
-        F3["communication_rating\nRequired · 1–5 stars"]
-        F4["turnaround_rating\nRequired · 1–5 stars"]
-        F5["cost_rating\nRequired · 1–5 stars"]
-        F6["review_text\nRequired · max 1000 chars\n(public)"]
-        F7["private_feedback\nOptional · max 1000 chars\n(admin-only, emailed immediately)"]
+    subgraph FORM["ReviewPage.vue"]
+        F1["nickname\nRequired"]
+        F2["overall_rating\nRequired · 1–5"]
+        F3["communication_rating\nOptional · 1–5"]
+        F4["turnaround_rating\nOptional · 1–5"]
+        F5["cost_rating\nOptional · 1–5"]
+        F6["review_text\nOptional · public"]
+        F7["private_feedback\nOptional · admin-only email"]
     end
 ```
+
+Server validation mirrors `functions/api/reviews/submit.js` (see migration `relax-review-ratings` in [[Database Schema]]).
 
 ---
 
@@ -67,7 +69,7 @@ flowchart TD
     B -->|Approve| C[status = approved]
     B -->|Delete| D[Row deleted permanently]
     C --> E[GET /api/reviews returns it\nLIMIT 10 newest approved]
-    E --> F[⭐ Displayed on public site\nHomeTab.vue Reviews section]
+    E --> F[⭐ Displayed on public site\nQueueTab / Home sections\nas implemented]
     F --> G[Shows: nickname, star ratings,\nreview text, ✓ Verified Buyer]
 ```
 

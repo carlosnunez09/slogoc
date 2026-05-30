@@ -1,3 +1,21 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/upload — admin POST endpoint for adding new artwork to the gallery.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Called by the admin dashboard after the artist clicks "Publish All".
+// Receives multipart/form-data with up to three files per artwork:
+//   - image     (watermarked watermarked render — what visitors see)
+//   - thumbnail (600px-wide WebP for the gallery cards)
+//   - original  (unwatermarked source file — never served publicly)
+// Plus metadata: caption, display_caption, tags (JSON array), media_type.
+//
+// All three files go to R2 under year-prefixed paths (e.g. 2026/.../foo.webp).
+// The metadata + R2 paths land in the Artworks D1 table.
+//
+// /// SUGGESTION: the three R2 puts below run sequentially. They're independent
+// /// (different keys) so they could run in parallel via Promise.all() — would
+// /// roughly halve upload latency for typical 3-file artworks.
+
 import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
 
 export async function onRequestPost({ request, env }) {
@@ -31,6 +49,8 @@ export async function onRequestPost({ request, env }) {
             return new Response(JSON.stringify({ error: 'No image uploaded' }), { status: 400 });
         }
 
+        // Per-media-type size caps. Video is allowed the most because MP4s
+        // are uncompressed; static images should never need more than 20MB.
         const maxSize = media_type === 'video' ? 100 * 1024 * 1024
                       : media_type === 'gif'   ? 30  * 1024 * 1024
                       :                          20  * 1024 * 1024;
@@ -47,6 +67,9 @@ export async function onRequestPost({ request, env }) {
             return new Response(JSON.stringify({ error: 'Invalid tags format. Expected a JSON array.' }), { status: 400 });
         }
 
+        // Determine which year-folder this art lives under in R2.
+        // Default is the current year, but a 4-digit "year tag" overrides it
+        // so the artist can backdate uploads to the year the piece was made.
         let yearFolder = new Date().getFullYear().toString();
         const yearMatch = tagsArray.find(t => /^\d{4}$/.test(t));
         if (yearMatch) yearFolder = yearMatch;

@@ -1,19 +1,32 @@
 <script setup>
+// ─── ContactTab ─────────────────────────────────────────────────────────────
+// Simple "Contact" tab — a name/email/message form that POSTs to /api/contact.
+// On the server side it relays the message via Resend (see functions/api/contact.js).
+//
+// Anti-spam: includes a honeypot field (`website`) hidden from real users via
+// CSS — bots autofill it, we reject those submissions on the server.
+
 import { ref } from 'vue';
 import { useHaptics } from '../composables/useHaptics.js';
 
 const { haptic, hapticConfirm, hapticError } = useHaptics();
 
+// Single source of form state. `website` is the honeypot — never filled by
+// real users (hidden via the .honeypot CSS class).
 const form = ref({ name: '', email: '', message: '', website: '' });
+// Map of field-name → error message. Keys reflect which field failed.
 const errors = ref({});
-const submitting = ref(false);
-const submitted = ref(false);
-const submitError = ref('');
+const submitting = ref(false); // disables the submit button during the request
+const submitted = ref(false);  // swaps the form for the success card on success
+const submitError = ref('');   // top-level error (server returned non-200)
 
+// Light client-side validation. Server validates again — this is just UX.
+// Returns true if everything passes; populates `errors` either way.
 function validate() {
   const e = {};
   if (!form.value.name.trim())    e.name    = 'Name is required.';
   if (!form.value.email.trim())   e.email   = 'Email is required.';
+  // Loose email check — must contain @ and a dot. Server does stricter checks.
   else if (!form.value.email.includes('@') || !form.value.email.includes('.'))
                                   e.email   = 'Enter a valid email address.';
   if (!form.value.message.trim()) e.message = 'Message is required.';
@@ -21,6 +34,9 @@ function validate() {
   return Object.keys(e).length === 0;
 }
 
+// Submit the form to /api/contact. Trims fields before sending so accidental
+// trailing spaces don't show up in the email. Honeypot field is sent as-is
+// so the server can check it.
 async function send() {
   submitError.value = '';
   if (!validate()) {
@@ -51,6 +67,7 @@ async function send() {
   }
 }
 
+// Clear all state so the user can send another message after success.
 function reset() {
   form.value = { name: '', email: '', message: '', website: '' };
   errors.value = {};

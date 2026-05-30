@@ -1,7 +1,30 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/commissions — the heart of the booking system.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// POST   /api/commissions       → public submit (rate-limited, honeypot-protected)
+// GET    /api/commissions       → admin list (?trash=true returns soft-deleted)
+// PATCH  /api/commissions?id=N  → admin update (status, notes, restore from trash)
+// DELETE /api/commissions?id=N  → admin soft-delete (only for completed/declined/finished)
+//
+// On status transitions to certain stages we also:
+//   - email the client (subject + message looked up by status)
+//   - mint a single-use review_token when status reaches 'finished'
+//   - record an "emails_sent" entry so the admin's preview UI knows what was sent
+//
+// /// SUGGESTION: this file is ~880 lines because it bundles validation,
+// /// DB access, email templating, AND Discord webhook posting. Worth splitting:
+// ///   - sendCommissionReceipt() + sendStatusUpdate()  → email-templates.js (shared with frontend)
+// ///   - notifyDiscord()                                → discord.js
+// /// Same for the inline HTML templates.
+
 import { checkAdminPasscode } from './auth';
 import { findNextCommissionIdD1 } from './commission-id.js';
 
 // ─── Pricing Map ────────────────────────────────────────────────────────────
+/// SUGGESTION: this PRICING map is defined but never referenced anywhere
+/// in this file. Dead code — safe to delete (the actual prices live in the
+/// frontend's pricingMatrix in CommissionsTab.vue).
 const PRICING = {
     headshot: '$25',
     halfbody: '$40',
@@ -18,7 +41,11 @@ const TYPE_LABELS = {
     other: 'Other'
 };
 
-/** Escape user-supplied strings before embedding them in HTML email bodies. */
+/** Escape user-supplied strings before embedding them in HTML email bodies.
+ *  Inputs like name/email/description are concatenated into the email HTML
+ *  template, so anything containing <, >, &, ", ' needs to be encoded to
+ *  prevent (a) broken rendering and (b) HTML injection in the receipt email.
+ */
 function escHtml(str) {
     return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -55,6 +82,11 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
         const safeDescription = escHtml(description);
 
         // ── Get pending commission count + total art count ───────────────────
+        // These two numbers are surfaced in the owner-notification email
+        // as a "📋 N pending · 🖼 N artworks" banner. The COUNT(*) lookups
+        // are cheap but the round-trips are not.
+        /// SUGGESTION: two sequential `await` calls = two D1 round-trips.
+        /// Use env.DB.batch([stmt1, stmt2]) to fetch both in one call.
         let pendingCount = '?';
         let artCount = '?';
         try {
@@ -234,6 +266,11 @@ async function sendEmails(env, { name, name_platform, email, commission_type, de
 }
 
 // Waiting stages (w_*) are intentionally absent — no email fires for them.
+// /// SUGGESTION: these two maps (STATUS_SUBJECT / STATUS_MESSAGE) are
+// /// duplicated in AdminDashboard.vue (twice — SENT_EMAIL_SUBJECT/MESSAGE
+// /// and STATUS_SUBJECT_PREVIEW/STATUS_MESSAGE_PREVIEW). Three copies of the
+// /// same data. Extract to a single src/utils/email-templates.js module
+// /// imported by all three call sites.
 const STATUS_SUBJECT = {
     accepted:    'Your commission has been accepted!',
     sketching:   'Work has started on your commission!',
@@ -341,6 +378,13 @@ async function sendStatusUpdateEmail(env, { name, email, commissionId, status, c
 /**
  * POST a rich embed to the Discord Incoming Webhook configured in DISCORD_WEBHOOK_URL.
  * No-ops silently if the env var is absent or the request fails.
+ *
+ * Used by onRequestPost (every new commission) — the artist gets an
+ * @everyone ping in their private Discord with the full request payload
+ * formatted as fields on a Discord embed.
+ *
+ * Failure mode: best-effort. We don't want a Discord outage to break commission
+ * submissions, so any error here is logged and swallowed.
  */
 async function notifyDiscord(env, { commissionId, name, name_platform, email, commission_type, commission_style, commission_size, commission_background, description, price, coupon_code, discountApplied, refCount }) {
     const webhookUrl = env.DISCORD_WEBHOOK_URL;
@@ -392,6 +436,25 @@ async function notifyDiscord(env, { commissionId, name, name_platform, email, co
 /**
  * POST /api/commissions — Public (rate-limited)
  * Submit a new commission request. Accepts FormData with optional reference images.
+ *
+ * Flow:
+ *   1. Rate-limit check (3 submissions per IP per hour)
+ *   2. Parse + validate required fields, length limits, honeypot
+ *   3. Validate coupon (if any) — server-side, source of truth
+ *   4. Insert commission row with a gap-filled ID (see commission-id.js)
+ *   5. Upload reference images to R2 under commissions/{id}/N-name.png
+ *   6. Update commission row with the JSON array of R2 keys
+ *   7. Increment rate-limit counter (only after success)
+ *   8. Record coupon redemption + bump uses_count
+ *   9. Send receipt to user + notification to owner via Resend
+ *  10. Notify Discord webhook
+ *  11. Return { success: true, id }
+ *
+ * /// SUGGESTION: steps 9-10 are blocking awaits before the response is
+ * /// returned. That can add 1-3s to the user's "Submitting…" spinner for
+ * /// no benefit — they don't need to wait for the email/webhook to fire.
+ * /// Use ctx.waitUntil(Promise.all([sendEmails, notifyDiscord])) to fire
+ * /// them after the response and return immediately.
  */
 export async function onRequestPost({ request, env }) {
     try {
@@ -540,12 +603,19 @@ export async function onRequestPost({ request, env }) {
         ).run();
 
         // --- Upload reference images to R2 under commissions/{id}/ ---
+        // Up to 10 images per submission (matches client-side MAX_IMAGES).
+        // Filenames are sanitized to alphanumeric + dot + hyphen so weird
+        // characters from clients' file managers don't break R2 keys.
+        /// SUGGESTION: this for-loop awaits each put() sequentially. The
+        /// puts are independent — collect them and run via Promise.all().
+        /// For 5 reference images this is ~5x faster.
         const referenceKeys = [];
         for (let i = 0; i < 10; i++) {
             const file = formData.get(`ref_image_${i}`);
             if (!file || typeof file === 'string') continue;
 
             // Validate size (50MB max per image)
+            // Matches the client-side cap; this is the server-side safety net.
             if (file.size > 50 * 1024 * 1024) continue;
 
             const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
@@ -585,12 +655,17 @@ export async function onRequestPost({ request, env }) {
         }
 
         // --- Send emails (receipt to user + notification to owner) ---
+        /// SUGGESTION: this await blocks the response by ~1-2s while
+        /// Resend's API responds. Move to ctx.waitUntil() to fire-and-forget
+        /// so the user gets their "submitted" confirmation immediately.
         await sendEmails(env, {
             name, name_platform, email, discord, commission_type, description,
             price, commissionId, gallery_agreed, originalPrice, discountApplied
         });
 
         // --- Notify Discord ---
+        /// SUGGESTION: same as above — Discord webhook call can run in
+        /// the background. Combine both into one ctx.waitUntil(Promise.all([...])).
         await notifyDiscord(env, {
             commissionId, name, name_platform, email,
             commission_type, commission_style, commission_size, commission_background,
@@ -615,6 +690,15 @@ export async function onRequestPost({ request, env }) {
 /**
  * GET /api/commissions — Admin only
  * List all commissions, optionally filtered by status.
+ *
+ * Query params:
+ *   ?status=pending     — filter to one status
+ *   ?trash=true         — return only soft-deleted commissions
+ *   (no params)         — all non-deleted, oldest first
+ *
+ * reference_urls is stored as a JSON string in D1 (since SQLite has no
+ * native array type) — we parse it server-side here so the client gets
+ * a real array.
  */
 export async function onRequestGet({ request, env }) {
     try {
@@ -662,6 +746,19 @@ export async function onRequestGet({ request, env }) {
 /**
  * PATCH /api/commissions?id=<id> — Admin only
  * Update commission status and/or admin notes.
+ *
+ * Two distinct shapes:
+ *   { restore: true }                 → un-soft-delete from trash
+ *   { status?, admin_notes?, budget? } → field-by-field update
+ *
+ * Important side-effects when status changes:
+ *   - First time reaching 'finished' → mint a UUID review_token (one-shot)
+ *   - 'finished' or 'completed'      → record finished_at timestamp
+ *   - Status mapped in STATUS_SUBJECT → email client (once per status)
+ *
+ * The "once per status" check uses the emails_sent column (JSON array of
+ * keys + snapshot metadata). Re-opening a commission and re-finishing
+ * doesn't trigger a duplicate review request — see alreadySent() below.
  */
 export async function onRequestPatch({ request, env }) {
     try {
@@ -832,6 +929,11 @@ export async function onRequestPatch({ request, env }) {
 /**
  * DELETE /api/commissions?id=<id> — Admin only
  * Soft-delete a commission. Only allowed for completed or declined commissions.
+ *
+ * Sets deleted_at = now() rather than removing the row, so admin can
+ * still restore later via PATCH { restore: true }. Active in-progress
+ * commissions can't be trashed — must be finished/declined first to avoid
+ * accidentally orphaning client work.
  */
 export async function onRequestDelete({ request, env }) {
     try {

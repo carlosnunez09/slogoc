@@ -1,15 +1,34 @@
 <script setup>
+// ─── ArtModal ───────────────────────────────────────────────────────────────
+// Full-screen lightbox shown when a gallery item is clicked.
+// Handles three kinds of media:
+//   - Static image — straight <img> tag, with a .webp → .png fallback.
+//   - Video (.mp4) — native <video> with controls/autoplay/loop.
+//   - GIF — custom canvas-based player (so we can offer speed controls).
+//
+// The GIF player is non-trivial because we need per-frame disposal handling
+// and variable-speed playback. See playGifFrame() comments below.
+
 import { ref, watch, onUnmounted } from 'vue';
 import { parseGIF, decompressFrames } from 'gifuct-js';
+/// SUGGESTION: gifuct-js is eagerly imported here, so every page that mounts
+/// ArtModal pulls it into the bundle even if the user never opens a GIF.
+/// Change to a dynamic import inside loadGif():
+///   const { parseGIF, decompressFrames } = await import('gifuct-js');
+/// This moves the lib out of the initial chunk and only loads it on demand.
 import { useHaptics } from '../composables/useHaptics.js';
 
 const props = defineProps({
+  // The artwork to display. Shape: { url, thumbnail_url, media_type, caption,
+  // display_caption, tags, ... } — see /api/art for the full shape.
   image: {
     type: Object,
     required: true
   }
 });
 
+// Emitted when the user clicks the backdrop, the × button, or hits Escape.
+// Parent (MainLayout) listens and clears `selectedImage` to unmount the modal.
 const emit = defineEmits(['close']);
 const { haptic } = useHaptics();
 
@@ -19,11 +38,16 @@ function close() {
 }
 
 // ─── GIF player ──────────────────────────────────────────────────────────────
+// The displayed canvas the user actually sees.
 const gifCanvas  = ref(null);
+// User-selected playback speed (1× by default; see SPEED_OPTIONS).
 const gifSpeed   = ref(1);
+// True while we're fetching + decoding the GIF.
 const gifLoading = ref(false);
+// Set if the fetch or decode fails — surfaced as an inline error message.
 const gifError   = ref('');
 
+// Speed picker options shown below the GIF.
 const SPEED_OPTIONS = [
   { label: '0.25×', value: 0.25 },
   { label: '0.5×',  value: 0.5  },
@@ -32,12 +56,15 @@ const SPEED_OPTIONS = [
   { label: '4×',    value: 4    },
 ];
 
-let gifFrames      = [];
-let gifFrameIndex  = 0;
-let gifTimer       = null;
-let offscreenCanvas = null;
-let offCtx         = null;
+// Module-local (non-reactive) playback state — kept outside refs because Vue's
+// reactivity proxy would just add overhead here; we mutate these every frame.
+let gifFrames      = [];   // decoded GIF frames from gifuct-js
+let gifFrameIndex  = 0;    // index of the frame we're about to draw
+let gifTimer       = null; // setTimeout handle for the next frame
+let offscreenCanvas = null; // hidden canvas we composite frames onto first
+let offCtx         = null;  // its 2D context
 
+// Cancel any pending frame draw. Safe to call even if no timer is queued.
 function stopGif() {
   if (gifTimer !== null) {
     clearTimeout(gifTimer);
@@ -45,6 +72,11 @@ function stopGif() {
   }
 }
 
+// Draw the current frame to the visible canvas, then schedule the next one.
+// Why offscreen canvas? GIFs are composited frame-on-frame — each frame is a
+// "patch" applied at an x,y offset on top of the previous result. The
+// offscreen canvas holds the accumulated state; the main canvas is just where
+// we blit the final composite each tick.
 function playGifFrame() {
   if (!gifFrames.length || !gifCanvas.value) return;
 
@@ -52,11 +84,15 @@ function playGifFrame() {
   const mainCtx = gifCanvas.value.getContext('2d');
 
   // Handle disposal of previous frame
+  // GIF disposal method 2 = "restore to background" — clear the previous
+  // frame's region before drawing the next. Disposal 0/1 leave it in place.
   const prev = gifFrames[(gifFrameIndex + gifFrames.length - 1) % gifFrames.length];
   if (gifFrameIndex > 0 && prev.disposalType === 2) {
     offCtx.clearRect(prev.dims.left, prev.dims.top, prev.dims.width, prev.dims.height);
   }
 
+  // Paint this frame's patch onto the offscreen canvas, then copy the whole
+  // accumulated image to the visible canvas.
   const imageData = new ImageData(frame.patch, frame.dims.width, frame.dims.height);
   offCtx.putImageData(imageData, frame.dims.left, frame.dims.top);
   mainCtx.clearRect(0, 0, gifCanvas.value.width, gifCanvas.value.height);
@@ -64,10 +100,13 @@ function playGifFrame() {
 
   gifFrameIndex = (gifFrameIndex + 1) % gifFrames.length;
   // frame.delay is in centiseconds (1/100s)
+  // Divide by user-selected speed to get effective delay. 20ms floor prevents
+  // some GIFs with bogus 0ms delays from saturating the main thread.
   const delayMs = Math.max(20, (frame.delay * 10) / gifSpeed.value);
   gifTimer = setTimeout(playGifFrame, delayMs);
 }
 
+// Fetch the GIF, decode it into frame patches, set up canvases, start playback.
 async function loadGif(url) {
   stopGif();
   gifFrames     = [];
@@ -80,6 +119,7 @@ async function loadGif(url) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buffer = await res.arrayBuffer();
     const parsed = parseGIF(buffer);
+    // `true` = build each frame's patch RGBA buffer (decompressFrames flag).
     gifFrames = decompressFrames(parsed, true);
 
     if (!gifFrames.length) throw new Error('No frames found in GIF');
@@ -88,11 +128,16 @@ async function loadGif(url) {
     const h = gifFrames[0].dims.height;
 
     // Set up canvases once the DOM ref is ready
+    /// SUGGESTION: setTimeout(0) here is just waiting for the DOM ref to
+    /// populate. Vue exposes `await nextTick()` for exactly this — it's
+    /// clearer and slightly faster (no timer registration).
     await new Promise(r => setTimeout(r, 0));
     if (!gifCanvas.value) return;
     gifCanvas.value.width  = w;
     gifCanvas.value.height = h;
 
+    // Offscreen canvas holds the accumulated frame state. Same dims as the
+    // visible canvas; we never show this one — see playGifFrame for why.
     offscreenCanvas = document.createElement('canvas');
     offscreenCanvas.width  = w;
     offscreenCanvas.height = h;
@@ -107,6 +152,8 @@ async function loadGif(url) {
 }
 
 // Restart playback when speed changes mid-play
+// stopGif clears the pending timeout; playGifFrame uses the new gifSpeed value
+// next time it computes the delay.
 watch(gifSpeed, () => {
   if (gifFrames.length) {
     stopGif();
@@ -115,6 +162,8 @@ watch(gifSpeed, () => {
 });
 
 // Load GIF when modal opens with a GIF
+// `immediate: true` runs this on first mount too, so the initial image is
+// handled the same way as a later change.
 watch(() => props.image, (img) => {
   if (img?.media_type === 'gif') {
     loadGif(img.url);
@@ -123,6 +172,7 @@ watch(() => props.image, (img) => {
   }
 }, { immediate: true });
 
+// Make sure the timer doesn't keep firing after the modal closes.
 onUnmounted(stopGif);
 </script>
 
@@ -162,6 +212,17 @@ onUnmounted(stopGif);
       </template>
 
       <!-- ── Static image ── -->
+      <!--
+        @error handler: if .webp fails to load (e.g. legacy art uploaded
+        before WebP migration), retry with the .png extension. Only swaps
+        the extension once to avoid an infinite retry loop.
+      -->
+      <!--
+        /// SUGGESTION: this inline arrow is duplicated in HomeTab.vue,
+        /// GalleryTab.vue, and here. Extract to a shared util
+        /// (e.g. utils/imageFallback.js) and reference by name. Bonus:
+        /// the function is currently re-created on every render.
+      -->
       <img
         v-else
         :src="image.url"

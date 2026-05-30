@@ -1,3 +1,15 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// /api/image/[filename] — legacy single-segment image route.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Older artworks were stored under a flat single-segment key (no year folder).
+// The newer route is api/image/[[path]] above; this file is kept around so
+// links to old images keep working without a 404.
+//
+// /// SUGGESTION: if you're confident no old artworks still reference a
+// /// non-year-prefixed key, this file can be deleted entirely — the
+// /// [[path]] route already handles single-segment cases.
+
 export async function onRequestGet(context) {
     const { env, params } = context;
 
