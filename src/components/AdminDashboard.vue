@@ -1,10 +1,11 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent, markRaw } from 'vue';
 import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, Settings, Heart, Percentage } from '@iconoir/vue';
 const ReviewPage = defineAsyncComponent(() => import('./ReviewPage.vue'));
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
+import { isPsdFile, parsePsdFile, renderPsdLayers, serialisePsdLayers } from '../utils/psd.js';
 
 const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'donations', 'coupons', 'trash', 'preview', 'settings'];
 const _savedTab = localStorage.getItem('admin_active_tab');
@@ -36,11 +37,13 @@ watch(apiPasscode, v => localStorage.setItem('admin_passcode', v));
 // ─── Art Upload State (staging queue) ─────────────────────────────────────
 const stagedFiles = ref([]); // [{ id, file, previewUrl, caption, tags, status, error }]
 const publishingAll = ref(false);
+const activeUploadAction = ref('');
 
 // ─── Art List State ─────────────────────────────────────────────────────────
 const artList = ref([]);
 const loadingArt = ref(false);
 const artError = ref('');
+const artStatusFilter = ref('all');
 
 // ─── Blog State ─────────────────────────────────────────────────────────────
 const blogTitle = ref('');
@@ -209,9 +212,17 @@ async function saveEdit(art) {
 async function loadArtList() {
   loadingArt.value = true;
   artError.value = '';
+  if (!apiPasscode.value) {
+    artError.value = 'Enter your admin passcode to load the private artwork library.';
+    loadingArt.value = false;
+    return;
+  }
   try {
-    const res = await fetch('/api/art');
+    const res = await fetch('/api/art?all=true', {
+      headers: { 'x-admin-passcode': apiPasscode.value },
+    });
     if (res.ok) artList.value = await res.json();
+    else if (res.status === 401) artError.value = 'Enter a valid admin passcode to manage artwork.';
     else artError.value = 'Failed to load artworks.';
   } catch { artError.value = 'Network error.'; }
   finally { loadingArt.value = false; }
@@ -360,36 +371,93 @@ onMounted(() => {
 });
 
 // ─── File staging ────────────────────────────────────────────────────────────
-const handleArtFileChange = (e) => {
+const handleArtFileChange = async (e) => {
   const files = Array.from(e.target.files);
+  e.target.value = '';
   const startIdx = stagedFiles.value.length;
   for (const file of files) {
-    stagedFiles.value.push({
+    const item = {
       id: crypto.randomUUID(),
       file,
-      previewUrl: URL.createObjectURL(file),
+      originalFile: file,
+      rasterFile: isPsdFile(file) ? null : file,
+      previewUrl: isPsdFile(file) ? null : URL.createObjectURL(file),
       caption: '',
       display_caption: '',
       tags: [],
-      status: 'pending',
+      status: isPsdFile(file) ? 'parsing' : 'pending',
       error: '',
+      sourceType: isPsdFile(file) ? 'psd' : 'image',
+      psdDocument: null,
+      psdLayers: [],
+      psdRendering: false,
       wmOpen:       false,
       wmRendering:  false,
       wmPreviewUrl: null,
       wmSettings: { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 },
-    });
+    };
+    stagedFiles.value.push(item);
+
+    if (item.sourceType === 'psd') {
+      try {
+        const parsed = await parsePsdFile(file);
+        item.psdDocument = markRaw(parsed.psd);
+        item.psdLayers = parsed.layers.map(layer => ({ ...layer, layer: markRaw(layer.layer) }));
+        item.rasterFile = new File(
+          [parsed.previewBlob],
+          `${file.name.replace(/\.psd$/i, '')}-preview.png`,
+          { type: 'image/png' },
+        );
+        item.previewUrl = URL.createObjectURL(parsed.previewBlob);
+        item.status = 'pending';
+      } catch (error) {
+        item.status = 'error';
+        item.error = error.message;
+      }
+    }
   }
-  e.target.value = '';
   // Access items through the reactive array so mutations in previewWatermark
   // go through Vue's Proxy and trigger template updates correctly.
   if (wmImg.value) {
-    stagedFiles.value.slice(startIdx).forEach(item => previewWatermark(item));
+    stagedFiles.value
+      .slice(startIdx)
+      .filter(item => item.status === 'pending')
+      .forEach(item => previewWatermark(item));
   }
   // else: auto-applied once watermark SVG finishes loading (see loadWatermarkImage)
 };
 
 const removeStagedFile = (id) => {
+  const item = stagedFiles.value.find(file => file.id === id);
+  if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  if (item?.wmPreviewUrl) URL.revokeObjectURL(item.wmPreviewUrl);
   stagedFiles.value = stagedFiles.value.filter(f => f.id !== id);
+};
+
+const updatePsdPreview = async (item) => {
+  if (!item.psdDocument) return;
+  item.psdRendering = true;
+  item.error = '';
+  try {
+    const blob = await renderPsdLayers(item.psdDocument, item.psdLayers);
+    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    item.previewUrl = URL.createObjectURL(blob);
+    item.rasterFile = new File(
+      [blob],
+      `${item.file.name.replace(/\.psd$/i, '')}-preview.png`,
+      { type: 'image/png' },
+    );
+    await previewWatermark(item);
+  } catch (error) {
+    item.error = `Layer preview failed: ${error.message}`;
+  } finally {
+    item.psdRendering = false;
+  }
+};
+
+const setAllPsdLayers = async (item, visible) => {
+  item.psdLayers.forEach(layer => { layer.visible = visible; });
+  await updatePsdPreview(item);
 };
 
 // ─── Watermark ───────────────────────────────────────────────────────────────
@@ -436,7 +504,7 @@ const applyWatermark = (file, settings = WM_DEFAULTS) => {
 const previewWatermark = async (item) => {
   item.wmRendering = true;
   try {
-    const blob = await applyWatermark(item.file, item.wmSettings);
+    const blob = await applyWatermark(item.rasterFile, item.wmSettings);
     if (item.wmPreviewUrl) URL.revokeObjectURL(item.wmPreviewUrl);
     item.wmPreviewUrl = URL.createObjectURL(blob);
   } catch (err) {
@@ -447,31 +515,39 @@ const previewWatermark = async (item) => {
 };
 
 // ─── Publish All ─────────────────────────────────────────────────────────────
-const publishAll = async () => {
-  const pending = stagedFiles.value.filter(f => f.status === 'pending' || f.status === 'error');
-  if (pending.length === 0) return alert('No files to publish.');
+const publishAll = async (publicationStatus = 'draft') => {
+  const pending = stagedFiles.value.filter(
+    file => file.rasterFile && (file.status === 'pending' || file.status === 'error'),
+  );
+  if (pending.length === 0) return alert('No files are ready to upload.');
   publishingAll.value = true;
+  activeUploadAction.value = publicationStatus;
 
   for (const item of pending) {
     try {
       item.status = 'watermarking';
-      const watermarkedBlob = await applyWatermark(item.file, item.wmSettings);
+      const watermarkedBlob = await applyWatermark(item.rasterFile, item.wmSettings);
 
       item.status = 'uploading';
       const formData = new FormData();
       const webpName = item.file.name.replace(/\.[^.]+$/, '') + '.webp';
       formData.append('image', watermarkedBlob, webpName);
-      formData.append('original', item.file, item.file.name);
+      formData.append('original', item.originalFile, item.originalFile.name);
       formData.append('caption', item.caption);
       formData.append('display_caption', item.display_caption || '');
       formData.append('tags', JSON.stringify(item.tags));
+      formData.append('status', publicationStatus);
+      formData.append('layers_json', JSON.stringify(serialisePsdLayers(item.psdLayers)));
 
       const res = await fetch('/api/upload', {
         method: 'POST',
         headers: { 'x-admin-passcode': apiPasscode.value },
         body: formData
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || `Upload failed (${res.status})`);
+      }
       item.status = 'done';
     } catch (e) {
       item.status = 'error';
@@ -480,16 +556,23 @@ const publishAll = async () => {
   }
 
   publishingAll.value = false;
-  // Reload the published art list
+  activeUploadAction.value = '';
   await loadArtList();
-  // Remove successfully published items from staging
-  stagedFiles.value = stagedFiles.value.filter(f => f.status !== 'done');
+  stagedFiles.value
+    .filter(file => file.status === 'done')
+    .forEach(file => {
+      if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
+      if (file.wmPreviewUrl) URL.revokeObjectURL(file.wmPreviewUrl);
+    });
+  stagedFiles.value = stagedFiles.value.filter(file => file.status !== 'done');
 };
 
 // ─── Download Art ─────────────────────────────────────────────────────────────
 async function downloadArtFile(url, filename) {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, {
+      headers: url.includes('/originals/') ? { 'x-admin-passcode': apiPasscode.value } : {},
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const blob = await res.blob();
     const a = document.createElement('a');
@@ -595,6 +678,26 @@ const deleteArt = async (id) => {
     alert('Delete failed: ' + e.message);
   }
 };
+
+async function toggleArtStatus(art) {
+  const nextStatus = art.status === 'published' ? 'draft' : 'published';
+  try {
+    const res = await fetch(`/api/art?id=${art.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-passcode': apiPasscode.value,
+      },
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Status update failed');
+    art.status = nextStatus;
+    art.published_at = body.artwork.published_at;
+  } catch (error) {
+    alert(`Could not ${nextStatus === 'published' ? 'publish' : 'move to drafts'}: ${error.message}`);
+  }
+}
 
 // ─── Post Blog ───────────────────────────────────────────────────────────────
 const handleBlogSubmit = async () => {
@@ -756,10 +859,15 @@ function onChipKeydown(e, context, tagsArray) {
 // ─── Art search + view mode ───────────────────────────────────────────────────
 const artSearch = ref('');
 const artViewMode = ref('list'); // 'list' | 'grid'
+const draftArtCount = computed(() => artList.value.filter(art => art.status === 'draft').length);
+const publishedArtCount = computed(() => artList.value.filter(art => art.status === 'published').length);
 const filteredArtList = computed(() => {
-  if (!artSearch.value.trim()) return artList.value;
+  let items = artStatusFilter.value === 'all'
+    ? artList.value
+    : artList.value.filter(art => art.status === artStatusFilter.value);
+  if (!artSearch.value.trim()) return items;
   const q = artSearch.value.toLowerCase();
-  return artList.value.filter(a =>
+  return items.filter(a =>
     a.caption?.toLowerCase().includes(q) ||
     a.display_caption?.toLowerCase().includes(q) ||
     a.tags?.some(t => t.toLowerCase().includes(q))
@@ -1370,23 +1478,30 @@ const sectionTitle = computed(() => ({
     <!-- ── Sidebar ──────────────────────────────────────────────── -->
     <aside class="admin-sidebar">
       <div class="sidebar-brand">
-        <span class="sidebar-gem">◆</span>
+        <span class="sidebar-gem">S</span>
         <div class="sidebar-brand-text">
-          <span class="sidebar-title">Admin</span>
-          <span class="sidebar-subtitle">slogoc.com</span>
+          <span class="sidebar-title">Slogoc Studio</span>
+          <span class="sidebar-subtitle">Creative control room</span>
         </div>
       </div>
 
       <div class="sidebar-passcode">
         <Lock width="14" height="14" class="passcode-icon" />
-        <input type="password" v-model="apiPasscode" placeholder="Passcode…" class="sidebar-passcode-input" />
+        <input
+          type="password"
+          v-model="apiPasscode"
+          placeholder="Passcode…"
+          class="sidebar-passcode-input"
+          @change="loadTab(activeTab)"
+          @keyup.enter="loadTab(activeTab)"
+        />
       </div>
 
       <nav class="sidebar-nav">
         <button class="nav-item" :class="{ active: activeTab === 'art' }" @click="activeTab = 'art'">
           <Palette class="nav-icon" />
           <span class="nav-label">Art</span>
-          <span v-if="artList.length" class="nav-badge">{{ artList.length }}</span>
+          <span v-if="draftArtCount" class="nav-badge urgent">{{ draftArtCount }}</span>
         </button>
         <button class="nav-item" :class="{ active: activeTab === 'blog' }" @click="activeTab = 'blog'">
           <JournalPage class="nav-icon" />
@@ -1432,13 +1547,25 @@ const sectionTitle = computed(() => ({
           <Settings class="nav-icon" />
           <span class="nav-label">Settings</span>
         </button>
+        <a class="nav-item site-link" href="/" target="_blank" rel="noopener">
+          <Eye class="nav-icon" />
+          <span class="nav-label">View website</span>
+        </a>
       </div>
     </aside>
 
     <!-- ── Main area ─────────────────────────────────────────────── -->
     <main class="admin-main">
       <div class="admin-topbar">
-        <h1 class="topbar-title">{{ sectionTitle }}</h1>
+        <div>
+          <span class="topbar-eyebrow">Workspace</span>
+          <h1 class="topbar-title">{{ sectionTitle }}</h1>
+        </div>
+        <div class="topbar-metrics">
+          <span><strong>{{ pendingCount }}</strong> requests</span>
+          <span><strong>{{ draftArtCount }}</strong> drafts</span>
+          <span class="connection-dot">Live</span>
+        </div>
       </div>
 
       <div class="admin-content">
@@ -1448,23 +1575,37 @@ const sectionTitle = computed(() => ({
 
         <!-- Upload / staging area -->
         <div class="upload-section">
-          <h3>Upload Artwork</h3>
+          <div class="section-heading">
+            <div>
+              <span class="section-kicker">Gallery pipeline</span>
+              <h3>Prepare artwork</h3>
+              <p>Upload finished images or layered Photoshop files. Nothing goes live until you choose Publish.</p>
+            </div>
+          </div>
 
           <!-- File picker -->
-          <div class="form-group">
-            <label>Add Images (select multiple)</label>
-            <input type="file" accept="image/png, image/jpeg, image/webp" multiple @change="handleArtFileChange" />
-          </div>
+          <label class="upload-dropzone">
+            <input type="file" accept="image/png, image/jpeg, image/webp,.psd,image/vnd.adobe.photoshop" multiple @change="handleArtFileChange" />
+            <span class="upload-icon">↑</span>
+            <span class="upload-title">Drop artwork here or browse</span>
+            <span class="upload-copy">PNG, JPEG, WebP or layered PSD · PSD originals up to 100 MB</span>
+          </label>
 
           <!-- Staging queue -->
           <div v-if="stagedFiles.length > 0" class="staging-area">
             <div class="staging-header">
-              <span class="staging-count">{{ stagedFiles.length }} file(s) staged</span>
-              <button
-                class="submit-btn"
-                :disabled="publishingAll"
-                @click="publishAll"
-              >{{ publishingAll ? 'Publishing...' : 'Publish All' }}</button>
+              <div>
+                <span class="staging-count">{{ stagedFiles.length }} {{ stagedFiles.length === 1 ? 'item' : 'items' }} ready</span>
+                <span class="staging-help">Review previews, layers, captions and tags before upload.</span>
+              </div>
+              <div class="staging-actions">
+                <button class="draft-btn" :disabled="publishingAll" @click="publishAll('draft')">
+                  {{ publishingAll && activeUploadAction === 'draft' ? 'Saving…' : 'Save as drafts' }}
+                </button>
+                <button class="submit-btn" :disabled="publishingAll" @click="publishAll('published')">
+                  {{ publishingAll && activeUploadAction === 'published' ? 'Publishing…' : 'Publish now' }}
+                </button>
+              </div>
             </div>
 
             <div v-for="item in stagedFiles" :key="item.id" class="staged-item">
@@ -1475,6 +1616,35 @@ const sectionTitle = computed(() => ({
               </div>
               <div class="staged-info">
                 <span class="staged-filename">{{ item.file.name }}</span>
+                <div v-if="item.sourceType === 'psd'" class="psd-summary">
+                  <span class="psd-badge">PSD</span>
+                  <span v-if="item.status === 'parsing'">Reading Photoshop document…</span>
+                  <span v-else>{{ item.psdLayers.length }} layers · editable preview</span>
+                </div>
+
+                <details v-if="item.psdLayers.length" class="layer-panel">
+                  <summary>Layers <span>{{ item.psdLayers.filter(layer => layer.visible).length }}/{{ item.psdLayers.length }} visible</span></summary>
+                  <div class="layer-toolbar">
+                    <button @click.prevent="setAllPsdLayers(item, true)">Show all</button>
+                    <button @click.prevent="setAllPsdLayers(item, false)">Hide all</button>
+                    <button class="layer-refresh" :disabled="item.psdRendering" @click.prevent="updatePsdPreview(item)">
+                      {{ item.psdRendering ? 'Rendering…' : 'Refresh preview' }}
+                    </button>
+                  </div>
+                  <div class="layer-list">
+                    <label
+                      v-for="layer in item.psdLayers"
+                      :key="layer.id"
+                      class="layer-row"
+                      :style="{ paddingLeft: `${0.65 + layer.depth * 1.1}rem` }"
+                    >
+                      <input type="checkbox" v-model="layer.visible" @change="updatePsdPreview(item)" />
+                      <span class="layer-kind">{{ layer.isGroup ? '▾' : '◇' }}</span>
+                      <span class="layer-name">{{ layer.name }}</span>
+                      <span class="layer-opacity">{{ layer.opacity }}%</span>
+                    </label>
+                  </div>
+                </details>
 
                 <!-- Watermark status + customize toggle -->
                 <div class="wm-controls">
@@ -1553,11 +1723,11 @@ const sectionTitle = computed(() => ({
                     </div>
                   </Teleport>
                 </div>
-                <span v-if="item.status === 'error'" class="staged-error">⚠ {{ item.error }}</span>
+                <span v-if="item.error" class="staged-error">⚠ {{ item.error }}</span>
               </div>
               <div class="staged-status">
                 <span :class="['status-badge', `status-${item.status}`]">
-                  {{ { pending: '⏳ Ready', watermarking: '🖼 Watermarking…', uploading: '⬆ Uploading…', done: '✅ Done', error: '❌ Error' }[item.status] }}
+                  {{ { parsing: 'Reading PSD…', pending: 'Ready', watermarking: 'Watermarking…', uploading: 'Uploading…', done: 'Done', error: 'Needs attention' }[item.status] }}
                 </span>
                 <button class="cancel-btn" @click="removeStagedFile(item.id)" v-if="item.status === 'pending' || item.status === 'error'">Remove</button>
               </div>
@@ -1568,13 +1738,21 @@ const sectionTitle = computed(() => ({
         <!-- Existing artworks -->
         <div class="list-section">
           <div class="section-header">
-            <h3>Existing Artworks ({{ artList.length }})</h3>
+            <div>
+              <span class="section-kicker">Library</span>
+              <h3>Artwork library <span class="heading-count">{{ artList.length }}</span></h3>
+            </div>
             <button class="dl-all-btn" @click="downloadAllOriginals" title="Download all originals">⬇ All Originals</button>
           </div>
 
           <!-- Search + view toggle toolbar -->
           <div class="list-toolbar">
             <input v-model="artSearch" class="search-input" placeholder="Filter by title, caption, or tag…" />
+            <div class="status-filter" aria-label="Filter artwork status">
+              <button :class="{ active: artStatusFilter === 'all' }" @click="artStatusFilter = 'all'">All {{ artList.length }}</button>
+              <button :class="{ active: artStatusFilter === 'draft' }" @click="artStatusFilter = 'draft'">Drafts {{ draftArtCount }}</button>
+              <button :class="{ active: artStatusFilter === 'published' }" @click="artStatusFilter = 'published'">Live {{ publishedArtCount }}</button>
+            </div>
             <div class="view-toggle">
               <button :class="{ active: artViewMode === 'list' }" @click="artViewMode = 'list'">☰ List</button>
               <button :class="{ active: artViewMode === 'grid' }" @click="artViewMode = 'grid'">⊞ Grid</button>
@@ -1590,6 +1768,7 @@ const sectionTitle = computed(() => ({
               <div v-for="art in filteredArtList" :key="art.id" class="art-grid-card">
                 <div class="art-grid-img-wrap" @click="startEdit(art)">
                   <img :src="art.url" :alt="art.caption" />
+                  <span class="art-state-badge" :class="art.status">{{ art.status === 'published' ? 'Live' : 'Draft' }}</span>
                   <div class="art-grid-overlay">
                     <span class="grid-overlay-title">{{ art.caption || '(no title)' }}</span>
                     <span v-if="art.display_caption" class="grid-overlay-caption">{{ art.display_caption }}</span>
@@ -1599,6 +1778,9 @@ const sectionTitle = computed(() => ({
                 </div>
                 <div class="art-grid-card-footer">
                   <span class="grid-card-title">{{ art.caption || '(no title)' }}</span>
+                  <button class="state-toggle-sm" :class="art.status" @click="toggleArtStatus(art)">
+                    {{ art.status === 'published' ? 'Unpublish' : 'Publish' }}
+                  </button>
                   <button class="delete-btn-sm" @click="deleteArt(art.id)" title="Delete">🗑</button>
                 </div>
               </div>
@@ -1611,7 +1793,11 @@ const sectionTitle = computed(() => ({
                 <div class="list-item-info">
                   <!-- View mode -->
                   <template v-if="editingId !== art.id">
-                    <span class="list-item-title">{{ art.caption || '(no title)' }}</span>
+                    <div class="list-title-row">
+                      <span class="list-item-title">{{ art.caption || '(no title)' }}</span>
+                      <span class="art-state-badge inline" :class="art.status">{{ art.status === 'published' ? 'Live' : 'Draft' }}</span>
+                      <span v-if="art.layers?.length" class="psd-badge">{{ art.layers.length }} layers</span>
+                    </div>
                     <span v-if="art.display_caption" class="list-item-meta">Caption: {{ art.display_caption }}</span>
                     <span class="list-item-meta">ID: {{ art.id }} · {{ art.tags?.join(', ') || 'no tags' }}</span>
                     <span class="list-item-meta">{{ art.filename }}</span>
@@ -1675,6 +1861,12 @@ const sectionTitle = computed(() => ({
                   </template>
                 </div>
                 <div class="item-btns">
+                  <button
+                    v-if="replacingArtId !== art.id"
+                    class="publish-toggle-btn"
+                    :class="art.status"
+                    @click="toggleArtStatus(art)"
+                  >{{ art.status === 'published' ? 'Move to drafts' : 'Publish' }}</button>
                   <button class="edit-btn" v-if="editingId !== art.id && replacingArtId !== art.id" @click="startEdit(art)" title="Edit">✏️</button>
                   <button v-if="art.original_url && replacingArtId !== art.id" class="dl-btn" @click="downloadArtFile(art.original_url, art.original_url.split('/').pop())" title="Download Original">⬇ Original</button>
                   <button v-if="replacingArtId !== art.id" class="dl-btn" @click="downloadArtFile(art.url, art.url.split('/').pop())" title="Download Watermarked">⬇ WM</button>
@@ -4579,5 +4771,321 @@ const sectionTitle = computed(() => ({
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+/* ═══ 2026 studio redesign ══════════════════════════════════════════════════ */
+.admin-shell {
+  background:
+    radial-gradient(circle at 70% -10%, rgba(130, 91, 255, 0.13), transparent 34rem),
+    var(--bg-dark);
+  color: var(--text-primary);
+}
+
+.admin-sidebar {
+  width: 238px;
+  background: rgba(13, 12, 28, 0.9);
+  border-right-color: var(--border-subtle);
+  box-shadow: 18px 0 50px rgba(0, 0, 0, 0.18);
+}
+
+.sidebar-brand { padding: 1.5rem 1.15rem 1.2rem; }
+.sidebar-gem {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, var(--accent-light), var(--accent-vivid));
+  color: #130d24;
+  filter: none;
+  box-shadow: 0 8px 24px rgba(153, 112, 255, 0.3);
+}
+.sidebar-title { font-size: 0.92rem; }
+.sidebar-subtitle { color: var(--text-muted); font-size: 0.6rem; }
+
+.sidebar-passcode {
+  background: rgba(255,255,255,0.035);
+  border-color: var(--border-subtle);
+  border-radius: 12px;
+}
+
+.nav-item { border-radius: 11px; color: var(--text-muted); }
+.nav-item.active {
+  background: linear-gradient(90deg, rgba(149, 105, 255, 0.2), rgba(149, 105, 255, 0.06));
+  border-color: rgba(175, 140, 255, 0.25);
+  color: #fff;
+  box-shadow: none;
+}
+.nav-item.active::before { background: var(--accent-vivid); }
+.site-link { box-sizing: border-box; text-decoration: none; }
+.sidebar-bottom { padding: 0.4rem 0.6rem 1rem; }
+
+.admin-topbar {
+  min-height: 84px;
+  padding: 1.2rem 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: rgba(8, 8, 20, 0.78);
+  border-bottom-color: var(--border-subtle);
+  backdrop-filter: blur(18px);
+}
+.topbar-eyebrow, .section-kicker {
+  display: block;
+  color: var(--accent-vivid);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.topbar-title { margin: 0.18rem 0 0; font-size: 1.45rem; }
+.topbar-metrics {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+.topbar-metrics > span {
+  padding: 0.45rem 0.72rem;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+.topbar-metrics strong { color: #fff; }
+.topbar-metrics .connection-dot { color: var(--success); }
+.connection-dot::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.admin-content {
+  width: min(100%, 1500px);
+  box-sizing: border-box;
+  padding: 2rem clamp(1rem, 3vw, 3rem) 4rem;
+}
+.section-heading { margin-bottom: 1rem; }
+.section-heading h3 { margin: 0.25rem 0 0.35rem; font-size: 1.2rem; }
+.section-heading p { margin: 0; color: var(--text-muted); font-size: 0.87rem; }
+
+.upload-section,
+.admin-form,
+.coupons-section,
+.don-panel {
+  background: linear-gradient(145deg, rgba(28, 26, 54, 0.82), rgba(17, 16, 36, 0.9));
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  box-shadow: var(--shadow-card);
+}
+
+.upload-dropzone {
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border: 1px dashed rgba(180, 148, 255, 0.45);
+  border-radius: 16px;
+  background: rgba(137, 92, 255, 0.055);
+  cursor: pointer;
+  transition: border-color .2s, background .2s, transform .2s;
+}
+.upload-dropzone:hover {
+  border-color: var(--accent-light);
+  background: rgba(137, 92, 255, 0.1);
+  transform: translateY(-1px);
+}
+.upload-dropzone input { position: absolute; opacity: 0; pointer-events: none; }
+.upload-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 0.25rem;
+  border-radius: 13px;
+  background: var(--accent-gradient);
+  color: #100b1d;
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+.upload-title { color: #fff; font-weight: 750; }
+.upload-copy { color: var(--text-muted); font-size: 0.78rem; }
+
+.staging-area {
+  border-color: var(--border-subtle);
+  border-radius: 16px;
+  background: rgba(6, 6, 16, 0.25);
+}
+.staging-header {
+  padding: 1rem 1.1rem;
+  background: rgba(255,255,255,0.035);
+  border-bottom-color: var(--border-subtle);
+}
+.staging-header > div:first-child { display: flex; flex-direction: column; gap: 0.2rem; }
+.staging-help { color: var(--text-muted); font-size: 0.72rem; }
+.staging-actions { display: flex; gap: 0.55rem; }
+.draft-btn, .submit-btn {
+  border-radius: 10px;
+  padding: 0.68rem 1rem;
+  font-size: 0.83rem;
+}
+.draft-btn {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+.draft-btn:hover { background: rgba(255,255,255,0.1); }
+.submit-btn {
+  background: var(--accent-gradient);
+  color: #100b1d;
+}
+.submit-btn:hover { background: linear-gradient(135deg, #fff, var(--accent-vivid)); }
+.staged-item { padding: 1rem 1.1rem; border-bottom-color: var(--border-subtle); }
+.staged-thumb { width: 96px; height: 96px; border-radius: 12px; }
+.psd-summary { display: flex; align-items: center; gap: 0.45rem; color: var(--text-muted); font-size: 0.75rem; }
+.psd-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  background: rgba(91, 181, 255, 0.12);
+  border: 1px solid rgba(91, 181, 255, 0.25);
+  color: #82c8ff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.layer-panel {
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: rgba(0,0,0,0.18);
+  overflow: hidden;
+}
+.layer-panel summary {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.55rem 0.7rem;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.layer-panel summary span { color: var(--text-muted); }
+.layer-toolbar { display: flex; gap: 0.35rem; padding: 0.45rem 0.55rem; border-top: 1px solid var(--border-subtle); }
+.layer-toolbar button {
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: rgba(255,255,255,0.04);
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+}
+.layer-toolbar .layer-refresh { margin-left: auto; color: var(--accent-light); }
+.layer-list { max-height: 210px; overflow: auto; border-top: 1px solid var(--border-subtle); }
+.layer-row {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-right: 0.65rem;
+  border-bottom: 1px solid rgba(255,255,255,0.035);
+  color: var(--text-secondary);
+  font-size: 0.73rem;
+}
+.layer-row input { accent-color: var(--accent-vivid); }
+.layer-kind { color: var(--text-muted); }
+.layer-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-opacity { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+.list-section { margin-top: 2rem; border-top: 0; }
+.heading-count { color: var(--text-muted); font-weight: 500; }
+.status-filter, .view-toggle {
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: rgba(0,0,0,0.16);
+}
+.status-filter button, .view-toggle button {
+  border: 0;
+  border-radius: 7px;
+  padding: 0.42rem 0.65rem;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+.status-filter button.active, .view-toggle button.active {
+  background: rgba(161, 121, 255, 0.17);
+  color: #fff;
+}
+.search-input, .edit-input, .edit-textarea,
+.form-group input[type="text"], .form-group textarea,
+.coupon-input-field, .coupon-select {
+  background: rgba(255,255,255,0.045);
+  border-color: var(--border-subtle);
+  border-radius: 10px;
+}
+.list-item, .commission-card, .review-admin-card, .art-grid-card, .coupon-card {
+  background: rgba(23, 21, 45, 0.72);
+  border-color: var(--border-subtle);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.13);
+}
+.list-title-row { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.art-state-badge {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.55rem;
+  z-index: 2;
+  padding: 0.2rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.63rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  backdrop-filter: blur(8px);
+}
+.art-state-badge.inline { position: static; }
+.art-state-badge.published { background: rgba(32, 191, 122, .18); border: 1px solid rgba(62, 224, 152, .35); color: #76e9b3; }
+.art-state-badge.draft { background: rgba(255, 181, 71, .16); border: 1px solid rgba(255, 181, 71, .3); color: #ffc56d; }
+.state-toggle-sm, .publish-toggle-btn {
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: rgba(255,255,255,.04);
+  color: var(--text-secondary);
+  font-size: .7rem;
+  padding: .28rem .5rem;
+  white-space: nowrap;
+}
+.state-toggle-sm.draft, .publish-toggle-btn.draft {
+  background: rgba(32, 191, 122, .12);
+  border-color: rgba(62, 224, 152, .25);
+  color: #76e9b3;
+}
+
+@media (max-width: 900px) {
+  .admin-sidebar { width: 64px; }
+  .topbar-metrics { display: none; }
+}
+@media (max-width: 600px) {
+  .admin-topbar { position: static; min-height: auto; padding: 1rem; }
+  .staging-actions, .status-filter { width: 100%; }
+  .staging-actions button, .status-filter button { flex: 1; }
+  .upload-copy { padding-inline: 1rem; text-align: center; }
+  .layer-panel { width: 100%; }
 }
 </style>

@@ -1,5 +1,7 @@
+import { checkAdminPasscode } from '../auth';
+
 export async function onRequestGet(context) {
-    const { env, params } = context;
+    const { env, params, request } = context;
     // [[path]] is an array of path segments in Pages Functions
     const pathArray = params.path;
 
@@ -17,6 +19,12 @@ export async function onRequestGet(context) {
     }
 
     try {
+        const isProtectedOriginal = decodedKey.startsWith('originals/');
+        if (isProtectedOriginal) {
+            const auth = await checkAdminPasscode(request, env);
+            if (!auth.authorized) return auth.response;
+        }
+
         // First try decoded (e.g. "2025/Rat Practice.png")
         let object = await env.MEDIA_BUCKET.get(decodedKey);
 
@@ -49,8 +57,10 @@ export async function onRequestGet(context) {
         const headers = new Headers();
         object.writeHttpMetadata(headers);
         headers.set('etag', object.httpEtag);
-        // Cache the image heavily for 1 year
-        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        headers.set(
+            'Cache-Control',
+            isProtectedOriginal ? 'private, no-store' : 'public, max-age=31536000, immutable',
+        );
 
         return new Response(object.body, { headers });
     } catch (e) {

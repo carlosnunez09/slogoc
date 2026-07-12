@@ -288,7 +288,7 @@ function clearTags() {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 2px solid var(--bg-lighter);
+  border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 1.2rem;
   padding-bottom: 0.5rem;
 }
@@ -308,11 +308,11 @@ function clearTags() {
 }
 
 .control-select {
-  background: var(--bg-lighter);
+  background: rgba(255,255,255,.055);
   color: #fff;
-  border: 1px solid var(--bg-lighter);
+  border: 1px solid var(--border-subtle);
   padding: 0.4rem 0.8rem;
-  border-radius: 6px;
+  border-radius: 10px;
   cursor: pointer;
   font-size: 0.88rem;
 }
@@ -325,16 +325,16 @@ function clearTags() {
 .search-bar {
   display: flex;
   align-items: center;
-  background: var(--bg-panel);
-  border: 1px solid var(--bg-lighter);
-  border-radius: 10px;
-  padding: 0.5rem 1rem;
+  background: rgba(24, 22, 47, .76);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 0.65rem 1rem;
   gap: 0.6rem;
   transition: border-color 0.2s;
 }
 .search-bar:focus-within {
-  border-color: var(--accent-light);
-  box-shadow: 0 0 0 3px rgba(170,170,255,0.12);
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 4px rgba(167,123,255,0.1);
 }
 
 .search-icon {
@@ -375,9 +375,9 @@ function clearTags() {
 }
 
 .tag-chip {
-  background: var(--bg-panel);
-  color: var(--accent-light);
-  border: 1px solid var(--accent-base);
+  background: rgba(255,255,255,.035);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
   border-radius: 20px;
   padding: 0.28rem 0.75rem;
   font-size: 0.82rem;
@@ -386,14 +386,14 @@ function clearTags() {
   white-space: nowrap;
 }
 .tag-chip:hover {
-  background: var(--bg-lighter);
+  background: rgba(255,255,255,.07);
   color: #fff;
   border-color: #666;
 }
 .tag-chip.active {
-  background: #3a3a6a;
-  color: var(--accent-light);
-  border-color: #6666cc;
+  background: rgba(157, 112, 255, .17);
+  color: #fff;
+  border-color: rgba(180, 149, 255, .36);
   font-weight: bold;
 }
 .tag-chip:disabled {
@@ -420,7 +420,7 @@ function clearTags() {
 /* ─── Gallery Grid ────────────────────────────────────────── */
 .gallery-grid {
   display: flex;
-  gap: 2rem;
+  gap: 1.25rem;
   align-items: flex-start;
 }
 
@@ -429,7 +429,7 @@ function clearTags() {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 0;
 }
 
 /* ─── End of gallery ──────────────────────────────────────── */

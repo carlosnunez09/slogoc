@@ -4,8 +4,8 @@
   "description": "Slogoc — Artist portfolio, commissions, and gallery.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0431",
-  "theme_color": "#0a0431",
+  "background_color": "#080814",
+  "theme_color": "#080814",
   "icons": [
     {
       "src": "/android-chrome-192x192.png",

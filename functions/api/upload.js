@@ -1,20 +1,22 @@
-import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
+import { checkAdminPasscode } from './auth';
+
+const MAX_PREVIEW_SIZE = 20 * 1024 * 1024;
+const MAX_ORIGINAL_SIZE = 100 * 1024 * 1024;
+const ALLOWED_PREVIEW_TYPES = new Set(['image/webp', 'image/png', 'image/jpeg']);
+const ALLOWED_STATUSES = new Set(['draft', 'published']);
+
+function json(data, status = 200) {
+    return new Response(JSON.stringify(data), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+    });
+}
 
 export async function onRequestPost({ request, env }) {
+    const uploadedKeys = [];
     try {
-        const rateLimit = await checkRateLimit(request, env);
-        if (rateLimit.isBlocked) {
-            return new Response(JSON.stringify({ error: `Too many failed attempts. Try again in 15 minutes.` }), { status: 429 });
-        }
-
-        const passcode = request.headers.get('x-admin-passcode');
-        if (!passcode || passcode !== env.ADMIN_PASSCODE) {
-            await recordFailedAttempt(env, rateLimit.kvKey, rateLimit.attempts);
-            return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Admin Passcode' }), { status: 401 });
-        }
-
-        // Success - clear any previous failed limits
-        await clearFailedAttempts(env, rateLimit.kvKey);
+        const auth = await checkAdminPasscode(request, env);
+        if (!auth.authorized) return auth.response;
 
         const formData = await request.formData();
         const file = formData.get('image');         // watermarked copy
@@ -22,21 +24,27 @@ export async function onRequestPost({ request, env }) {
         const caption = formData.get('caption') || '';
         const display_caption = formData.get('display_caption') || '';
         const tags = formData.get('tags') || '[]';
+        const status = formData.get('status') || 'draft';
+        const layersJson = formData.get('layers_json') || '[]';
 
-        if (!file) {
-            return new Response(JSON.stringify({ error: 'No image uploaded' }), { status: 400 });
-        }
+        if (!file || typeof file.arrayBuffer !== 'function') return json({ error: 'No image preview uploaded' }, 400);
+        if (file.size > MAX_PREVIEW_SIZE) return json({ error: 'Preview is too large (20 MB max)' }, 413);
+        if (!ALLOWED_PREVIEW_TYPES.has(file.type)) return json({ error: 'Preview must be WebP, PNG, or JPEG' }, 415);
+        if (!ALLOWED_STATUSES.has(status)) return json({ error: 'Status must be draft or published' }, 400);
+        if (original && original.size > MAX_ORIGINAL_SIZE) return json({ error: 'Original is too large (100 MB max)' }, 413);
 
-        if (file.size > 20 * 1024 * 1024) {
-            return new Response(JSON.stringify({ error: 'File too large (20MB max)' }), { status: 413 });
-        }
-
-        const arrayBuffer = await file.arrayBuffer();
-        let tagsArray;
+        let tagsArray, layers;
         try {
             tagsArray = JSON.parse(tags);
+            layers = JSON.parse(layersJson);
         } catch {
-            return new Response(JSON.stringify({ error: 'Invalid tags format. Expected a JSON array.' }), { status: 400 });
+            return json({ error: 'Tags and layers must be valid JSON arrays' }, 400);
+        }
+        if (!Array.isArray(tagsArray) || !tagsArray.every(tag => typeof tag === 'string')) {
+            return json({ error: 'Invalid tags format. Expected an array of strings.' }, 400);
+        }
+        if (!Array.isArray(layers) || layers.length > 2000) {
+            return json({ error: 'Invalid or overly large PSD layer manifest.' }, 400);
         }
 
         let yearFolder = new Date().getFullYear().toString();
@@ -47,33 +55,44 @@ export async function onRequestPost({ request, env }) {
         const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
         const filename = `${yearFolder}/${stamp}-${safeName}`;
 
-        // 1. Upload watermarked copy to R2
-        await env.MEDIA_BUCKET.put(filename, arrayBuffer, {
+        await env.MEDIA_BUCKET.put(filename, await file.arrayBuffer(), {
             httpMetadata: { contentType: file.type }
         });
+        uploadedKeys.push(filename);
 
-        // 2. Upload original (if provided) to R2 under originals/
         let original_filename = null;
         if (original && original.size > 0) {
             const origSafeName = original.name.replace(/[^a-zA-Z0-9.-]/g, '_');
             original_filename = `originals/${yearFolder}/${stamp}-${origSafeName}`;
-            const origBuffer = await original.arrayBuffer();
-            await env.MEDIA_BUCKET.put(original_filename, origBuffer, {
-                httpMetadata: { contentType: original.type }
+            await env.MEDIA_BUCKET.put(original_filename, await original.arrayBuffer(), {
+                httpMetadata: {
+                    contentType: original.type || 'application/octet-stream',
+                    contentDisposition: `attachment; filename="${origSafeName}"`,
+                }
             });
+            uploadedKeys.push(original_filename);
         }
 
-        // 3. Insert into D1 Database
         const result = await env.DB.prepare(
-            'INSERT INTO Artworks (filename, original_filename, caption, display_caption, tags) VALUES (?, ?, ?, ?, ?) RETURNING *'
-        ).bind(filename, original_filename, caption, display_caption, tags).first();
+            `INSERT INTO Artworks
+                (filename, original_filename, caption, display_caption, tags, status, layers_json, published_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'published' THEN CURRENT_TIMESTAMP ELSE NULL END)
+             RETURNING *`
+        ).bind(
+            filename,
+            original_filename,
+            caption.toString().slice(0, 250),
+            display_caption.toString().slice(0, 2000),
+            JSON.stringify(tagsArray.slice(0, 100)),
+            status,
+            JSON.stringify(layers),
+            status,
+        ).first();
 
-        return new Response(JSON.stringify(result), {
-            headers: { 'Content-Type': 'application/json' },
-            status: 201
-        });
+        return json(result, 201);
 
     } catch (error) {
-        return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+        await Promise.all(uploadedKeys.map(key => env.MEDIA_BUCKET.delete(key).catch(() => {})));
+        return json({ error: error.message }, 500);
     }
 }

@@ -1,4 +1,4 @@
-import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from './auth';
+import { checkRateLimit, recordFailedAttempt, clearFailedAttempts, checkAdminPasscode } from './auth';
 
 function encodeR2Key(key) {
     return key.split('/').map(seg => encodeURIComponent(seg)).join('/');
@@ -12,23 +12,40 @@ function normaliseKey(key) {
 }
 
 export async function onRequestGet(context) {
-    const { env } = context;
+    const { env, request } = context;
 
     try {
-        const { results } = await env.DB.prepare('SELECT * FROM Artworks ORDER BY id DESC').all();
+        const includeAll = new URL(request.url).searchParams.get('all') === 'true';
+        if (includeAll) {
+            const auth = await checkAdminPasscode(request, env);
+            if (!auth.authorized) return auth.response;
+        }
+
+        const query = includeAll
+            ? 'SELECT * FROM Artworks ORDER BY id DESC'
+            : `SELECT * FROM Artworks WHERE status = 'published' ORDER BY id DESC`;
+        const { results } = await env.DB.prepare(query).all();
 
         const artworks = results.map(art => {
             const r2Key = normaliseKey(art.filename);
-            const original_url = art.original_filename
-                ? `/api/image/${encodeR2Key(art.original_filename)}`
-                : null;
-
-            return {
+            const artwork = {
                 ...art,
                 tags: art.tags ? JSON.parse(art.tags) : [],
                 url: `/api/image/${encodeR2Key(r2Key)}`,
-                original_url,
             };
+
+            if (includeAll) {
+                artwork.layers = art.layers_json ? JSON.parse(art.layers_json) : [];
+                artwork.original_url = art.original_filename
+                    ? `/api/image/${encodeR2Key(art.original_filename)}`
+                    : null;
+            } else {
+                delete artwork.original_filename;
+                delete artwork.layers_json;
+                delete artwork.published_at;
+                delete artwork.status;
+            }
+            return artwork;
         });
 
         return new Response(JSON.stringify(artworks), {
@@ -166,12 +183,36 @@ export async function onRequestPatch({ request, env }) {
             });
         }
 
-        // ── Metadata update (JSON) ─────────────────────────────────────────────
-        const { caption, display_caption, tags } = await request.json();
+        // ── Metadata / publication update (JSON) ───────────────────────────────
+        const body = await request.json();
+        const existing = await env.DB.prepare('SELECT * FROM Artworks WHERE id = ?').bind(id).first();
+        if (!existing) {
+            return new Response(JSON.stringify({ error: 'Artwork not found' }), { status: 404 });
+        }
 
+        const status = body.status ?? existing.status;
+        if (!['draft', 'published'].includes(status)) {
+            return new Response(JSON.stringify({ error: 'Status must be draft or published' }), { status: 400 });
+        }
+        if (body.tags !== undefined && (!Array.isArray(body.tags) || !body.tags.every(tag => typeof tag === 'string'))) {
+            return new Response(JSON.stringify({ error: 'Tags must be an array of strings' }), { status: 400 });
+        }
+
+        const publishedAt = status === 'published'
+            ? (existing.published_at || new Date().toISOString())
+            : null;
         const result = await env.DB.prepare(
-            'UPDATE Artworks SET caption = ?, display_caption = ?, tags = ? WHERE id = ? RETURNING *'
-        ).bind(caption ?? '', display_caption ?? '', JSON.stringify(tags ?? []), id).first();
+            `UPDATE Artworks
+             SET caption = ?, display_caption = ?, tags = ?, status = ?, published_at = ?
+             WHERE id = ? RETURNING *`
+        ).bind(
+            (body.caption ?? existing.caption ?? '').toString().slice(0, 250),
+            (body.display_caption ?? existing.display_caption ?? '').toString().slice(0, 2000),
+            body.tags === undefined ? existing.tags : JSON.stringify(body.tags.slice(0, 100)),
+            status,
+            publishedAt,
+            id,
+        ).first();
 
         if (!result) {
             return new Response(JSON.stringify({ error: 'Artwork not found' }), { status: 404 });

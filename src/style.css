@@ -1,19 +1,23 @@
 :root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  /* Color Palette */
-  /* Main background, deepest dark purple */
-  --bg-dark: #0a0431;
-  /* Intermediate panel background, halfway between dark and vibrant */
-  --bg-panel: #1d144e;
-  /* Lighter panel background for hovers or secondary cards */
-  --bg-lighter: #342a79;
-  /* Bright purple for primary buttons and accents */
-  --accent-base: #5e409c;
-  /* Very pale purple for text, borders, and hover states */
-  --accent-light: #f3eaff;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --bg-dark: #080814;
+  --bg-panel: #17152d;
+  --bg-lighter: #262242;
+  --accent-base: #7655c7;
+  --accent-vivid: #a77bff;
+  --accent-light: #eee7ff;
+  --accent-gradient: linear-gradient(135deg, #f1eaff 0%, #a77bff 52%, #6e8cff 100%);
+  --text-primary: #f7f5ff;
+  --text-secondary: #c7c2d9;
+  --text-muted: #88829f;
+  --border-subtle: rgba(196, 178, 255, 0.13);
+  --border-strong: rgba(196, 178, 255, 0.26);
+  --success: #5ee6a8;
+  --danger: #ff7d91;
+  --shadow-card: 0 24px 70px rgba(0, 0, 0, 0.25);
 
   color-scheme: dark;
-  color: rgba(255, 255, 255, 0.87);
+  color: var(--text-primary);
   background-color: var(--bg-dark);
 
   font-synthesis: none;
@@ -34,13 +38,31 @@ a:hover {
 
 html {
   scrollbar-gutter: stable;
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background-color: var(--bg-dark);
+  background:
+    radial-gradient(circle at 14% -8%, rgba(121, 77, 212, 0.25), transparent 30rem),
+    radial-gradient(circle at 86% 12%, rgba(55, 93, 184, 0.13), transparent 28rem),
+    var(--bg-dark);
+  background-attachment: fixed;
+  overflow-x: hidden;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.35;
+  background-image: radial-gradient(rgba(255,255,255,.13) .5px, transparent .5px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(to bottom, black, transparent 70%);
 }
 
 h1 {
@@ -49,25 +71,27 @@ h1 {
 }
 
 button {
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid transparent;
   padding: 0.6em 1.2em;
   font-size: 1em;
-  font-weight: 500;
+  font-weight: 650;
   font-family: inherit;
   background-color: var(--accent-base);
   color: #fff;
   cursor: pointer;
-  transition: border-color 0.25s, background-color 0.25s;
+  transition: transform 0.18s ease, border-color 0.18s, background-color 0.18s, color 0.18s;
 }
 button:hover {
-  background-color: var(--accent-light);
-  border-color: #fff;
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
 }
 button:focus,
 button:focus-visible {
-  outline: 4px auto var(--accent-light);
+  outline: 2px solid var(--accent-vivid);
+  outline-offset: 2px;
 }
+button:disabled { transform: none; }
 
 .card {
   padding: 2em;
@@ -77,6 +101,29 @@ button:focus-visible {
   margin: 0;
   padding: 0;
   text-align: center;
+}
+
+::selection {
+  color: #0a0712;
+  background: #c5abff;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(183, 151, 255, 0.35) transparent;
+}
+
+input, textarea, select {
+  font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @media (max-width: 480px) {

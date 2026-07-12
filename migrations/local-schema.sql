@@ -6,8 +6,12 @@ CREATE TABLE IF NOT EXISTS Artworks (
     caption TEXT,
     display_caption TEXT,
     tags TEXT,
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+    layers_json TEXT NOT NULL DEFAULT '[]',
+    published_at TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS idx_artworks_status ON Artworks(status);
 
 -- BlogPosts
 CREATE TABLE IF NOT EXISTS BlogPosts (

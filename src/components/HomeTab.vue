@@ -176,10 +176,11 @@ const recentArt = computed(() => {
 <style scoped>
 /* ── Donation goal widget ── */
 .goal-widget {
-  background: var(--bg-panel);
-  border: 1px solid var(--accent-base);
-  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(43, 31, 77, .88), rgba(20, 17, 42, .9));
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
   padding: 1.25rem;
+  box-shadow: var(--shadow-card);
   margin-bottom: 1.5rem;
   text-align: left;
 }
@@ -220,7 +221,7 @@ const recentArt = computed(() => {
 }
 
 .progress-track {
-  background: var(--bg-dark);
+  background: rgba(0,0,0,.35);
   border-radius: 999px;
   height: 10px;
   width: 100%;
@@ -230,7 +231,7 @@ const recentArt = computed(() => {
 .progress-fill {
   height: 100%;
   border-radius: 999px;
-  background-image: linear-gradient(-45deg, var(--accent-base), var(--accent-light), var(--accent-base));
+  background-image: linear-gradient(90deg, #7c5ce0, #c4a6ff, #6f8cff);
   background-size: 200% 100%;
   animation: shimmer 3s linear infinite;
   transition: width 0.8s ease-in-out;
@@ -255,12 +256,12 @@ const recentArt = computed(() => {
   display: block;
   width: 100%;
   margin-top: 1rem;
-  background: var(--accent-light);
+  background: var(--accent-gradient);
   color: var(--bg-dark);
   font-weight: 700;
   font-size: 0.88rem;
   border: none;
-  border-radius: 7px;
+  border-radius: 11px;
   padding: 0.65rem;
   cursor: pointer;
   transition: background 0.2s, transform 0.15s;
@@ -270,9 +271,10 @@ const recentArt = computed(() => {
 /* ── Blog posts ── */
 .blog-post {
   position: relative;
-  background: var(--bg-panel);
-  border: 1px solid var(--accent-base);
-  border-radius: 8px;
+  background: linear-gradient(145deg, rgba(28, 26, 54, .8), rgba(15, 14, 31, .9));
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: 0 16px 42px rgba(0,0,0,.17);
   padding: 1.5rem;
   margin-bottom: 1.5rem;
   text-align: left;
@@ -296,7 +298,7 @@ const recentArt = computed(() => {
 .blog-title {
   margin: 0 0 1rem;
   color: #fff;
-  border-bottom: 1px solid var(--accent-base);
+  border-bottom: 1px solid var(--border-subtle);
   padding-bottom: 0.5rem;
 }
 
@@ -319,7 +321,7 @@ const recentArt = computed(() => {
 .blog-author {
   margin-top: 1.5rem;
   font-size: 0.85rem;
-  color: #888;
+  color: var(--text-muted);
   display: flex;
   align-items: center;
   gap: 0.5rem;

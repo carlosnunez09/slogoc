@@ -91,9 +91,9 @@ function closeModal() {
 /* Global styles or shared component styles that might be needed */
 .main-content {
   margin-top: 0;
-  padding: 1rem 4rem;
+  padding: clamp(1.5rem, 4vw, 3.5rem) clamp(1rem, 5vw, 4rem);
   display: flex;
-  gap: 3rem;
+  gap: clamp(1.5rem, 4vw, 3.5rem);
   max-width: 1400px;
   margin-left: auto;
   margin-right: auto;
@@ -102,7 +102,7 @@ function closeModal() {
 
 .sidebar {
   flex: 1;
-  max-width: 350px;
+  max-width: 360px;
 }
 
 .content-area {
@@ -117,9 +117,12 @@ function closeModal() {
 h2 {
   font-family: inherit;
   margin-bottom: 1.5rem;
-  border-bottom: 2px solid var(--bg-lighter);
-  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0.8rem;
   text-align: left;
+  color: var(--text-primary);
+  font-size: clamp(1.25rem, 2vw, 1.65rem);
+  letter-spacing: -.025em;
 }
 
 .blog-placeholder {
@@ -158,20 +161,27 @@ h2 {
 .art-grid {
   /* Using multi-column layout for a "masonry" effect */
   column-count: 2; /* 2 columns ensures larger images */
-  column-gap: 2rem;
+  column-gap: 1.25rem;
   width: 100%;
 }
 
 .art-card {
-  background: var(--bg-panel);
-  border: 1px solid var(--accent-base);
-  border-radius: 8px;
+  background: linear-gradient(145deg, rgba(28, 26, 54, .84), rgba(15, 14, 31, .92));
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   break-inside: avoid; /* Prevents a card from splitting across columns */
-  margin-bottom: 2rem; /* Creates the gap between stacked cards */
+  margin-bottom: 1.25rem; /* Creates the gap between stacked cards */
   animation: fadeIn 0.4s ease forwards;
+  box-shadow: 0 18px 48px rgba(0,0,0,.2);
+  transition: transform .24s ease, border-color .24s ease, box-shadow .24s ease;
+}
+.art-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--border-strong);
+  box-shadow: 0 24px 58px rgba(0,0,0,.3);
 }
 
 @keyframes fadeIn {
@@ -198,13 +208,13 @@ h2 {
 }
 
 .art-card:hover .art-image {
-  transform: scale(1.05);
+  transform: scale(1.025);
 }
 
 .art-caption-area {
-  padding: 1rem;
-  background: var(--bg-panel);
-  border-top: 1px solid var(--accent-base);
+  padding: .85rem 1rem 1rem;
+  background: rgba(14,13,29,.76);
+  border-top: 1px solid var(--border-subtle);
   text-align: left;
   display: flex;
   flex-direction: column;
@@ -214,7 +224,8 @@ h2 {
 .art-caption {
   font-size: 0.95rem;
   margin: 0;
-  color: #ddd;
+  color: var(--text-secondary);
+  line-height: 1.5;
 }
 
 .art-tags {
@@ -225,10 +236,11 @@ h2 {
 
 .art-tag {
   font-size: 0.75rem;
-  background: rgba(100, 100, 255, 0.2);
-  color: var(--accent-light);
+  background: rgba(156, 112, 255, 0.1);
+  border: 1px solid rgba(176, 145, 255, .14);
+  color: #cbb8f5;
   padding: 0.2rem 0.5rem;
-  border-radius: 4px;
+  border-radius: 999px;
 }
 
 /* --- Mobile Responsiveness --- */
