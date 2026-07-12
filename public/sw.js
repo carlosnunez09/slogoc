@@ -1,4 +1,4 @@
-const CACHE_NAME = 'slogoc-shell-v1'
+const CACHE_NAME = 'slogoc-shell-v2'
 const APP_SHELL = [
   '/',
   '/admin',
@@ -12,10 +12,12 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting()),
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)),
   )
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {
@@ -36,6 +38,7 @@ self.addEventListener('fetch', (event) => {
     request.method !== 'GET'
     || url.origin !== self.location.origin
     || url.pathname.startsWith('/api/')
+    || url.pathname === '/version.json'
   ) return
 
   if (request.mode === 'navigate') {

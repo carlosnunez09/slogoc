@@ -9,6 +9,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import './style.css'
 import App from './App.vue'
 import MainLayout from './components/MainLayout.vue'
+import { initializePwaStatus } from './composables/usePwaStatus.js'
 
 // Route table — see vue-router docs for shape.
 // MainLayout handles the tabbed home page; the rest are top-level pages.
@@ -39,13 +40,4 @@ router.afterEach((to) => {
 })
 
 createApp(App).use(router).mount('#app')
-
-// Cache the application shell after the first visit so the installed admin
-// panel can open without a connection. API requests intentionally stay online.
-if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch((error) => {
-            console.warn('Service worker registration failed:', error)
-        })
-    })
-}
+initializePwaStatus()

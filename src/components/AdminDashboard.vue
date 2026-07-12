@@ -30,6 +30,7 @@ import { Palette, JournalPage, Mail, CheckCircle, Trash, BrightStar, Lock, Eye, 
 import { useHaptics } from '../composables/useHaptics.js';
 // ReviewPage is async — only loads when the user clicks the "Preview" tab.
 const ReviewPage = defineAsyncComponent(() => import('./ReviewPage.vue'));
+import PwaStatus from './PwaStatus.vue';
 import { marked } from 'marked';        // markdown → HTML for blog editor preview
 import DOMPurify from 'dompurify';      // HTML sanitizer applied to marked.parse output
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
@@ -2450,6 +2451,7 @@ function closeMobileMore() {
           <span class="mobile-brand-label">Admin</span>
         </div>
         <h1 class="mobile-section-title">{{ sectionTitle }}</h1>
+        <PwaStatus class="pwa-status-mobile" />
         <button
           type="button"
           class="mobile-passcode-toggle"
@@ -2583,6 +2585,7 @@ function closeMobileMore() {
     <main class="admin-main">
       <div class="admin-topbar">
         <h1 class="topbar-title">{{ sectionTitle }}</h1>
+        <PwaStatus class="pwa-status-desktop" />
       </div>
 
       <div class="admin-content">
@@ -4081,6 +4084,10 @@ function closeMobileMore() {
 }
 
 .admin-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   padding: 1.5rem 2rem 0;
   border-bottom: 1px solid rgba(94,64,156,0.2);
   margin-bottom: 0;
@@ -4088,11 +4095,20 @@ function closeMobileMore() {
 }
 
 .topbar-title {
+  flex: 1;
   margin: 0 0 1rem;
   font-size: 1.4rem;
   font-weight: 700;
   color: #fff;
   letter-spacing: -0.01em;
+}
+
+.pwa-status-desktop {
+  margin-bottom: 1rem;
+}
+
+.pwa-status-mobile {
+  display: none;
 }
 
 .admin-content { padding: 2rem; }
@@ -5664,6 +5680,11 @@ function closeMobileMore() {
 
   .admin-topbar {
     display: none;
+  }
+
+  .pwa-status-mobile {
+    display: inline-flex;
+    flex-shrink: 0;
   }
 
   .admin-main {
