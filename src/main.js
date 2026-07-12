@@ -26,4 +26,26 @@ const router = createRouter({
     routes,
 })
 
+// Use a dedicated install manifest while the admin panel is open. This makes
+// "Add to Home Screen" launch /admin as a standalone app instead of opening
+// the public portfolio.
+router.afterEach((to) => {
+    const isAdmin = to.path === '/admin'
+    const manifest = document.querySelector('link[rel="manifest"]')
+    const appTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]')
+
+    if (manifest) manifest.href = isAdmin ? '/admin-manifest.json' : '/manifest.json'
+    if (appTitle) appTitle.content = isAdmin ? 'Slogoc Admin' : 'Slogoc'
+})
+
 createApp(App).use(router).mount('#app')
+
+// Cache the application shell after the first visit so the installed admin
+// panel can open without a connection. API requests intentionally stay online.
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch((error) => {
+            console.warn('Service worker registration failed:', error)
+        })
+    })
+}
