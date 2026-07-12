@@ -1,5 +1,7 @@
+import { checkAdminPasscode } from '../auth';
+
 export async function onRequestGet(context) {
-    const { env, params } = context;
+    const { env, params, request } = context;
 
 
     //const { filename } = params;
@@ -21,11 +23,13 @@ export async function onRequestGet(context) {
 
     try {
         let object = await env.MEDIA_BUCKET.get(filename);
+        let resolvedKey = filename;
 
         if (object === null) {
             const webpKey = filename.replace(/\.[^.]+$/, '') + '.webp';
             if (webpKey !== filename) {
                 object = await env.MEDIA_BUCKET.get(webpKey);
+                if (object !== null) resolvedKey = webpKey;
             }
         }
 
@@ -33,11 +37,20 @@ export async function onRequestGet(context) {
             return new Response('Image Not Found', { status: 404 });
         }
 
+        const artwork = await env.DB.prepare(
+            'SELECT status FROM Artworks WHERE filename = ? OR filename = ? LIMIT 1'
+        ).bind(resolvedKey, `/assets/watermarked/${resolvedKey}`).first();
+        const isProtected = artwork?.status === 'draft';
+        if (isProtected) {
+            const auth = await checkAdminPasscode(request, env);
+            if (!auth.authorized) return auth.response;
+        }
+
         const headers = new Headers();
         object.writeHttpMetadata(headers);
         headers.set('etag', object.httpEtag);
-        // Cache the image heavily for 1 year
-        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        headers.set('X-Content-Type-Options', 'nosniff');
+        headers.set('Cache-Control', isProtected ? 'private, no-store' : 'public, max-age=31536000, immutable');
 
         return new Response(object.body, { headers });
     } catch (e) {

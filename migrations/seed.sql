@@ -1,11 +1,11 @@
 -- Sample artworks with varied tags for autocomplete testing
-INSERT INTO Artworks (filename, caption, display_caption, tags) VALUES
-  ('2025/sample-furry-bust.png', 'Furry Bust Test', 'Furry Bust', '["2025","furry","bust","fullcolor","finished"]'),
-  ('2025/sample-feral.png', 'Feral Character Test', 'Feral Test', '["2025","feral","fullcolor","finished"]'),
-  ('2025/sample-chibi.png', 'Chibi Icon', 'Chibi', '["2025","chibi","icon","flatcolor","finished"]'),
-  ('2025/sample-sketch.png', 'Rough Sketch', 'Sketch', '["2025","furry","halfbody","sketches"]'),
-  ('2024/sample-old.png', 'Old Artwork', 'Old', '["2024","furry","fullbody","finished","fullcolor"]'),
-  ('2024/sample-protogen.png', 'Protogen Art', 'Protogen', '["2024","protogen","bust","flatcolor","finished"]');
+INSERT INTO Artworks (filename, caption, display_caption, tags, status, published_at) VALUES
+  ('2025/sample-furry-bust.png', 'Furry Bust Test', 'Furry Bust', '["2025","furry","bust","fullcolor","finished"]', 'published', CURRENT_TIMESTAMP),
+  ('2025/sample-feral.png', 'Feral Character Test', 'Feral Test', '["2025","feral","fullcolor","finished"]', 'published', CURRENT_TIMESTAMP),
+  ('2025/sample-chibi.png', 'Chibi Icon', 'Chibi', '["2025","chibi","icon","flatcolor","finished"]', 'published', CURRENT_TIMESTAMP),
+  ('2025/sample-sketch.png', 'Rough Sketch', 'Sketch', '["2025","furry","halfbody","sketches"]', 'published', CURRENT_TIMESTAMP),
+  ('2024/sample-old.png', 'Old Artwork', 'Old', '["2024","furry","fullbody","finished","fullcolor"]', 'published', CURRENT_TIMESTAMP),
+  ('2024/sample-protogen.png', 'Protogen Art', 'Protogen', '["2024","protogen","bust","flatcolor","finished"]', 'published', CURRENT_TIMESTAMP);
 
 -- Sample blog post
 INSERT INTO BlogPosts (title, content) VALUES

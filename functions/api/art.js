@@ -1,5 +1,10 @@
 import { checkRateLimit, recordFailedAttempt, clearFailedAttempts, checkAdminPasscode } from './auth';
 
+const MAX_PREVIEW_SIZE = 20 * 1024 * 1024;
+const MAX_ORIGINAL_SIZE = 75 * 1024 * 1024;
+const MAX_COMBINED_SIZE = 90 * 1024 * 1024;
+const ALLOWED_PREVIEW_TYPES = new Set(['image/webp', 'image/png', 'image/jpeg']);
+
 function encodeR2Key(key) {
     return key.split('/').map(seg => encodeURIComponent(seg)).join('/');
 }
@@ -9,6 +14,15 @@ function normaliseKey(key) {
         return key.replace('/assets/watermarked/', '');
     }
     return key;
+}
+
+function parseArray(value) {
+    try {
+        const parsed = value ? JSON.parse(value) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
 }
 
 export async function onRequestGet(context) {
@@ -28,24 +42,26 @@ export async function onRequestGet(context) {
 
         const artworks = results.map(art => {
             const r2Key = normaliseKey(art.filename);
-            const artwork = {
-                ...art,
-                tags: art.tags ? JSON.parse(art.tags) : [],
+            const publicArtwork = {
+                id: art.id,
+                display_caption: art.display_caption || '',
+                tags: parseArray(art.tags),
                 url: `/api/image/${encodeR2Key(r2Key)}`,
+                created_at: art.created_at,
             };
 
             if (includeAll) {
-                artwork.layers = art.layers_json ? JSON.parse(art.layers_json) : [];
-                artwork.original_url = art.original_filename
+                return {
+                    ...art,
+                    tags: publicArtwork.tags,
+                    url: publicArtwork.url,
+                    layers: parseArray(art.layers_json),
+                    original_url: art.original_filename
                     ? `/api/image/${encodeR2Key(art.original_filename)}`
-                    : null;
-            } else {
-                delete artwork.original_filename;
-                delete artwork.layers_json;
-                delete artwork.published_at;
-                delete artwork.status;
+                    : null,
+                };
             }
-            return artwork;
+            return publicArtwork;
         });
 
         return new Response(JSON.stringify(artworks), {
@@ -138,6 +154,12 @@ export async function onRequestPatch({ request, env }) {
             if (!file) {
                 return new Response(JSON.stringify({ error: 'No image provided' }), { status: 400 });
             }
+            if (file.size > MAX_PREVIEW_SIZE || !ALLOWED_PREVIEW_TYPES.has(file.type)) {
+                return new Response(JSON.stringify({ error: 'Preview must be WebP, PNG, or JPEG and no larger than 20 MB' }), { status: 413 });
+            }
+            if (original && (original.size > MAX_ORIGINAL_SIZE || file.size + original.size > MAX_COMBINED_SIZE)) {
+                return new Response(JSON.stringify({ error: 'Original must be 75 MB or smaller and the combined upload no larger than 90 MB' }), { status: 413 });
+            }
 
             const existing = await env.DB.prepare('SELECT * FROM Artworks WHERE id = ?').bind(id).first();
             if (!existing) {
@@ -151,36 +173,43 @@ export async function onRequestPatch({ request, env }) {
             const safeName    = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
             const newFilename = `${yearFolder}/${stamp}-${safeName}`;
 
-            // Upload new watermarked copy
-            await env.MEDIA_BUCKET.put(newFilename, await file.arrayBuffer(), {
-                httpMetadata: { contentType: file.type }
-            });
-
-            // Upload new original if provided
-            let newOriginalFilename = null;
-            if (original && original.size > 0) {
-                const origSafeName    = original.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-                newOriginalFilename   = `originals/${yearFolder}/${stamp}-${origSafeName}`;
-                await env.MEDIA_BUCKET.put(newOriginalFilename, await original.arrayBuffer(), {
-                    httpMetadata: { contentType: original.type }
+            let newOriginalFilename = existing.original_filename;
+            const uploadedKeys = [];
+            try {
+                await env.MEDIA_BUCKET.put(newFilename, await file.arrayBuffer(), {
+                    httpMetadata: { contentType: file.type }
                 });
+                uploadedKeys.push(newFilename);
+
+                if (original && original.size > 0) {
+                    const origSafeName = original.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+                    newOriginalFilename = `originals/${yearFolder}/${stamp}-${origSafeName}`;
+                    await env.MEDIA_BUCKET.put(newOriginalFilename, await original.arrayBuffer(), {
+                        httpMetadata: {
+                            contentType: original.type || 'application/octet-stream',
+                            contentDisposition: `attachment; filename="${origSafeName}"`,
+                        }
+                    });
+                    uploadedKeys.push(newOriginalFilename);
+                }
+
+                const result = await env.DB.prepare(
+                    'UPDATE Artworks SET filename = ?, original_filename = ? WHERE id = ? RETURNING *'
+                ).bind(newFilename, newOriginalFilename, id).first();
+
+                await env.MEDIA_BUCKET.delete(existingKey).catch(() => {});
+                if (original && existing.original_filename && existing.original_filename !== newOriginalFilename) {
+                    await env.MEDIA_BUCKET.delete(existing.original_filename).catch(() => {});
+                }
+
+                return new Response(JSON.stringify({ success: true, artwork: result }), {
+                    headers: { 'Content-Type': 'application/json' },
+                    status: 200
+                });
+            } catch (error) {
+                await Promise.all(uploadedKeys.map(key => env.MEDIA_BUCKET.delete(key).catch(() => {})));
+                throw error;
             }
-
-            // Delete old files from R2
-            await env.MEDIA_BUCKET.delete(existingKey);
-            if (existing.original_filename) {
-                await env.MEDIA_BUCKET.delete(existing.original_filename);
-            }
-
-            // Update DB with new filenames
-            const result = await env.DB.prepare(
-                'UPDATE Artworks SET filename = ?, original_filename = ? WHERE id = ? RETURNING *'
-            ).bind(newFilename, newOriginalFilename, id).first();
-
-            return new Response(JSON.stringify({ success: true, artwork: result }), {
-                headers: { 'Content-Type': 'application/json' },
-                status: 200
-            });
         }
 
         // ── Metadata / publication update (JSON) ───────────────────────────────

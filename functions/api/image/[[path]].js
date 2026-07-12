@@ -19,18 +19,14 @@ export async function onRequestGet(context) {
     }
 
     try {
-        const isProtectedOriginal = decodedKey.startsWith('originals/');
-        if (isProtectedOriginal) {
-            const auth = await checkAdminPasscode(request, env);
-            if (!auth.authorized) return auth.response;
-        }
-
         // First try decoded (e.g. "2025/Rat Practice.png")
         let object = await env.MEDIA_BUCKET.get(decodedKey);
+        let resolvedKey = decodedKey;
 
         // Fallback to raw key in case Pages already decoded the segments
         if (object === null && rawKey !== decodedKey) {
             object = await env.MEDIA_BUCKET.get(rawKey);
+            if (object !== null) resolvedKey = rawKey;
         }
 
         // If exact key not found, try swapping extension to .webp
@@ -38,6 +34,7 @@ export async function onRequestGet(context) {
             const webpKey = decodedKey.replace(/\.[^.]+$/, '') + '.webp';
             if (webpKey !== decodedKey) {
                 object = await env.MEDIA_BUCKET.get(webpKey);
+                if (object !== null) resolvedKey = webpKey;
             }
         }
 
@@ -46,7 +43,10 @@ export async function onRequestGet(context) {
             const base = decodedKey.slice(0, -5); // strip .webp
             for (const ext of ['.png', '.jpg', '.jpeg']) {
                 object = await env.MEDIA_BUCKET.get(base + ext);
-                if (object !== null) break;
+                if (object !== null) {
+                    resolvedKey = base + ext;
+                    break;
+                }
             }
         }
 
@@ -54,12 +54,24 @@ export async function onRequestGet(context) {
             return new Response('Not Found', { status: 404 });
         }
 
+        const artwork = await env.DB.prepare(
+            'SELECT status FROM Artworks WHERE filename = ? OR filename = ? LIMIT 1'
+        ).bind(resolvedKey, `/assets/watermarked/${resolvedKey}`).first();
+        const isProtected = resolvedKey.startsWith('originals/')
+            || resolvedKey.startsWith('commissions/')
+            || artwork?.status === 'draft';
+        if (isProtected) {
+            const auth = await checkAdminPasscode(request, env);
+            if (!auth.authorized) return auth.response;
+        }
+
         const headers = new Headers();
         object.writeHttpMetadata(headers);
         headers.set('etag', object.httpEtag);
+        headers.set('X-Content-Type-Options', 'nosniff');
         headers.set(
             'Cache-Control',
-            isProtectedOriginal ? 'private, no-store' : 'public, max-age=31536000, immutable',
+            isProtected ? 'private, no-store' : 'public, max-age=31536000, immutable',
         );
 
         return new Response(object.body, { headers });

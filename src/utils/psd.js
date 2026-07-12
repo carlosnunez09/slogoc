@@ -1,7 +1,7 @@
 import { readPsd } from 'ag-psd';
 
-const MAX_PSD_BYTES = 100 * 1024 * 1024;
-const MAX_DECODE_MEMORY = 512 * 1024 * 1024;
+const MAX_PSD_BYTES = 75 * 1024 * 1024;
+const MAX_DECODE_MEMORY = 384 * 1024 * 1024;
 
 const BLEND_MODES = {
   normal: 'source-over',
@@ -11,9 +11,13 @@ const BLEND_MODES = {
   darken: 'darken',
   lighten: 'lighten',
   'color-dodge': 'color-dodge',
+  'color dodge': 'color-dodge',
   'color-burn': 'color-burn',
+  'color burn': 'color-burn',
   'hard-light': 'hard-light',
+  'hard light': 'hard-light',
   'soft-light': 'soft-light',
+  'soft light': 'soft-light',
   difference: 'difference',
   exclusion: 'exclusion',
   hue: 'hue',
@@ -41,7 +45,7 @@ function flattenLayers(children = [], depth = 0, parentPath = '') {
       depth,
       isGroup: Boolean(layer.children?.length),
       visible: !layer.hidden,
-      opacity: Math.round(((layer.opacity ?? 255) / 255) * 100),
+      opacity: Math.round((layer.opacity ?? 1) * 100),
       blendMode: layer.blendMode || 'normal',
       layer,
     };
@@ -63,7 +67,7 @@ function drawLayers(context, children, entriesByLayer, parentVisible = true) {
     if (!layer.canvas) return;
 
     context.save();
-    context.globalAlpha = Math.max(0, Math.min(1, (layer.opacity ?? 255) / 255));
+    context.globalAlpha = Math.max(0, Math.min(1, layer.opacity ?? 1));
     context.globalCompositeOperation = BLEND_MODES[layer.blendMode] || 'source-over';
     context.drawImage(layer.canvas, layer.left || 0, layer.top || 0);
     context.restore();
@@ -77,7 +81,7 @@ export function isPsdFile(file) {
 
 export async function parsePsdFile(file) {
   if (file.size > MAX_PSD_BYTES) {
-    throw new Error('PSD files must be 100 MB or smaller.');
+    throw new Error('PSD files must be 75 MB or smaller.');
   }
 
   let psd;

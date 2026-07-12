@@ -252,7 +252,7 @@ function clearTags() {
         <div v-for="(col, ci) in columnedArt" :key="ci" class="art-column">
           <div v-for="art in col" :key="art.id" class="art-card">
             <div class="art-img-container" @click="emit('openModal', art)">
-              <img :src="art.url" :alt="art.caption" class="art-image" loading="lazy" width="336" height="336" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
+              <img :src="art.url" :alt="art.display_caption || 'Artwork by Slogoc'" class="art-image" loading="lazy" width="336" height="336" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
             </div>
             <div class="art-caption-area">
               <p v-if="art.display_caption" class="art-caption">{{ art.display_caption }}</p>

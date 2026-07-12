@@ -30,7 +30,13 @@ function loadTab(tab) {
 watch(activeTab, tab => { localStorage.setItem('admin_active_tab', tab); loadTab(tab); });
 
 document.title = 'Slogoc | Admin';
-onUnmounted(() => { document.title = 'Slogoc | Portfolio'; });
+onUnmounted(() => {
+  document.title = 'Slogoc | Portfolio';
+  artList.value.forEach(art => {
+    if (art.preview_url?.startsWith('blob:')) URL.revokeObjectURL(art.preview_url);
+  });
+  Object.values(privateImageUrls.value).forEach(url => URL.revokeObjectURL(url));
+});
 const apiPasscode = ref(localStorage.getItem('admin_passcode') || '');
 watch(apiPasscode, v => localStorage.setItem('admin_passcode', v));
 
@@ -38,6 +44,10 @@ watch(apiPasscode, v => localStorage.setItem('admin_passcode', v));
 const stagedFiles = ref([]); // [{ id, file, previewUrl, caption, tags, status, error }]
 const publishingAll = ref(false);
 const activeUploadAction = ref('');
+const uploadDragging = ref(false);
+const uploadBusy = computed(() => publishingAll.value || stagedFiles.value.some(
+  item => item.status === 'parsing' || item.psdRendering || item.wmRendering,
+));
 
 // ─── Art List State ─────────────────────────────────────────────────────────
 const artList = ref([]);
@@ -115,6 +125,7 @@ const restoringCommission = ref(null);
 
 // ─── Lightbox State ──────────────────────────────────────────────────────────
 const lightbox = ref({ open: false, images: [], index: 0 });
+const privateImageUrls = ref({});
 
 function openLightbox(images, index) {
   lightbox.value = { open: true, images, index };
@@ -123,16 +134,29 @@ function closeLightbox() { lightbox.value.open = false; }
 function lightboxPrev() { if (lightbox.value.index > 0) lightbox.value.index--; }
 function lightboxNext() { if (lightbox.value.index < lightbox.value.images.length - 1) lightbox.value.index++; }
 
+function mediaApiUrl(key) {
+  return `/api/image/${key.split('/').map(encodeURIComponent).join('/')}`;
+}
+
 function imageUrl(key) {
-  // key = "commissions/42/0-ref.png"  →  /api/image/commissions/42/0-ref.png
-  return `/api/image/${key}`;
+  return privateImageUrls.value[key] || '';
+}
+
+async function loadPrivateImage(key) {
+  if (!key || privateImageUrls.value[key]) return;
+  const res = await fetch(mediaApiUrl(key), {
+    headers: { 'x-admin-passcode': apiPasscode.value },
+  });
+  if (!res.ok) return;
+  const objectUrl = URL.createObjectURL(await res.blob());
+  privateImageUrls.value = { ...privateImageUrls.value, [key]: objectUrl };
 }
 
 async function downloadSingle(key) {
-  const url = imageUrl(key);
+  const url = mediaApiUrl(key);
   const filename = key.split('/').pop();
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { headers: { 'x-admin-passcode': apiPasscode.value } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const blob = await res.blob();
     const a = document.createElement('a');
@@ -152,10 +176,10 @@ async function downloadAll(commission) {
   if (!keys.length) return;
 
   for (const key of keys) {
-    const url = imageUrl(key);
+    const url = mediaApiUrl(key);
     const filename = key.split('/').pop();
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: { 'x-admin-passcode': apiPasscode.value } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const a = document.createElement('a');
@@ -221,7 +245,18 @@ async function loadArtList() {
     const res = await fetch('/api/art?all=true', {
       headers: { 'x-admin-passcode': apiPasscode.value },
     });
-    if (res.ok) artList.value = await res.json();
+    if (res.ok) {
+      artList.value.forEach(art => {
+        if (art.preview_url?.startsWith('blob:')) URL.revokeObjectURL(art.preview_url);
+      });
+      artList.value = await res.json();
+      await Promise.all(artList.value.filter(art => art.status === 'draft').map(async art => {
+        const imageRes = await fetch(art.url, {
+          headers: { 'x-admin-passcode': apiPasscode.value },
+        });
+        if (imageRes.ok) art.preview_url = URL.createObjectURL(await imageRes.blob());
+      }));
+    }
     else if (res.status === 401) artError.value = 'Enter a valid admin passcode to manage artwork.';
     else artError.value = 'Failed to load artworks.';
   } catch { artError.value = 'Network error.'; }
@@ -251,7 +286,11 @@ async function loadCommissions() {
       commissionsError.value = 'Invalid passcode.';
       return;
     }
-    if (res.ok) commissionsList.value = await res.json();
+    if (res.ok) {
+      commissionsList.value = await res.json();
+      const keys = [...new Set(commissionsList.value.flatMap(c => c.reference_urls || []))];
+      await Promise.all(keys.map(loadPrivateImage));
+    }
     else commissionsError.value = 'Failed to load commissions.';
   } catch { commissionsError.value = 'Network error.'; }
   finally { loadingCommissions.value = false; }
@@ -371,32 +410,40 @@ onMounted(() => {
 });
 
 // ─── File staging ────────────────────────────────────────────────────────────
-const handleArtFileChange = async (e) => {
-  const files = Array.from(e.target.files);
-  e.target.value = '';
+const stageArtFiles = async (files) => {
   const startIdx = stagedFiles.value.length;
   for (const file of files) {
-    const item = {
+    const isPsd = isPsdFile(file);
+    const stagedPsdBytes = stagedFiles.value
+      .filter(item => item.sourceType === 'psd')
+      .reduce((total, item) => total + item.originalFile.size, 0);
+    if (isPsd && stagedPsdBytes + file.size > 150 * 1024 * 1024) {
+      alert('Keep staged PSD source files under 150 MB total. Upload the current batch before adding more.');
+      continue;
+    }
+
+    stagedFiles.value.push({
       id: crypto.randomUUID(),
       file,
       originalFile: file,
-      rasterFile: isPsdFile(file) ? null : file,
-      previewUrl: isPsdFile(file) ? null : URL.createObjectURL(file),
+      rasterFile: isPsd ? null : file,
+      previewUrl: isPsd ? null : URL.createObjectURL(file),
       caption: '',
       display_caption: '',
       tags: [],
-      status: isPsdFile(file) ? 'parsing' : 'pending',
+      status: isPsd ? 'parsing' : 'pending',
       error: '',
-      sourceType: isPsdFile(file) ? 'psd' : 'image',
+      sourceType: isPsd ? 'psd' : 'image',
       psdDocument: null,
       psdLayers: [],
       psdRendering: false,
+      renderVersion: 0,
       wmOpen:       false,
       wmRendering:  false,
       wmPreviewUrl: null,
       wmSettings: { opacity: 20, scale: 95, offsetX: 0, offsetY: 0 },
-    };
-    stagedFiles.value.push(item);
+    });
+    const item = stagedFiles.value[stagedFiles.value.length - 1];
 
     if (item.sourceType === 'psd') {
       try {
@@ -427,6 +474,17 @@ const handleArtFileChange = async (e) => {
   // else: auto-applied once watermark SVG finishes loading (see loadWatermarkImage)
 };
 
+const handleArtFileChange = async (event) => {
+  const files = Array.from(event.target.files || []);
+  event.target.value = '';
+  await stageArtFiles(files);
+};
+
+const handleArtDrop = async (event) => {
+  uploadDragging.value = false;
+  await stageArtFiles(Array.from(event.dataTransfer?.files || []));
+};
+
 const removeStagedFile = (id) => {
   const item = stagedFiles.value.find(file => file.id === id);
   if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl);
@@ -436,10 +494,12 @@ const removeStagedFile = (id) => {
 
 const updatePsdPreview = async (item) => {
   if (!item.psdDocument) return;
+  const version = ++item.renderVersion;
   item.psdRendering = true;
   item.error = '';
   try {
     const blob = await renderPsdLayers(item.psdDocument, item.psdLayers);
+    if (version !== item.renderVersion || !stagedFiles.value.some(file => file.id === item.id)) return;
     if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
     item.previewUrl = URL.createObjectURL(blob);
     item.rasterFile = new File(
@@ -449,9 +509,9 @@ const updatePsdPreview = async (item) => {
     );
     await previewWatermark(item);
   } catch (error) {
-    item.error = `Layer preview failed: ${error.message}`;
+    if (version === item.renderVersion) item.error = `Layer preview failed: ${error.message}`;
   } finally {
-    item.psdRendering = false;
+    if (version === item.renderVersion) item.psdRendering = false;
   }
 };
 
@@ -516,6 +576,7 @@ const previewWatermark = async (item) => {
 
 // ─── Publish All ─────────────────────────────────────────────────────────────
 const publishAll = async (publicationStatus = 'draft') => {
+  if (uploadBusy.value) return alert('Wait for the latest previews to finish rendering.');
   const pending = stagedFiles.value.filter(
     file => file.rasterFile && (file.status === 'pending' || file.status === 'error'),
   );
@@ -571,7 +632,7 @@ const publishAll = async (publicationStatus = 'draft') => {
 async function downloadArtFile(url, filename) {
   try {
     const res = await fetch(url, {
-      headers: url.includes('/originals/') ? { 'x-admin-passcode': apiPasscode.value } : {},
+      headers: { 'x-admin-passcode': apiPasscode.value },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const blob = await res.blob();
@@ -673,6 +734,8 @@ const deleteArt = async (id) => {
       headers: { 'x-admin-passcode': apiPasscode.value }
     });
     if (!res.ok) throw new Error((await res.json()).error);
+    const removed = artList.value.find(a => a.id === id);
+    if (removed?.preview_url?.startsWith('blob:')) URL.revokeObjectURL(removed.preview_url);
     artList.value = artList.value.filter(a => a.id !== id);
   } catch (e) {
     alert('Delete failed: ' + e.message);
@@ -694,6 +757,15 @@ async function toggleArtStatus(art) {
     if (!res.ok) throw new Error(body.error || 'Status update failed');
     art.status = nextStatus;
     art.published_at = body.artwork.published_at;
+    if (nextStatus === 'draft') {
+      const imageRes = await fetch(art.url, {
+        headers: { 'x-admin-passcode': apiPasscode.value },
+      });
+      if (imageRes.ok) art.preview_url = URL.createObjectURL(await imageRes.blob());
+    } else if (art.preview_url?.startsWith('blob:')) {
+      URL.revokeObjectURL(art.preview_url);
+      art.preview_url = null;
+    }
   } catch (error) {
     alert(`Could not ${nextStatus === 'published' ? 'publish' : 'move to drafts'}: ${error.message}`);
   }
@@ -1584,11 +1656,18 @@ const sectionTitle = computed(() => ({
           </div>
 
           <!-- File picker -->
-          <label class="upload-dropzone">
+          <label
+            class="upload-dropzone"
+            :class="{ dragging: uploadDragging }"
+            @dragenter.prevent="uploadDragging = true"
+            @dragover.prevent="uploadDragging = true"
+            @dragleave.prevent="uploadDragging = false"
+            @drop.prevent="handleArtDrop"
+          >
             <input type="file" accept="image/png, image/jpeg, image/webp,.psd,image/vnd.adobe.photoshop" multiple @change="handleArtFileChange" />
             <span class="upload-icon">↑</span>
             <span class="upload-title">Drop artwork here or browse</span>
-            <span class="upload-copy">PNG, JPEG, WebP or layered PSD · PSD originals up to 100 MB</span>
+            <span class="upload-copy">PNG, JPEG, WebP or layered PSD · PSD originals up to 75 MB</span>
           </label>
 
           <!-- Staging queue -->
@@ -1599,10 +1678,10 @@ const sectionTitle = computed(() => ({
                 <span class="staging-help">Review previews, layers, captions and tags before upload.</span>
               </div>
               <div class="staging-actions">
-                <button class="draft-btn" :disabled="publishingAll" @click="publishAll('draft')">
+                <button class="draft-btn" :disabled="uploadBusy" @click="publishAll('draft')">
                   {{ publishingAll && activeUploadAction === 'draft' ? 'Saving…' : 'Save as drafts' }}
                 </button>
-                <button class="submit-btn" :disabled="publishingAll" @click="publishAll('published')">
+                <button class="submit-btn" :disabled="uploadBusy" @click="publishAll('published')">
                   {{ publishingAll && activeUploadAction === 'published' ? 'Publishing…' : 'Publish now' }}
                 </button>
               </div>
@@ -1749,9 +1828,9 @@ const sectionTitle = computed(() => ({
           <div class="list-toolbar">
             <input v-model="artSearch" class="search-input" placeholder="Filter by title, caption, or tag…" />
             <div class="status-filter" aria-label="Filter artwork status">
-              <button :class="{ active: artStatusFilter === 'all' }" @click="artStatusFilter = 'all'">All {{ artList.length }}</button>
-              <button :class="{ active: artStatusFilter === 'draft' }" @click="artStatusFilter = 'draft'">Drafts {{ draftArtCount }}</button>
-              <button :class="{ active: artStatusFilter === 'published' }" @click="artStatusFilter = 'published'">Live {{ publishedArtCount }}</button>
+              <button :class="{ active: artStatusFilter === 'all' }" :aria-pressed="artStatusFilter === 'all'" @click="artStatusFilter = 'all'">All {{ artList.length }}</button>
+              <button :class="{ active: artStatusFilter === 'draft' }" :aria-pressed="artStatusFilter === 'draft'" @click="artStatusFilter = 'draft'">Drafts {{ draftArtCount }}</button>
+              <button :class="{ active: artStatusFilter === 'published' }" :aria-pressed="artStatusFilter === 'published'" @click="artStatusFilter = 'published'">Live {{ publishedArtCount }}</button>
             </div>
             <div class="view-toggle">
               <button :class="{ active: artViewMode === 'list' }" @click="artViewMode = 'list'">☰ List</button>
@@ -1762,12 +1841,13 @@ const sectionTitle = computed(() => ({
           <div v-if="loadingArt">Loading...</div>
           <div v-else-if="artError" class="error-msg">{{ artError }}</div>
           <div v-else-if="artList.length === 0" class="empty-msg">No artworks yet.</div>
+          <div v-else-if="filteredArtList.length === 0" class="empty-msg">No artwork matches this filter.</div>
           <template v-else>
             <!-- Grid view -->
             <div v-if="artViewMode === 'grid'" class="art-grid-admin">
               <div v-for="art in filteredArtList" :key="art.id" class="art-grid-card">
                 <div class="art-grid-img-wrap" @click="startEdit(art)">
-                  <img :src="art.url" :alt="art.caption" />
+                  <img :src="art.preview_url || art.url" :alt="art.caption" />
                   <span class="art-state-badge" :class="art.status">{{ art.status === 'published' ? 'Live' : 'Draft' }}</span>
                   <div class="art-grid-overlay">
                     <span class="grid-overlay-title">{{ art.caption || '(no title)' }}</span>
@@ -1789,7 +1869,7 @@ const sectionTitle = computed(() => ({
             <!-- List view -->
             <div v-else class="art-list">
               <div v-for="art in filteredArtList" :key="art.id" class="list-item art-list-item">
-                <img :src="art.url" :alt="art.caption" class="thumb" />
+                <img :src="art.preview_url || art.url" :alt="art.caption" class="thumb" />
                 <div class="list-item-info">
                   <!-- View mode -->
                   <template v-if="editingId !== art.id">
@@ -4909,7 +4989,26 @@ const sectionTitle = computed(() => ({
   background: rgba(137, 92, 255, 0.1);
   transform: translateY(-1px);
 }
-.upload-dropzone input { position: absolute; opacity: 0; pointer-events: none; }
+.upload-dropzone.dragging {
+  border-color: var(--accent-light);
+  background: rgba(137, 92, 255, 0.16);
+  transform: scale(1.005);
+}
+.upload-dropzone:focus-within {
+  outline: 2px solid var(--accent-vivid);
+  outline-offset: 3px;
+}
+.upload-dropzone input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .upload-icon {
   display: grid;
   place-items: center;

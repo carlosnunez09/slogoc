@@ -22,7 +22,7 @@ function close() {
   <div class="modal-backdrop" @click="close">
     <div class="modal-content" @click.stop>
       <button class="modal-close-btn" @click="close">&times;</button>
-      <img :src="image.url" :alt="image.caption" class="modal-image" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
+      <img :src="image.url" :alt="image.display_caption || 'Artwork by Slogoc'" class="modal-image" @error="e => { if (e.target.src.endsWith('.webp')) e.target.src = e.target.src.replace(/\.webp$/, '.png') }" />
       <div v-if="image.display_caption || image.tags?.length" class="modal-info">
         <p v-if="image.display_caption" class="modal-caption">{{ image.display_caption }}</p>
         <div class="art-tags">
@@ -40,7 +40,8 @@ function close() {
   left: 0;
   width: 100vw;
   height: 100vh;
-  background: rgba(0, 0, 0, 0.85);
+  background: rgba(3, 3, 10, 0.9);
+  backdrop-filter: blur(14px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -51,14 +52,15 @@ function close() {
 
 .modal-content {
   position: relative;
-  background: var(--bg-panel);
-  border-radius: 8px;
+  background: rgba(18, 16, 35, .94);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
   max-width: 90vw;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+  box-shadow: 0 30px 100px rgba(0,0,0,0.65);
 }
 
 .modal-close-btn {
@@ -92,8 +94,8 @@ function close() {
 
 .modal-info {
   padding: 1rem;
-  background: #202020;
-  border-top: 1px solid var(--accent-base);
+  background: rgba(18, 16, 35, .94);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .modal-caption {
