@@ -1,8 +1,8 @@
 import { checkAdminPasscode } from './auth';
 
-const MAX_PREVIEW_SIZE = 20 * 1024 * 1024;
-const MAX_ORIGINAL_SIZE = 75 * 1024 * 1024;
-const MAX_COMBINED_SIZE = 90 * 1024 * 1024;
+const MAX_PREVIEW_SIZE = 12 * 1024 * 1024;
+const MAX_ORIGINAL_SIZE = 40 * 1024 * 1024;
+const MAX_COMBINED_SIZE = 48 * 1024 * 1024;
 const ALLOWED_PREVIEW_TYPES = new Set(['image/webp', 'image/png', 'image/jpeg']);
 const ALLOWED_STATUSES = new Set(['draft', 'published']);
 
@@ -29,12 +29,12 @@ export async function onRequestPost({ request, env }) {
         const layersJson = formData.get('layers_json') || '[]';
 
         if (!file || typeof file.arrayBuffer !== 'function') return json({ error: 'No image preview uploaded' }, 400);
-        if (file.size > MAX_PREVIEW_SIZE) return json({ error: 'Preview is too large (20 MB max)' }, 413);
+        if (file.size > MAX_PREVIEW_SIZE) return json({ error: 'Preview is too large (12 MB max)' }, 413);
         if (!ALLOWED_PREVIEW_TYPES.has(file.type)) return json({ error: 'Preview must be WebP, PNG, or JPEG' }, 415);
         if (!ALLOWED_STATUSES.has(status)) return json({ error: 'Status must be draft or published' }, 400);
-        if (original && original.size > MAX_ORIGINAL_SIZE) return json({ error: 'Original is too large (75 MB max)' }, 413);
+        if (original && original.size > MAX_ORIGINAL_SIZE) return json({ error: 'Original is too large (40 MB max)' }, 413);
         if (file.size + (original?.size || 0) > MAX_COMBINED_SIZE) {
-            return json({ error: 'Combined preview and original must be 90 MB or smaller' }, 413);
+            return json({ error: 'Combined preview and original must be 48 MB or smaller' }, 413);
         }
 
         let tagsArray, layers;

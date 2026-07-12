@@ -6,6 +6,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { getPipeline, getNextStage, getStageIndex, ACTIVE_STAGES, FINISHED_STAGES, STYLE_LABELS } from '../utils/pipelines.js';
 import { isPsdFile, parsePsdFile, renderPsdLayers, serialisePsdLayers } from '../utils/psd.js';
+import AuthenticatedImage from './AuthenticatedImage.vue';
 
 const VALID_TABS = ['art', 'blog', 'commissions', 'finished', 'reviews', 'donations', 'coupons', 'trash', 'preview', 'settings'];
 const _savedTab = localStorage.getItem('admin_active_tab');
@@ -32,10 +33,8 @@ watch(activeTab, tab => { localStorage.setItem('admin_active_tab', tab); loadTab
 document.title = 'Slogoc | Admin';
 onUnmounted(() => {
   document.title = 'Slogoc | Portfolio';
-  artList.value.forEach(art => {
-    if (art.preview_url?.startsWith('blob:')) URL.revokeObjectURL(art.preview_url);
-  });
   Object.values(privateImageUrls.value).forEach(url => URL.revokeObjectURL(url));
+  stagedFiles.value.forEach(item => item.psdLayers?.forEach(layer => layer.bitmap?.close?.()));
 });
 const apiPasscode = ref(localStorage.getItem('admin_passcode') || '');
 watch(apiPasscode, v => localStorage.setItem('admin_passcode', v));
@@ -126,6 +125,8 @@ const restoringCommission = ref(null);
 // ─── Lightbox State ──────────────────────────────────────────────────────────
 const lightbox = ref({ open: false, images: [], index: 0 });
 const privateImageUrls = ref({});
+const privateImagePending = new Set();
+const EMPTY_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
 
 function openLightbox(images, index) {
   lightbox.value = { open: true, images, index };
@@ -139,17 +140,23 @@ function mediaApiUrl(key) {
 }
 
 function imageUrl(key) {
-  return privateImageUrls.value[key] || '';
+  if (!privateImageUrls.value[key] && !privateImagePending.has(key)) loadPrivateImage(key);
+  return privateImageUrls.value[key] || EMPTY_IMAGE;
 }
 
 async function loadPrivateImage(key) {
-  if (!key || privateImageUrls.value[key]) return;
-  const res = await fetch(mediaApiUrl(key), {
-    headers: { 'x-admin-passcode': apiPasscode.value },
-  });
-  if (!res.ok) return;
-  const objectUrl = URL.createObjectURL(await res.blob());
-  privateImageUrls.value = { ...privateImageUrls.value, [key]: objectUrl };
+  if (!key || privateImageUrls.value[key] || privateImagePending.has(key)) return;
+  privateImagePending.add(key);
+  try {
+    const res = await fetch(mediaApiUrl(key), {
+      headers: { 'x-admin-passcode': apiPasscode.value },
+    });
+    if (!res.ok) return;
+    const objectUrl = URL.createObjectURL(await res.blob());
+    privateImageUrls.value = { ...privateImageUrls.value, [key]: objectUrl };
+  } finally {
+    privateImagePending.delete(key);
+  }
 }
 
 async function downloadSingle(key) {
@@ -246,16 +253,7 @@ async function loadArtList() {
       headers: { 'x-admin-passcode': apiPasscode.value },
     });
     if (res.ok) {
-      artList.value.forEach(art => {
-        if (art.preview_url?.startsWith('blob:')) URL.revokeObjectURL(art.preview_url);
-      });
       artList.value = await res.json();
-      await Promise.all(artList.value.filter(art => art.status === 'draft').map(async art => {
-        const imageRes = await fetch(art.url, {
-          headers: { 'x-admin-passcode': apiPasscode.value },
-        });
-        if (imageRes.ok) art.preview_url = URL.createObjectURL(await imageRes.blob());
-      }));
     }
     else if (res.status === 401) artError.value = 'Enter a valid admin passcode to manage artwork.';
     else artError.value = 'Failed to load artworks.';
@@ -288,8 +286,6 @@ async function loadCommissions() {
     }
     if (res.ok) {
       commissionsList.value = await res.json();
-      const keys = [...new Set(commissionsList.value.flatMap(c => c.reference_urls || []))];
-      await Promise.all(keys.map(loadPrivateImage));
     }
     else commissionsError.value = 'Failed to load commissions.';
   } catch { commissionsError.value = 'Network error.'; }
@@ -417,8 +413,8 @@ const stageArtFiles = async (files) => {
     const stagedPsdBytes = stagedFiles.value
       .filter(item => item.sourceType === 'psd')
       .reduce((total, item) => total + item.originalFile.size, 0);
-    if (isPsd && stagedPsdBytes + file.size > 150 * 1024 * 1024) {
-      alert('Keep staged PSD source files under 150 MB total. Upload the current batch before adding more.');
+    if (isPsd && stagedPsdBytes + file.size > 80 * 1024 * 1024) {
+      alert('Keep staged PSD source files under 80 MB total. Upload the current batch before adding more.');
       continue;
     }
 
@@ -438,6 +434,7 @@ const stageArtFiles = async (files) => {
       psdLayers: [],
       psdRendering: false,
       renderVersion: 0,
+      watermarkVersion: 0,
       wmOpen:       false,
       wmRendering:  false,
       wmPreviewUrl: null,
@@ -448,8 +445,15 @@ const stageArtFiles = async (files) => {
     if (item.sourceType === 'psd') {
       try {
         const parsed = await parsePsdFile(file);
+        if (!stagedFiles.value.some(staged => staged.id === item.id)) {
+          parsed.layers.forEach(layer => layer.bitmap?.close?.());
+          return;
+        }
         item.psdDocument = markRaw(parsed.psd);
-        item.psdLayers = parsed.layers.map(layer => ({ ...layer, layer: markRaw(layer.layer) }));
+        item.psdLayers = parsed.layers.map(layer => ({
+          ...layer,
+          bitmap: layer.bitmap ? markRaw(layer.bitmap) : null,
+        }));
         item.rasterFile = new File(
           [parsed.previewBlob],
           `${file.name.replace(/\.psd$/i, '')}-preview.png`,
@@ -489,11 +493,16 @@ const removeStagedFile = (id) => {
   const item = stagedFiles.value.find(file => file.id === id);
   if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl);
   if (item?.wmPreviewUrl) URL.revokeObjectURL(item.wmPreviewUrl);
+  item?.psdLayers?.forEach(layer => layer.bitmap?.close?.());
   stagedFiles.value = stagedFiles.value.filter(f => f.id !== id);
 };
 
 const updatePsdPreview = async (item) => {
   if (!item.psdDocument) return;
+  if (item.psdDocument.hasUnsupportedFeatures) {
+    item.error = 'This PSD uses masks, effects, clipping, or advanced blending. Its saved Photoshop composite is preserved, but layer toggles are disabled.';
+    return;
+  }
   const version = ++item.renderVersion;
   item.psdRendering = true;
   item.error = '';
@@ -516,6 +525,7 @@ const updatePsdPreview = async (item) => {
 };
 
 const setAllPsdLayers = async (item, visible) => {
+  if (item.psdDocument?.hasUnsupportedFeatures) return;
   item.psdLayers.forEach(layer => { layer.visible = visible; });
   await updatePsdPreview(item);
 };
@@ -562,15 +572,17 @@ const applyWatermark = (file, settings = WM_DEFAULTS) => {
 
 // Render a live watermark preview for a staged item
 const previewWatermark = async (item) => {
+  const version = ++item.watermarkVersion;
   item.wmRendering = true;
   try {
     const blob = await applyWatermark(item.rasterFile, item.wmSettings);
+    if (version !== item.watermarkVersion || !stagedFiles.value.some(file => file.id === item.id)) return;
     if (item.wmPreviewUrl) URL.revokeObjectURL(item.wmPreviewUrl);
     item.wmPreviewUrl = URL.createObjectURL(blob);
   } catch (err) {
-    item.error = err.message;
+    if (version === item.watermarkVersion) item.error = err.message;
   } finally {
-    item.wmRendering = false;
+    if (version === item.watermarkVersion) item.wmRendering = false;
   }
 };
 
@@ -734,8 +746,6 @@ const deleteArt = async (id) => {
       headers: { 'x-admin-passcode': apiPasscode.value }
     });
     if (!res.ok) throw new Error((await res.json()).error);
-    const removed = artList.value.find(a => a.id === id);
-    if (removed?.preview_url?.startsWith('blob:')) URL.revokeObjectURL(removed.preview_url);
     artList.value = artList.value.filter(a => a.id !== id);
   } catch (e) {
     alert('Delete failed: ' + e.message);
@@ -757,15 +767,6 @@ async function toggleArtStatus(art) {
     if (!res.ok) throw new Error(body.error || 'Status update failed');
     art.status = nextStatus;
     art.published_at = body.artwork.published_at;
-    if (nextStatus === 'draft') {
-      const imageRes = await fetch(art.url, {
-        headers: { 'x-admin-passcode': apiPasscode.value },
-      });
-      if (imageRes.ok) art.preview_url = URL.createObjectURL(await imageRes.blob());
-    } else if (art.preview_url?.startsWith('blob:')) {
-      URL.revokeObjectURL(art.preview_url);
-      art.preview_url = null;
-    }
   } catch (error) {
     alert(`Could not ${nextStatus === 'published' ? 'publish' : 'move to drafts'}: ${error.message}`);
   }
@@ -1667,7 +1668,7 @@ const sectionTitle = computed(() => ({
             <input type="file" accept="image/png, image/jpeg, image/webp,.psd,image/vnd.adobe.photoshop" multiple @change="handleArtFileChange" />
             <span class="upload-icon">↑</span>
             <span class="upload-title">Drop artwork here or browse</span>
-            <span class="upload-copy">PNG, JPEG, WebP or layered PSD · PSD originals up to 75 MB</span>
+            <span class="upload-copy">PNG, JPEG, WebP or layered PSD · PSD originals up to 40 MB</span>
           </label>
 
           <!-- Staging queue -->
@@ -1698,15 +1699,18 @@ const sectionTitle = computed(() => ({
                 <div v-if="item.sourceType === 'psd'" class="psd-summary">
                   <span class="psd-badge">PSD</span>
                   <span v-if="item.status === 'parsing'">Reading Photoshop document…</span>
-                  <span v-else>{{ item.psdLayers.length }} layers · editable preview</span>
+                  <span v-else>{{ item.psdLayers.length }} layers · {{ item.psdDocument?.hasUnsupportedFeatures ? 'saved composite' : 'editable preview' }}</span>
                 </div>
+                <span v-if="item.psdDocument?.hasUnsupportedFeatures" class="psd-compat-note">
+                  Advanced Photoshop features detected. The saved composite is used exactly; layer toggles are read-only.
+                </span>
 
                 <details v-if="item.psdLayers.length" class="layer-panel">
                   <summary>Layers <span>{{ item.psdLayers.filter(layer => layer.visible).length }}/{{ item.psdLayers.length }} visible</span></summary>
                   <div class="layer-toolbar">
-                    <button @click.prevent="setAllPsdLayers(item, true)">Show all</button>
-                    <button @click.prevent="setAllPsdLayers(item, false)">Hide all</button>
-                    <button class="layer-refresh" :disabled="item.psdRendering" @click.prevent="updatePsdPreview(item)">
+                    <button :disabled="item.psdDocument?.hasUnsupportedFeatures" @click.prevent="setAllPsdLayers(item, true)">Show all</button>
+                    <button :disabled="item.psdDocument?.hasUnsupportedFeatures" @click.prevent="setAllPsdLayers(item, false)">Hide all</button>
+                    <button class="layer-refresh" :disabled="item.psdRendering || item.psdDocument?.hasUnsupportedFeatures" @click.prevent="updatePsdPreview(item)">
                       {{ item.psdRendering ? 'Rendering…' : 'Refresh preview' }}
                     </button>
                   </div>
@@ -1717,7 +1721,7 @@ const sectionTitle = computed(() => ({
                       class="layer-row"
                       :style="{ paddingLeft: `${0.65 + layer.depth * 1.1}rem` }"
                     >
-                      <input type="checkbox" v-model="layer.visible" @change="updatePsdPreview(item)" />
+                      <input type="checkbox" v-model="layer.visible" :disabled="item.psdDocument?.hasUnsupportedFeatures" @change="updatePsdPreview(item)" />
                       <span class="layer-kind">{{ layer.isGroup ? '▾' : '◇' }}</span>
                       <span class="layer-name">{{ layer.name }}</span>
                       <span class="layer-opacity">{{ layer.opacity }}%</span>
@@ -1847,7 +1851,13 @@ const sectionTitle = computed(() => ({
             <div v-if="artViewMode === 'grid'" class="art-grid-admin">
               <div v-for="art in filteredArtList" :key="art.id" class="art-grid-card">
                 <div class="art-grid-img-wrap" @click="startEdit(art)">
-                  <img :src="art.preview_url || art.url" :alt="art.caption" />
+                  <AuthenticatedImage
+                    v-if="art.status === 'draft'"
+                    :src="art.url"
+                    :passcode="apiPasscode"
+                    :alt="art.caption || 'Draft artwork'"
+                  />
+                  <img v-else :src="art.url" :alt="art.caption" />
                   <span class="art-state-badge" :class="art.status">{{ art.status === 'published' ? 'Live' : 'Draft' }}</span>
                   <div class="art-grid-overlay">
                     <span class="grid-overlay-title">{{ art.caption || '(no title)' }}</span>
@@ -1869,7 +1879,14 @@ const sectionTitle = computed(() => ({
             <!-- List view -->
             <div v-else class="art-list">
               <div v-for="art in filteredArtList" :key="art.id" class="list-item art-list-item">
-                <img :src="art.preview_url || art.url" :alt="art.caption" class="thumb" />
+                <AuthenticatedImage
+                  v-if="art.status === 'draft'"
+                  :src="art.url"
+                  :passcode="apiPasscode"
+                  :alt="art.caption || 'Draft artwork'"
+                  class="thumb"
+                />
+                <img v-else :src="art.url" :alt="art.caption" class="thumb" />
                 <div class="list-item-info">
                   <!-- View mode -->
                   <template v-if="editingId !== art.id">
@@ -5056,6 +5073,15 @@ const sectionTitle = computed(() => ({
 .staged-item { padding: 1rem 1.1rem; border-bottom-color: var(--border-subtle); }
 .staged-thumb { width: 96px; height: 96px; border-radius: 12px; }
 .psd-summary { display: flex; align-items: center; gap: 0.45rem; color: var(--text-muted); font-size: 0.75rem; }
+.psd-compat-note {
+  padding: .5rem .65rem;
+  border: 1px solid rgba(255, 181, 71, .22);
+  border-radius: 8px;
+  background: rgba(255, 181, 71, .07);
+  color: #e7c98f;
+  font-size: .72rem;
+  line-height: 1.45;
+}
 .psd-badge {
   display: inline-flex;
   align-items: center;

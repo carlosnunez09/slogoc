@@ -57,9 +57,10 @@ export async function onRequestGet(context) {
         const artwork = await env.DB.prepare(
             'SELECT status FROM Artworks WHERE filename = ? OR filename = ? LIMIT 1'
         ).bind(resolvedKey, `/assets/watermarked/${resolvedKey}`).first();
-        const isProtected = resolvedKey.startsWith('originals/')
-            || resolvedKey.startsWith('commissions/')
-            || artwork?.status === 'draft';
+        // Default deny: only a database row explicitly marked published is public.
+        // Originals, commission references, drafts, and orphaned R2 objects all
+        // require admin authentication.
+        const isProtected = artwork?.status !== 'published';
         if (isProtected) {
             const auth = await checkAdminPasscode(request, env);
             if (!auth.authorized) return auth.response;

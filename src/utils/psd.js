@@ -1,7 +1,7 @@
-import { readPsd } from 'ag-psd';
-
-const MAX_PSD_BYTES = 75 * 1024 * 1024;
-const MAX_DECODE_MEMORY = 384 * 1024 * 1024;
+const MAX_PSD_BYTES = 40 * 1024 * 1024;
+const MAX_DIMENSION = 20000;
+const MAX_PIXELS = 120_000_000;
+const MAX_LAYERS = 2000;
 
 const BLEND_MODES = {
   normal: 'source-over',
@@ -36,41 +36,47 @@ function canvasToBlob(canvas, type = 'image/png', quality) {
   });
 }
 
-function flattenLayers(children = [], depth = 0, parentPath = '') {
-  return children.flatMap((layer, index) => {
-    const id = `${parentPath}${index}`;
-    const entry = {
-      id,
-      name: layer.name?.trim() || `Layer ${index + 1}`,
-      depth,
-      isGroup: Boolean(layer.children?.length),
-      visible: !layer.hidden,
-      opacity: Math.round((layer.opacity ?? 1) * 100),
-      blendMode: layer.blendMode || 'normal',
-      layer,
-    };
-    return [entry, ...flattenLayers(layer.children, depth + 1, `${id}.`)];
+function drawLayers(context, layers) {
+  const byId = new Map(layers.map(layer => [layer.id, layer]));
+  const isVisible = layer => {
+    let current = layer;
+    while (current) {
+      if (current.visible === false) return false;
+      current = current.parentId ? byId.get(current.parentId) : null;
+    }
+    return true;
+  };
+
+  // PSD layers are top-to-bottom; Canvas painting is bottom-to-top.
+  [...layers].reverse().forEach(layer => {
+    if (layer.isGroup || !layer.bitmap || !isVisible(layer)) return;
+    context.save();
+    context.globalAlpha = Math.max(0, Math.min(1, layer.opacity / 100));
+    context.globalCompositeOperation = BLEND_MODES[layer.blendMode] || 'source-over';
+    context.drawImage(layer.bitmap, layer.left, layer.top);
+    context.restore();
   });
 }
 
-function drawLayers(context, children, entriesByLayer, parentVisible = true) {
-  // PSD children are ordered top-to-bottom; Canvas needs bottom-to-top painting.
-  [...(children || [])].reverse().forEach(layer => {
-    const entry = entriesByLayer.get(layer);
-    const visible = parentVisible && entry?.visible !== false;
-    if (!visible) return;
+function decodePsdInWorker(buffer) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('../workers/psd.worker.js', import.meta.url), { type: 'module' });
+    const timeout = setTimeout(() => {
+      worker.terminate();
+      reject(new Error('PSD decoding took too long.'));
+    }, 45_000);
 
-    if (layer.children?.length) {
-      drawLayers(context, layer.children, entriesByLayer, visible);
-      return;
-    }
-    if (!layer.canvas) return;
-
-    context.save();
-    context.globalAlpha = Math.max(0, Math.min(1, layer.opacity ?? 1));
-    context.globalCompositeOperation = BLEND_MODES[layer.blendMode] || 'source-over';
-    context.drawImage(layer.canvas, layer.left || 0, layer.top || 0);
-    context.restore();
+    worker.onmessage = ({ data }) => {
+      clearTimeout(timeout);
+      worker.terminate();
+      data.error ? reject(new Error(data.error)) : resolve(data);
+    };
+    worker.onerror = event => {
+      clearTimeout(timeout);
+      worker.terminate();
+      reject(new Error(event.message || 'PSD decoder worker failed.'));
+    };
+    worker.postMessage(buffer, [buffer]);
   });
 }
 
@@ -81,27 +87,42 @@ export function isPsdFile(file) {
 
 export async function parsePsdFile(file) {
   if (file.size > MAX_PSD_BYTES) {
-    throw new Error('PSD files must be 75 MB or smaller.');
+    throw new Error('PSD files must be 40 MB or smaller.');
   }
 
-  let psd;
+  let decoded;
   try {
-    psd = readPsd(await file.arrayBuffer(), {
-      skipThumbnail: true,
-      skipLinkedFilesData: true,
-      totalMemoryLimit: MAX_DECODE_MEMORY,
-    });
+    decoded = await decodePsdInWorker(await file.arrayBuffer());
   } catch (error) {
     throw new Error(`This PSD could not be read: ${error.message}`);
   }
 
-  if (!psd.canvas) {
-    throw new Error('This PSD does not contain a renderable composite preview.');
+  if (
+    decoded.width > MAX_DIMENSION
+    || decoded.height > MAX_DIMENSION
+    || decoded.width * decoded.height > MAX_PIXELS
+    || decoded.layers.length > MAX_LAYERS
+  ) {
+    decoded.composite.close?.();
+    decoded.layers.forEach(layer => layer.bitmap?.close?.());
+    throw new Error('This PSD exceeds the supported canvas dimensions or layer count.');
   }
 
-  const layers = flattenLayers(psd.children);
-  const previewBlob = await canvasToBlob(psd.canvas);
-  return { psd, layers, previewBlob };
+  const canvas = document.createElement('canvas');
+  canvas.width = decoded.width;
+  canvas.height = decoded.height;
+  canvas.getContext('2d').drawImage(decoded.composite, 0, 0);
+  decoded.composite.close?.();
+  const previewBlob = await canvasToBlob(canvas);
+  return {
+    psd: {
+      width: decoded.width,
+      height: decoded.height,
+      hasUnsupportedFeatures: decoded.hasUnsupportedFeatures,
+    },
+    layers: decoded.layers,
+    previewBlob,
+  };
 }
 
 export async function renderPsdLayers(psd, layers) {
@@ -112,7 +133,7 @@ export async function renderPsdLayers(psd, layers) {
   if (!context) throw new Error('Canvas rendering is unavailable in this browser.');
 
   context.clearRect(0, 0, canvas.width, canvas.height);
-  drawLayers(context, psd.children, new Map(layers.map(entry => [entry.layer, entry])));
+  drawLayers(context, layers);
   return canvasToBlob(canvas);
 }
 

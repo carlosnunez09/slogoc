@@ -1,8 +1,8 @@
 import { checkRateLimit, recordFailedAttempt, clearFailedAttempts, checkAdminPasscode } from './auth';
 
-const MAX_PREVIEW_SIZE = 20 * 1024 * 1024;
-const MAX_ORIGINAL_SIZE = 75 * 1024 * 1024;
-const MAX_COMBINED_SIZE = 90 * 1024 * 1024;
+const MAX_PREVIEW_SIZE = 12 * 1024 * 1024;
+const MAX_ORIGINAL_SIZE = 40 * 1024 * 1024;
+const MAX_COMBINED_SIZE = 48 * 1024 * 1024;
 const ALLOWED_PREVIEW_TYPES = new Set(['image/webp', 'image/png', 'image/jpeg']);
 
 function encodeR2Key(key) {
@@ -155,10 +155,10 @@ export async function onRequestPatch({ request, env }) {
                 return new Response(JSON.stringify({ error: 'No image provided' }), { status: 400 });
             }
             if (file.size > MAX_PREVIEW_SIZE || !ALLOWED_PREVIEW_TYPES.has(file.type)) {
-                return new Response(JSON.stringify({ error: 'Preview must be WebP, PNG, or JPEG and no larger than 20 MB' }), { status: 413 });
+                return new Response(JSON.stringify({ error: 'Preview must be WebP, PNG, or JPEG and no larger than 12 MB' }), { status: 413 });
             }
             if (original && (original.size > MAX_ORIGINAL_SIZE || file.size + original.size > MAX_COMBINED_SIZE)) {
-                return new Response(JSON.stringify({ error: 'Original must be 75 MB or smaller and the combined upload no larger than 90 MB' }), { status: 413 });
+                return new Response(JSON.stringify({ error: 'Original must be 40 MB or smaller and the combined upload no larger than 48 MB' }), { status: 413 });
             }
 
             const existing = await env.DB.prepare('SELECT * FROM Artworks WHERE id = ?').bind(id).first();
